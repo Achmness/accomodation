@@ -1,0 +1,15 @@
+/* ==========================================================================
+   NAVIGATION  ·  centered menu, mobile toggle
+   ========================================================================== */
+.main-nav ul { display: flex; gap: .2rem; }
+.main-nav a { display: block; padding: .5rem 1rem; border-radius: 999px; font-size: .9rem; }
+.main-nav a:hover { background: rgba(255, 235, 151, .35); }
+.nav-toggle { display: none; padding: .45rem .8rem; border: 1px solid currentColor; border-radius: 10px; background: none; cursor: pointer; }
+
+@media (max-width: 900px) {
+  .header-inner { grid-template-columns: 1fr auto; }
+  .nav-toggle { display: block; }
+  .main-nav { position: absolute; top: 84px; left: 0; right: 0; display: none; padding: .5rem 1.5rem 1rem; background: var(--night); color: var(--sand); }
+  .main-nav.open { display: block; }
+  .main-nav ul { flex-direction: column; }
+}

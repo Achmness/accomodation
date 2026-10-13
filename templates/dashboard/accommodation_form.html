@@ -1,0 +1,61 @@
+{% extends "dashboard/layout.html" %}
+{% block dtitle %}{{ acc.name if acc else 'New accommodation' }}{% endblock %}
+{% block content %}
+<header class="top">
+  <div><span class="eyebrow">{{ 'Edit accommodation' if acc else 'Add accommodation' }}</span><h1 class="h-lg">{{ acc.name if acc else 'New listing' }}</h1></div>
+  {% if acc %}<div class="actions"><a class="btn btn-line" href="{{ url_for('dashboard.room_list', aid=acc.id) }}">Rooms</a>
+    {% if acc.status=='active' %}<a class="btn btn-line" href="{{ url_for('public.detail', aid=acc.id) }}">View on site</a>{% endif %}</div>{% endif %}
+</header>
+
+<form method="post" enctype="multipart/form-data" class="form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf() }}">
+
+  <section class="panel">
+    <h2 class="h-sm">Details {% if not p.details %}<span class="chip chip--off">Locked: owner controls this</span>{% endif %}</h2>
+    {% set d = '' if p.details else 'disabled' %}
+    <div class="field"><label for="name">Name</label><input id="name" name="name" value="{{ acc.name if acc }}" required {{ d }}></div>
+    <div class="two">
+      <div class="field"><label for="type">Type</label><select id="type" name="type" {{ d }}>{% for t in types %}<option {{ 'selected' if acc and acc.type==t }}>{{ t }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="price">Monthly price (₱)</label><input id="price" name="price" type="number" min="0" value="{{ acc.price if acc else 0 }}" {{ d }}></div>
+    </div>
+    <div class="field"><label for="address">Street address</label><input id="address" name="address" value="{{ acc.address if acc }}" {{ d }}></div>
+    <div class="field"><label for="city">City</label><input id="city" name="city" value="{{ acc.city if acc }}" {{ d }}></div>
+    <div class="field"><label for="description">Description</label><textarea id="description" name="description" rows="4" {{ d }}>{{ acc.description if acc }}</textarea></div>
+    <div class="field"><label for="image">Photo (JPG, PNG or WEBP, max 4 MB)</label><input id="image" name="image" type="file" accept="image/*" {{ d }}></div>
+    {% if p.manage %}
+    <div class="two">
+      <div class="field"><label for="status">Visibility</label><select id="status" name="status"><option value="active">Active (shown on site)</option><option value="inactive" {{ 'selected' if acc and acc.status=='inactive' }}>Inactive (hidden)</option></select></div>
+      {% if is_admin %}<div class="field check"><label><input type="checkbox" name="featured" {{ 'checked' if acc and acc.featured }}> Feature on home page</label></div>{% endif %}
+    </div>
+    {% endif %}
+    {% if owners %}<div class="field"><label for="owner_id">Owner</label><select id="owner_id" name="owner_id">{% for o in owners %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></div>{% endif %}
+  </section>
+
+  <section class="panel">
+    <h2 class="h-sm">Location pin {% if not p.location %}<span class="chip chip--off">View only</span>{% endif %}</h2>
+    <p class="muted">{{ 'Click the map or drag the marker to place the pin. You can also search for an address.' if p.location else 'You can see the pin but not move it. Ask the owner for location access.' }}</p>
+    {% if p.location %}
+    <div class="map-tools">
+      <input id="map-search" placeholder="Search an address or place" aria-label="Search address">
+      <button type="button" class="btn btn-line btn-sm" id="map-search-btn">Search</button>
+      <button type="button" class="btn btn-line btn-sm" id="map-locate">Use my location</button>
+    </div>
+    {% endif %}
+    <div class="map-frame" data-map="picker" data-readonly="{{ 0 if p.location else 1 }}"
+         data-points='{{ ([{"id": acc.id, "name": acc.name, "lat": acc.lat, "lng": acc.lng}] if acc and acc.lat is not none else [])|tojson }}'></div>
+    <div class="two">
+      <div class="field"><label for="lat">Latitude</label><input id="lat" name="lat" value="{{ acc.lat if acc and acc.lat is not none }}" {{ '' if p.location else 'readonly' }}></div>
+      <div class="field"><label for="lng">Longitude</label><input id="lng" name="lng" value="{{ acc.lng if acc and acc.lng is not none }}" {{ '' if p.location else 'readonly' }}></div>
+    </div>
+    {% if acc and acc.lat is not none %}<a class="btn btn-line btn-sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination={{ acc.lat }},{{ acc.lng }}">Navigate here in Google Maps</a>{% endif %}
+  </section>
+
+  {% if p.details or p.location %}<div class="form-actions"><button class="btn btn-dark">Save changes</button></div>{% endif %}
+</form>
+
+{% if acc and p.manage %}
+<form method="post" action="{{ url_for('dashboard.accommodation_delete', aid=acc.id) }}" onsubmit="return confirm('Delete this accommodation and all of its rooms and requests?')">
+  <input type="hidden" name="csrf" value="{{ csrf() }}"><button class="btn btn-danger btn-sm">Delete accommodation</button>
+</form>
+{% endif %}
+{% endblock %}

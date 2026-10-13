@@ -1,0 +1,43 @@
+{% extends "dashboard/layout.html" %}
+{% from "dashboard/_rooms.html" import seg %}
+{% block dtitle %}Owner{% endblock %}
+{% block content %}
+<header class="top">
+  <div><span class="eyebrow">Owner dashboard</span><h1 class="h-lg">Welcome, {{ user.name.split()[0] }}!</h1></div>
+  <div class="actions">
+    <a class="btn btn-dark" href="{{ url_for('dashboard.accommodation_new') }}">+ Add accommodation</a>
+    <a class="btn btn-line" href="{{ url_for('dashboard.accommodation_list') }}">Manage listings</a>
+  </div>
+</header>
+
+<div class="tiles">
+  <div class="tile"><small>My accommodations</small><b>{{ accs|length }}</b></div>
+  <div class="tile"><small>Rooms available</small><b>{{ accs|sum(attribute='available') }}</b></div>
+  <div class="tile hi"><small>Booking requests</small><b>{{ bookings }}</b></div>
+  <div class="tile"><small>Inquiries</small><b>{{ inquiries }}</b></div>
+</div>
+<p class="mt"><a class="btn btn-dark" href="{{ url_for('dashboard.request_list') }}">View requests</a></p>
+
+<h2 class="h-sm">My accommodations</h2>
+<div class="acc-grid">
+  {% for a in accs %}
+  <article class="panel acc">
+    <div class="acc-top"><div><h3>{{ a.name }}</h3><p class="muted">{{ a.type }} · {{ a.city }}</p></div>
+      <span class="chip {{ 'chip--off' if a.status=='inactive' }}">{{ a.status }}</span></div>
+    <p><strong>{{ a.rooms }}</strong> rooms · <strong>{{ a.available }}</strong> available</p>
+    {{ seg(a) }}
+    <p class="pin {{ 'ok' if a.lat is not none else 'no' }}">{{ 'Location pinned' if a.lat is not none else 'No map pin yet' }}</p>
+    <div class="actions">
+      <a class="btn btn-dark btn-sm" href="{{ url_for('dashboard.room_list', aid=a.id) }}">Rooms</a>
+      <a class="btn btn-line btn-sm" href="{{ url_for('dashboard.accommodation_edit', aid=a.id) }}">Edit &amp; pin</a>
+      <a class="btn btn-line btn-sm" href="{{ url_for('dashboard.staff_access', aid=a.id) }}">Staff access</a>
+    </div>
+  </article>
+  {% else %}<p class="empty">You haven't added an accommodation yet.</p>{% endfor %}
+</div>
+
+<section class="panel">
+  <h2 class="h-sm">Your locations</h2>
+  <div class="map-frame map-frame--sm" data-map="overview" data-link-base="/dashboard/accommodations/" data-link-suffix="/edit" data-points='{{ points|tojson }}'></div>
+</section>
+{% endblock %}

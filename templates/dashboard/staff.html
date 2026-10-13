@@ -1,0 +1,26 @@
+{% extends "dashboard/layout.html" %}
+{% block dtitle %}Staff access{% endblock %}
+{% block content %}
+<header class="top"><div><span class="eyebrow">Staff access</span><h1 class="h-lg">{{ acc.name }}</h1></div></header>
+<section class="panel">
+  <h2 class="h-sm">Who manages this property</h2>
+  <p class="muted">Property managers can always update room availability and answer inquiries. Tick the extra things you trust them to edit.</p>
+  <table class="table"><thead><tr><th>Manager</th><th>Edit details</th><th>Move location pin</th><th></th></tr></thead><tbody>
+  {% for s in team %}
+  <tr>
+    <td><strong>{{ s.name }}</strong><br><small class="muted">{{ s.email }}</small></td>
+    <td><input type="checkbox" name="details" form="f{{ s.staff_id }}" {{ 'checked' if s.can_edit_details }} aria-label="Edit details"></td>
+    <td><input type="checkbox" name="location" form="f{{ s.staff_id }}" {{ 'checked' if s.can_edit_location }} aria-label="Move location pin"></td>
+    <td class="row-actions"><form method="post" id="f{{ s.staff_id }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="staff_id" value="{{ s.staff_id }}">
+      <button name="action" value="save" class="btn btn-dark btn-sm">Save</button><button name="action" value="remove" class="btn btn-line btn-sm">Remove</button></form></td>
+  </tr>
+  {% else %}<tr><td colspan="4" class="empty">No property manager assigned yet.</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+<section class="panel">
+  <h2 class="h-sm">Add a property manager</h2>
+  <form method="post" class="inline-form"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="action" value="add">
+    <div class="field"><label for="email">Their account email</label><input id="email" name="email" type="email" placeholder="pedro@staybnb.test" required></div>
+    <button class="btn btn-dark">Add</button></form>
+</section>
+{% endblock %}

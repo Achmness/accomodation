@@ -1,0 +1,22 @@
+{% extends "dashboard/layout.html" %}
+{% block dtitle %}Requests{% endblock %}
+{% block content %}
+<header class="top"><div><span class="eyebrow">Requests</span><h1 class="h-lg">Bookings &amp; inquiries</h1></div></header>
+<section class="panel" id="bookings"><h2 class="h-sm">Booking requests</h2>
+  {% if not can_decide %}<p class="muted">You can see booking requests; the owner approves or declines them.</p>{% endif %}
+  <div class="scroll"><table class="table"><thead><tr><th>Property</th><th>Seeker</th><th>Room</th><th>Move-in</th><th>Status</th><th></th></tr></thead><tbody>
+  {% for b in bookings %}<tr><td>{{ b.acc }}</td><td>{{ b.seeker }}<br><small class="muted">{{ b.email }}</small></td><td>{{ b.room or 'Any' }}</td><td>{{ b.move_in }}</td>
+    <td><span class="chip {{ 'chip--off' if b.status=='declined' }}">{{ b.status }}</span></td>
+    <td class="row-actions">{% if can_decide and b.status=='pending' %}
+      <form method="post" action="{{ url_for('dashboard.booking_decide', bid=b.id) }}"><input type="hidden" name="csrf" value="{{ csrf() }}">
+      <button name="status" value="approved" class="btn btn-dark btn-sm">Approve</button><button name="status" value="declined" class="btn btn-line btn-sm">Decline</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="empty">No booking requests.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="panel" id="inquiries"><h2 class="h-sm">Inquiries</h2>
+  <div class="scroll"><table class="table"><thead><tr><th>Property</th><th>From</th><th>Message</th><th>Status</th><th></th></tr></thead><tbody>
+  {% for i in inquiries %}<tr><td>{{ i.acc }}</td><td>{{ i.name }}<br><small class="muted">{{ i.email }}</small></td><td class="msg">{{ i.message }}</td>
+    <td><span class="chip {{ 'chip--off' if i.status=='answered' }}">{{ i.status }}</span></td>
+    <td class="row-actions">{% if i.status=='new' %}<form method="post" action="{{ url_for('dashboard.inquiry_answer', iid=i.id) }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="btn btn-line btn-sm">Mark answered</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="empty">No inquiries.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

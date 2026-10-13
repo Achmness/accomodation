@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{% block dtitle %}Dashboard{% endblock %} · Staybnb{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">{% endblock %}
+{% block bodyclass %}role-{{ user.role }}{% endblock %}
+{% block body %}
+{% set ep = request.endpoint %}
+<div class="dash">
+  <aside class="side">
+    <a class="logo" href="{{ url_for('public.home') }}">{% include "partials/mark.html" %}<span>Staybnb</span></a>
+    <span class="role-badge">{{ {'admin':'Administrator','owner':'Property owner','staff':'Property management'}[user.role] }}</span>
+    <nav>
+      <a href="{{ url_for('dashboard.home') }}" class="{{ 'on' if ep=='dashboard.home' }}">Overview</a>
+      {% if user.role=='admin' %}<a href="{{ url_for('dashboard.users') }}" class="{{ 'on' if ep=='dashboard.users' }}">Users &amp; accounts</a>{% endif %}
+      <a href="{{ url_for('dashboard.accommodation_list') }}" class="{{ 'on' if ep and ep.startswith('dashboard.accommodation') or ep in ('dashboard.room_list','dashboard.staff_access') }}">{{ 'My property' if user.role=='staff' else 'Accommodations' }}</a>
+      <a href="{{ url_for('dashboard.atlas') }}" class="{{ 'on' if ep=='dashboard.atlas' }}">Location atlas</a>
+      <a href="{{ url_for('dashboard.request_list') }}" class="{{ 'on' if ep=='dashboard.request_list' }}">Requests{% if pending %}<em>{{ pending }}</em>{% endif %}</a>
+      {% if user.role=='admin' %}<a href="{{ url_for('dashboard.system') }}" class="{{ 'on' if ep=='dashboard.system' }}">System</a>{% endif %}
+    </nav>
+    <div class="side-foot">
+      <div class="who">{{ user.name }}<small>{{ user.email }}</small></div>
+      <form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="btn btn-line btn-sm">Log out</button></form>
+    </div>
+  </aside>
+  <main class="main">
+    {% include "partials/flash.html" %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}{% include "partials/map_script.html" %}{% endblock %}

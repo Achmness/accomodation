@@ -1,0 +1,21 @@
+/* ==========================================================================
+   SKILLS / VALUES  ·  intro, four value cards, pattern tile
+   ========================================================================== */
+.values-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+.values-intro { padding-top: 1rem; font-size: .85rem; }
+.values-intro p { max-width: 30ch; }
+.values-title { grid-column: 2 / 4; margin-bottom: 1rem; }
+.values-title h2 { font-size: clamp(1.8rem, 3.2vw, 2.7rem); }
+.vcard { display: flex; flex-direction: column; justify-content: flex-end; min-height: 340px; padding: 1.5rem; border-radius: var(--radius); background: var(--sand); }
+.vcard h3 { margin: 4rem 0 .7rem; }
+.vcard p { font-size: .82rem; color: var(--brand-dark); }
+.shape { display: block; width: 52px; height: 52px; background: var(--night); border-radius: 52px 0 0 52px; }
+.shape--2 { border-radius: 0 52px 52px 0; height: 60px; }
+.shape--3 { border-radius: 52px 52px 0 0; height: 30px; box-shadow: 0 32px 0 var(--night); }
+.shape--4 { border-radius: 52px 0 0 52px; width: 36px; box-shadow: 40px 0 0 -8px var(--night); }
+.vpattern { min-height: 340px; border-radius: var(--radius); background:
+  radial-gradient(circle at 100% 0, var(--tan) 0 34%, transparent 35%),
+  radial-gradient(circle at 0 100%, var(--sand) 0 34%, transparent 35%),
+  radial-gradient(circle at 100% 100%, var(--brand) 0 30%, transparent 31%), var(--night); }
+@media (max-width: 900px) { .values-grid { grid-template-columns: 1fr 1fr; } .values-title { grid-column: 1 / -1; } .values-intro { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .values-grid { grid-template-columns: 1fr; } }

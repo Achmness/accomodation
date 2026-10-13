@@ -1,0 +1,47 @@
+{% extends "dashboard/layout.html" %}
+{% from "dashboard/_rooms.html" import seg %}
+{% block dtitle %}Admin{% endblock %}
+{% block content %}
+<header class="top">
+  <div><span class="eyebrow">Admin dashboard</span><h1 class="h-lg">Control room</h1></div>
+  <div class="actions">
+    <a class="btn btn-dark" href="{{ url_for('dashboard.users') }}">Manage users</a>
+    <a class="btn btn-line" href="{{ url_for('dashboard.users') }}#create">Manage accounts</a>
+    <a class="btn btn-line" href="{{ url_for('dashboard.system') }}">System management</a>
+  </div>
+</header>
+
+<h2 class="h-sm">Users</h2>
+<div class="tiles">
+  <div class="tile"><small>Accommodation seekers</small><b>{{ roles.get('seeker', 0) }}</b></div>
+  <div class="tile"><small>Property owners</small><b>{{ roles.get('owner', 0) }}</b></div>
+  <div class="tile"><small>Property staff</small><b>{{ roles.get('staff', 0) }}</b></div>
+  <div class="tile hi"><small>Administrators</small><b>{{ roles.get('admin', 0) }}</b></div>
+</div>
+
+<div class="cols">
+  <section class="panel">
+    <h2 class="h-sm">System information</h2>
+    <div class="tiles tiles--flat">
+      <div class="tile"><small>Total accommodations</small><b>{{ accs|length }}</b></div>
+      <div class="tile"><small>Active listings</small><b>{{ active }}</b></div>
+    </div>
+    {% set pct = (active * 100 // accs|length) if accs else 0 %}
+    <p class="muted">{{ pct }}% of accommodations are live on the site</p>
+    <div class="seg"><span class="a" style="flex:{{ pct }}"></span><span style="flex:{{ 100 - pct }}"></span></div>
+    <p class="mt"><a class="btn btn-dark" href="{{ url_for('dashboard.system') }}">System management</a>
+      <a class="btn btn-line" href="{{ url_for('dashboard.accommodation_list') }}">All accommodations</a></p>
+  </section>
+  <section class="panel">
+    <h2 class="h-sm">Every location</h2>
+    <div class="map-frame map-frame--sm" data-map="overview" data-link-base="/dashboard/accommodations/" data-link-suffix="/edit" data-points='{{ points|tojson }}'></div>
+  </section>
+</div>
+
+<section class="panel">
+  <h2 class="h-sm">Newest accounts</h2>
+  <table class="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr></thead><tbody>
+    {% for u in recent %}<tr><td>{{ u.name }}</td><td>{{ u.email }}</td><td><span class="chip">{{ u.role }}</span></td><td>{{ 'Active' if u.active else 'Deactivated' }}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endblock %}

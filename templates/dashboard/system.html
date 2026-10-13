@@ -1,0 +1,11 @@
+{% extends "dashboard/layout.html" %}
+{% block dtitle %}System{% endblock %}
+{% block content %}
+<header class="top"><div><span class="eyebrow">Admin</span><h1 class="h-lg">System management</h1></div></header>
+<div class="tiles">{% for name, n in tables.items() %}<div class="tile"><small>{{ name.replace('_', ' ') }}</small><b>{{ n }}</b></div>{% endfor %}</div>
+<section class="panel mt"><h2 class="h-sm">Health</h2>
+  <p>Database: <code>{{ dbpath }}</code> · {{ dbsize }} KB</p>
+  <p>Google Maps API key: <span class="chip {{ '' if maps else 'chip--off' }}">{{ 'Configured' if maps else 'Missing: add GOOGLE_MAPS_API_KEY to .env' }}</span></p>
+  <p class="muted">Back up by copying the database file while the app is stopped.</p>
+</section>
+{% endblock %}

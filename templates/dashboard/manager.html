@@ -1,0 +1,42 @@
+{% extends "dashboard/layout.html" %}
+{% from "dashboard/_rooms.html" import tile, seg %}
+{% block dtitle %}Property management{% endblock %}
+{% block content %}
+<header class="top">
+  <div><span class="eyebrow">Property management</span><h1 class="h-lg">Welcome, {{ user.name.split()[0] }}!</h1></div>
+  <div class="actions">
+    <a class="btn btn-dark" href="{{ url_for('dashboard.request_list') }}#inquiries">View inquiries{% if inquiries %} ({{ inquiries }}){% endif %}</a>
+    <a class="btn btn-line" href="{{ url_for('dashboard.request_list') }}#bookings">View booking requests{% if bookings %} ({{ bookings }}){% endif %}</a>
+  </div>
+</header>
+
+{% for a in accs %}
+<section class="panel board">
+  <div class="acc-top">
+    <div><span class="eyebrow">Managed property</span><h2 class="h-md">{{ a.name }}</h2><p class="muted">{{ a.address }}, {{ a.city }}</p></div>
+    <div class="perm-chips">
+      <span class="chip {{ '' if pm[a.id].details else 'chip--off' }}">{{ 'Can edit details' if pm[a.id].details else 'Details: locked' }}</span>
+      <span class="chip {{ '' if pm[a.id].location else 'chip--off' }}">{{ 'Can edit location' if pm[a.id].location else 'Location: locked' }}</span>
+    </div>
+  </div>
+
+  <h3 class="h-sm">Room status</h3>
+  <div class="tiles tiles--flat">
+    <div class="tile free"><small>Available</small><b>{{ a.available }}</b></div>
+    <div class="tile taken"><small>Occupied</small><b>{{ a.occupied }}</b></div>
+    <div class="tile fix"><small>Maintenance</small><b>{{ a.maintenance }}</b></div>
+  </div>
+
+  <h3 class="h-sm" id="availability">Update availability <small class="muted">tap Free / Taken / Fix on a room</small></h3>
+  <div class="room-grid">{% for r in room_map[a.id] %}{{ tile(r, 'home') }}{% else %}<p class="empty">No rooms yet. Add some under Manage rooms.</p>{% endfor %}</div>
+
+  <div class="actions">
+    <a class="btn btn-dark" href="{{ url_for('dashboard.room_list', aid=a.id) }}">Manage rooms</a>
+    {% if pm[a.id].details or pm[a.id].location %}<a class="btn btn-line" href="{{ url_for('dashboard.accommodation_edit', aid=a.id) }}">Edit {{ 'details &amp; location'|safe if pm[a.id].details and pm[a.id].location else ('details' if pm[a.id].details else 'location pin') }}</a>
+    {% else %}<a class="btn btn-line" href="{{ url_for('dashboard.accommodation_edit', aid=a.id) }}">View location</a>{% endif %}
+  </div>
+</section>
+{% else %}
+<p class="empty">You haven't been assigned to a property yet. Ask the owner or an admin to give you access.</p>
+{% endfor %}
+{% endblock %}

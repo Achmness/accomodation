@@ -1,0 +1,4 @@
+{# Loads Google Maps only when GOOGLE_MAPS_API_KEY is set in .env #}
+{% if maps_key() %}<script>window.GMAPS_READY = true;</script>{% endif %}
+<script src="{{ url_for('static', filename='js/map.js') }}"></script>
+{% if maps_key() %}<script async src="https://maps.googleapis.com/maps/api/js?key={{ maps_key() }}&v=weekly&loading=async&callback=initMaps"></script>{% endif %}

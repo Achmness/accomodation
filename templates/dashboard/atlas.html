@@ -1,0 +1,17 @@
+{% extends "dashboard/layout.html" %}
+{% block dtitle %}Location atlas{% endblock %}
+{% block content %}
+<header class="top"><div><span class="eyebrow">Google Maps</span><h1 class="h-lg">Location atlas</h1></div></header>
+<div class="atlas">
+  <div class="map-frame map-frame--tall" data-map="overview" data-link-base="/dashboard/accommodations/" data-link-suffix="/edit" data-points='{{ points|tojson }}'></div>
+  <section class="panel atlas-list"><h2 class="h-sm">Your places</h2>
+    {% for a, p in rows %}
+    <div class="atlas-row"><div><strong>{{ a.name }}</strong><br><small class="muted">{{ a.city }}</small></div>
+      <div class="row-actions">
+        {% if a.lat is not none %}<a class="btn btn-line btn-sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination={{ a.lat }},{{ a.lng }}">Navigate</a>{% endif %}
+        <a class="btn btn-dark btn-sm" href="{{ url_for('dashboard.accommodation_edit', aid=a.id) }}">{{ 'Move pin' if p.location else ('Pin' if a.lat is none else 'View') }}</a>
+      </div></div>
+    {% else %}<p class="empty">No places yet.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

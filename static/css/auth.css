@@ -1,0 +1,24 @@
+/* ==========================================================================
+   LOGIN / REGISTER
+   IMAGE SLOT: static/images/auth.jpg  (brown overlay on top for readability)
+   ========================================================================== */
+.auth-page { display: grid; grid-template-columns: 1fr 1fr; min-height: 100vh; }
+.auth-side { display: flex; flex-direction: column; justify-content: space-between; padding: 3rem; color: var(--sand);
+  background: linear-gradient(rgba(88, 55, 20, .5), rgba(36, 22, 10, .85)), url("../images/auth.jpg") center / cover, linear-gradient(160deg, #a8864a, #583714 60%, #24160a); }
+.auth-side h2 { max-width: 12ch; margin-bottom: 1rem; font-size: clamp(2.2rem, 4vw, 3.6rem); }
+.auth-side p { max-width: 34ch; opacity: .85; }
+.logo { display: inline-flex; align-items: center; gap: .7rem; font: 400 1.2rem/1 var(--serif); }
+.mark { height: 22px; fill: currentColor; }
+.auth-main { display: grid; place-items: center; padding: 2rem 1.25rem; }
+.auth-card { width: min(420px, 100%); }
+.auth-card h1 { margin-bottom: .4rem; font-size: 2.6rem; }
+.sub { margin-bottom: 1.5rem; color: var(--muted); }
+.auth-form .btn { width: 100%; }
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-bottom: 1rem; border: 0; }
+.choice legend { margin-bottom: .4rem; font-size: .85rem; font-weight: 500; }
+.choice label { display: block; padding: .8rem 1rem; border: 1px solid var(--tan); border-radius: 12px; cursor: pointer; font-size: .9rem; }
+.choice label:has(input:checked) { background: var(--sand); border-color: var(--brand); }
+.choice small { display: block; color: var(--muted); font-size: .75rem; }
+.switch { margin-top: 1.5rem; text-align: center; color: var(--muted); }
+.switch a { color: var(--ink); font-weight: 700; text-decoration: underline; }
+@media (max-width: 860px) { .auth-page { grid-template-columns: 1fr; } .auth-side { display: none; } }

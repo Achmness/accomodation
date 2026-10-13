@@ -1,0 +1,24 @@
+/* ==========================================================================
+   LISTINGS  ·  browse filters + property detail page
+   ========================================================================== */
+.browse h2 { margin-bottom: 1.5rem; }
+.filters { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: 2.5rem; }
+.filters input, .filters select { padding: .7rem 1.1rem; border: 1px solid var(--tan); border-radius: 999px; background: var(--white); }
+.filters input { flex: 1; min-width: 220px; }
+
+.detail { padding-top: 3rem; }
+.detail-img { aspect-ratio: 21 / 9; border-radius: var(--radius); margin-bottom: 2.5rem; }
+.detail-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 3rem; align-items: start; }
+.h-md { font-size: clamp(2rem, 4vw, 3rem); margin-bottom: .4rem; }
+.lead { margin: 1.4rem 0 2rem; max-width: 60ch; }
+.detail h3 { margin: 2rem 0 .8rem; }
+.room-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+.rchip { padding: .3rem .9rem; border-radius: 999px; font-size: .8rem; border: 1px solid var(--tan); }
+.rchip.available { background: var(--sand); }
+.rchip.occupied { background: var(--brand); color: var(--sand); border-color: var(--brand); }
+.rchip.maintenance { background: repeating-linear-gradient(45deg, #c9a561 0 6px, #d8b878 6px 12px); }
+.detail .map-frame { margin-bottom: 1rem; min-height: 340px; }
+.side-forms { position: sticky; top: 100px; display: grid; gap: 1.2rem; }
+.box { padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.box h3 { margin: 0 0 1rem; }
+@media (max-width: 900px) { .detail-grid { grid-template-columns: 1fr; } .side-forms { position: static; } }
