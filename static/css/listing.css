@@ -21,6 +21,11 @@
   flex: 1;
   min-width: 220px;
 }
+.filters .search-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  filter: invert(1);
+}
 
 .detail {
   padding-top: 3rem;

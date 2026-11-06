@@ -13,9 +13,10 @@
   top: 0;
   z-index: 60;
   margin-bottom: -84px;
-  background: transparent;
-  border: 0;
-  color: var(--cream);
+  background-color: var(--cream);
+  background-image: none;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
 }
 .header-inner {
   display: grid;
@@ -42,5 +43,6 @@
   display: inline;
 }
 .site-header--overlay .btn-ghost {
-  color: var(--cream);
+  color: var(--ink);
 }
+  

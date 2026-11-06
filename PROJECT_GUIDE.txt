@@ -1,0 +1,231 @@
+STAYBNB PROJECT GUIDE
+=====================
+
+What this guide covers
+----------------------
+This guide describes the current code structure, the main user workflows, where to
+make common changes, and how to check the application. It is a maintainer's guide,
+not a guarantee that every feature has been tested in every browser or deployment.
+
+
+1. TECHNOLOGY AND HOW A REQUEST WORKS
+-------------------------------------
+Backend: Flask (Python)
+Database: SQLite
+Pages: Jinja HTML templates in templates/
+Styles: CSS files in static/css/
+Browser behavior: JavaScript in static/js/
+Interactive maps: Leaflet with OpenStreetMap tiles
+Homepage routes: Folium map rendered by the server, with OSRM routing
+
+Typical page flow:
+1. app.py creates the Flask app, loads settings, opens the database and registers
+   the public, authentication and dashboard route groups.
+2. A route in routes/ reads or updates records through db.py.
+3. The route renders a Jinja template from templates/.
+4. The browser loads styles, JavaScript and (where used) map tiles from static
+   files or external map services.
+
+The application does not use a separate frontend framework such as React.
+
+
+2. PROJECT FILES
+----------------
+app.py
+  Flask application setup, shared request hooks, error pages and response headers.
+
+config.py and .env.example
+  Application settings. SECRET_KEY is read from .env. DATABASE can override the
+  default SQLite database path. Copy .env.example to .env before local use.
+
+db.py and schema.sql
+  SQLite connection helpers, common listing queries and database tables.
+  Tables include users, accommodations, rooms, staff assignments, inquiries and
+  bookings.
+
+security.py
+  Login session loading, CSRF checks and accommodation access rules. Permission
+  changes should be made here and verified against dashboard routes.
+
+routes/public.py
+  Homepage, property browsing, property details, public map embed, inquiries and
+  seeker booking requests.
+
+routes/auth.py
+  Login, logout and public registration. Public registration permits seeker and
+  owner roles; admin and staff accounts are managed by an admin.
+
+routes/dashboard.py
+  Admin, owner and staff dashboards; accommodation editing; rooms; staff access;
+  booking decisions; inquiry status; admin user management; location atlas.
+
+map_utils.py
+  Homepage Folium map and calls to the public OSRM routing service. Its default
+  start point and sample data are also used by the standalone main.py example.
+
+main.py
+  Standalone script that generates accommodation_map.html from the sample data.
+  It is not required to run the Flask website.
+
+templates/
+  HTML pages, shared layouts and partials. Public pages are under public/, login
+  and registration under auth/, and staff-facing screens under dashboard/.
+
+static/css/
+  global.css contains shared design tokens and base styles. Other files style
+  page areas: header/navigation, hero, about, projects, insights/map, footer,
+  listing, authentication and dashboards.
+
+static/js/map.js and templates/partials/map_script.html
+  Leaflet map initialization, map markers, pin editing, address search and browser
+  location access. The partial loads Leaflet and this script on pages that use
+  interactive Leaflet maps.
+
+static/uploads/
+  Uploaded accommodation images. Uploads are limited to JPG, JPEG, PNG and WEBP
+  extensions and a 4 MB request size.
+
+instance/staybnb.db
+  Default local database file. Treat it as persistent application data.
+
+
+3. COMMON CHANGES
+-----------------
+Change site colors, fonts, shared layout:
+  Edit CSS variables near the top of static/css/global.css. Shared font loading is
+  in templates/base.html. Keep the existing CSS variable names where possible.
+
+Change a particular screen's appearance:
+  Edit the relevant file in static/css/ (for example dashboard.css for dashboard
+  screens or listing.css for property pages). CSS is formatted with Prettier; use
+  one declaration per line and preserve responsive rules.
+
+Change public page content or layout:
+  Edit the matching template in templates/public/. Shared navigation and footer
+  are in templates/public/layout.html.
+
+Change a field, route or business behavior:
+  Find the relevant handler in routes/public.py, routes/auth.py or
+  routes/dashboard.py. Update its template when the user interface changes.
+  Continue using parameterized SQL through db.py for values from users.
+
+Change who may edit a property:
+  Review security.py perms() and the route's calls to get_accommodation_for().
+  Owners control their own properties. Staff must be assigned, and editing details
+  or location requires the corresponding permission. Admins have broad access.
+  Test both allowed and denied roles after changing permission logic.
+
+Change the homepage map's default start or routing:
+  Edit DEFAULT_ORIGIN_LAT / DEFAULT_ORIGIN_LON and routing code in map_utils.py.
+  The homepage map uses only active properties with saved coordinates.
+  OSRM returns routes over the network; when routing is unavailable, the map
+  should still show property markers.
+
+Change interactive map appearance or behavior:
+  Edit static/js/map.js. The maps are initialized on elements with data-map:
+  overview (multiple marker popup links), view (a property pin), and picker (set
+  or edit a pin). Map container markup is in the corresponding templates.
+
+Change address search:
+  Search is implemented in static/js/map.js using the public Nominatim service.
+  Search availability and usage limits are controlled by that service, not by
+  this project. Users can still click the map or enter coordinates if search fails.
+
+Change property types, account roles or room statuses:
+  Check config.py constants and schema.sql CHECK constraints together. If database
+  constraints or columns change, plan a migration for existing databases; schema.sql
+  uses CREATE TABLE IF NOT EXISTS and does not migrate existing table definitions.
+
+Change database location:
+  Set DATABASE in .env to the desired SQLite file path. Back up the current DB
+  before changing it or before any schema/data maintenance.
+
+
+4. USER WORKFLOWS
+-----------------
+Owner:
+  Add or edit an accommodation, place a location pin, manage rooms and requests,
+  and grant staff access per accommodation.
+
+Staff / property manager:
+  Access only assigned properties. Update rooms and availability, respond to
+  inquiries, and edit property details or location only when granted. Staff cannot
+  create or delete accommodations or decide bookings.
+
+Admin:
+  Manage users, access all accommodations, set listing details and pins, and use
+  the system page.
+
+Seeker / visitor:
+  Browse and search active properties, view details, submit an inquiry, and (when
+  logged in as a seeker) send a booking request.
+
+Map pin editing:
+  An authorized user can search an address, click the map, drag the marker, use
+  browser location access, or enter latitude/longitude. Save the form to persist
+  coordinates. Latitude must be -90 through 90; longitude must be -180 through
+  180. The homepage only displays active properties with both coordinates set.
+
+
+5. LOCAL SETUP AND DATA
+-----------------------
+1. Use Python 3.10 or later and install dependencies with:
+     pip install -r requirements.txt
+2. Copy .env.example to .env and set a long, random SECRET_KEY.
+3. Run:
+     python app.py
+   Then visit http://127.0.0.1:5000.
+
+For a fresh local demo database, run:
+     python seed.py
+
+The seed script stops if it finds existing users. It does not reset or replace
+existing data. Do not delete the database unless you intentionally want to erase
+all local accounts, properties, rooms, inquiries and bookings. Back it up first.
+
+The seed script creates demo accounts. Their credentials are listed in README.md;
+change or remove them before using a deployed site.
+
+
+6. HOW TO VERIFY CHANGES
+------------------------
+There is no dedicated automated test suite currently present in the repository.
+At minimum, after changing code:
+
+1. Start the app with python app.py and check that startup completes.
+2. Visit the homepage, browse page, a property detail page, login and registration.
+3. Test the changed dashboard action using the relevant role. For permissions,
+   test both a role that should be allowed and one that should be denied.
+4. For map changes, test the atlas, property detail map, owner pin editor, map click,
+   marker drag, coordinate entry, address search and location permission behavior.
+   These map features require a network connection.
+5. Check browser developer tools for JavaScript errors and failed network requests.
+6. Check that the database reflects saved changes, and run:
+     git diff --check
+
+Do not treat a successful page load as proof that every role, form submission,
+external service or deployment configuration works.
+
+
+7. EXTERNAL SERVICES AND DEPLOYMENT NOTES
+------------------------------------------
+Interactive Leaflet maps load Leaflet from a CDN and map tiles from OpenStreetMap.
+Address search uses Nominatim. The homepage's route map also calls the public OSRM
+service. These are external services: an internet connection is required, and
+availability, rate limits and usage policies can change. They do not require a
+Google Maps API key, but "no paid API key" does not mean unlimited or guaranteed
+service. Review the current policies before production use.
+
+The development server in app.py runs with debug=True; do not expose it to the
+public internet. Before deployment, use a production WSGI server behind HTTPS,
+set a strong secret key, enable secure session cookies for HTTPS, back up persistent
+database/uploads, and plan rate limiting and account recovery.
+
+
+8. CURRENT STATUS
+-----------------
+The application has Flask routes, Jinja templates, SQLite persistence, role-based
+dashboard access, and interactive maps. Recent checks have included parsing all
+Jinja templates, checking map.js syntax, and checking CSS formatting. These checks
+do not replace end-to-end testing in a browser or testing against production-like
+services. Use the verification steps above when changing or preparing to deploy it.

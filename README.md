@@ -146,7 +146,8 @@ static/css/    global header navigation hero about projects showcase insights
 static/js/     map.js (Leaflet/OpenStreetMap: overview / view / picker)
 static/images/ image slots (see README.txt there)   static/uploads/ owner photos
 ```
-CSS is written compactly; in VS Code turn on Prettier (*format on save*) to expand it to one property per line.
+For code responsibilities, common adjustments, setup, and verification guidance, see `PROJECT_GUIDE.txt`.
+CSS files use readable multiline rules; format them with Prettier when editing.
 
 ## 6. Before going live
 
