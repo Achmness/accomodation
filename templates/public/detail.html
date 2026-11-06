@@ -20,7 +20,7 @@
         <h3>Location</h3>
         {% if points %}
           <div class="map-frame" data-map="view" data-points='{{ points|tojson }}'></div>
-          <a class="btn btn-dark" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination={{ a.lat }},{{ a.lng }}">Get directions</a>
+          <a class="btn btn-dark" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat={{ a.lat }}&amp;mlon={{ a.lng }}#map=16/{{ a.lat }}/{{ a.lng }}">View on OpenStreetMap</a>
         {% else %}<p class="muted">The owner hasn't pinned this location yet.</p>{% endif %}
       </div>
 

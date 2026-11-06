@@ -47,7 +47,7 @@
       <div class="field"><label for="lat">Latitude</label><input id="lat" name="lat" value="{{ acc.lat if acc and acc.lat is not none }}" {{ '' if p.location else 'readonly' }}></div>
       <div class="field"><label for="lng">Longitude</label><input id="lng" name="lng" value="{{ acc.lng if acc and acc.lng is not none }}" {{ '' if p.location else 'readonly' }}></div>
     </div>
-    {% if acc and acc.lat is not none %}<a class="btn btn-line btn-sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination={{ acc.lat }},{{ acc.lng }}">Navigate here in Google Maps</a>{% endif %}
+    {% if acc and acc.lat is not none %}<a class="btn btn-line btn-sm" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat={{ acc.lat }}&amp;mlon={{ acc.lng }}#map=16/{{ acc.lat }}/{{ acc.lng }}">View pin on OpenStreetMap</a>{% endif %}
   </section>
 
   {% if p.details or p.location %}<div class="form-actions"><button class="btn btn-dark">Save changes</button></div>{% endif %}

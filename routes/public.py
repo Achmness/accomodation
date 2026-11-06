@@ -4,6 +4,7 @@ from datetime import date
 from flask import Blueprint, render_template, request, redirect, url_for, flash, g, abort
 from config import TYPES
 from db import query, execute, listings, points
+from map_utils import build_accommodation_map
 from security import perms
 
 bp = Blueprint("public", __name__)
@@ -15,6 +16,7 @@ ACTIVE = "a.status='active'"
 def home():
     rows = listings(ACTIVE)
     featured = listings(ACTIVE, order="a.featured DESC, a.id DESC", limit=6)
+
     cats = {r["type"]: r["n"] for r in query(
         "SELECT type, COUNT(*) n FROM accommodations WHERE status='active' GROUP BY type")}
     stats = dict(
@@ -25,6 +27,28 @@ def home():
     )
     return render_template("public/home.html", featured=featured, cats=cats, stats=stats,
                            types=TYPES, points=points(rows))
+
+
+@bp.route("/map/embed")
+def map_embed():
+    rows = listings(
+        "a.status='active' AND a.lat IS NOT NULL AND a.lng IS NOT NULL",
+        order="a.name",
+    )
+    map_places = [
+        {
+            "name": place["name"],
+            "address": ", ".join(
+                part for part in (place["address"], place["city"]) if part
+            ),
+            "lat": place["lat"],
+            "lon": place["lng"],
+            "price": place["price"],
+        }
+        for place in rows
+    ]
+    map_view, _ = build_accommodation_map(accommodations=map_places)
+    return map_view.get_root().render()
 
 
 @bp.route("/properties")

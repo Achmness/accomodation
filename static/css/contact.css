@@ -2,11 +2,51 @@
    CONTACT / CALL TO ACTION
    IMAGE SLOT: static/images/cta.jpg
    ========================================================================== */
-.cta { position: relative; display: flex; align-items: flex-end; min-height: 560px; padding: 0; overflow: hidden; background: var(--night); }
-.cta-media { position: absolute; inset: 0; background: url("../images/cta.jpg") center / cover, linear-gradient(120deg, #a8864a, #ffeb97); }
-.cta-panel { position: relative; width: min(680px, 100%); padding: 4rem 6rem 4rem max(1.5rem, calc((100vw - var(--max)) / 2)); background: var(--night); color: var(--sand); border-top-right-radius: 55% 100%; }
-.cta-panel h2 { font-size: clamp(1.8rem, 3vw, 2.6rem); margin-bottom: 1rem; }
-.cta-panel p { max-width: 42ch; margin-bottom: 1.8rem; font-size: .85rem; opacity: .8; }
-.cta-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
-.cta .btn-ghost { color: var(--sand); }
-@media (max-width: 700px) { .cta-panel { padding: 3rem 1.5rem; border-radius: 0; } }
+.cta {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: 560px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--night);
+}
+.cta-media {
+  position: absolute;
+  inset: 0;
+  background:
+    url("../images/cta.jpg") center / cover,
+    linear-gradient(120deg, #a8864a, #ffeb97);
+}
+.cta-panel {
+  position: relative;
+  width: min(680px, 100%);
+  padding: 4rem 6rem 4rem max(1.5rem, calc((100vw - var(--max)) / 2));
+  background: var(--night);
+  color: var(--sand);
+  border-top-right-radius: 55% 100%;
+}
+.cta-panel h2 {
+  font-size: clamp(1.8rem, 3vw, 2.6rem);
+  margin-bottom: 1rem;
+}
+.cta-panel p {
+  max-width: 42ch;
+  margin-bottom: 1.8rem;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+.cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.cta .btn-ghost {
+  color: var(--sand);
+}
+@media (max-width: 700px) {
+  .cta-panel {
+    padding: 3rem 1.5rem;
+    border-radius: 0;
+  }
+}

@@ -1,10 +1,14 @@
 
 # map_utils.py
 
+from html import escape
+
 import folium
 import requests
 
 OSRM_URL = "https://router.project-osrm.org/route/v1/driving"
+DEFAULT_ORIGIN_LAT = 10.2447
+DEFAULT_ORIGIN_LON = 123.7965
 
 # Sample accommodation data — replace with your database records
 ACCOMMODATIONS = [
@@ -64,26 +68,36 @@ def get_route(origin_lat, origin_lon, dest_lat, dest_lon):
         return None
 
 
-def create_accommodation_map(user_lat, user_lon):
-    """Create a map with the user, accommodations, and road routes."""
+def build_accommodation_map(
+    user_lat=DEFAULT_ORIGIN_LAT,
+    user_lon=DEFAULT_ORIGIN_LON,
+    accommodations=None,
+):
+    """Build a map and return road-route results for the supplied accommodations."""
 
     map_view = folium.Map(
         location=[user_lat, user_lon],
         zoom_start=13,
-        tiles="OpenStreetMap",
+        tiles="https://tile.openstreetmap.de/{z}/{x}/{y}.png",
+        attr=(
+            '&copy; <a href="https://www.openstreetmap.org/copyright">'
+            "OpenStreetMap</a> contributors, tiles "
+            '<a href="https://www.openstreetmap.de/">openstreetmap.de</a>'
+        ),
     )
 
     # User's starting location
     folium.Marker(
         [user_lat, user_lon],
-        popup="Your location",
-        tooltip="Your location",
+        popup="Starting location",
+        tooltip="Starting location",
         icon=folium.Icon(color="blue", icon="user"),
     ).add_to(map_view)
 
     results = []
 
-    for place in ACCOMMODATIONS:
+    places = ACCOMMODATIONS if accommodations is None else accommodations
+    for place in places:
         route = get_route(
             user_lat,
             user_lon,
@@ -96,8 +110,8 @@ def create_accommodation_map(user_lat, user_lon):
             duration = route["duration_min"]
 
             popup = (
-                f"<b>{place['name']}</b><br>"
-                f"Address: {place['address']}<br>"
+                f"<b>{escape(str(place['name']))}</b><br>"
+                f"Address: {escape(str(place['address']))}<br>"
                 f"Monthly price: ₱{place['price']:,}<br>"
                 f"Road distance: {distance:.2f} km<br>"
                 f"Estimated drive: {duration:.0f} minutes"
@@ -126,8 +140,8 @@ def create_accommodation_map(user_lat, user_lon):
 
         else:
             popup = (
-                f"<b>{place['name']}</b><br>"
-                f"Address: {place['address']}<br>"
+                f"<b>{escape(str(place['name']))}</b><br>"
+                f"Address: {escape(str(place['address']))}<br>"
                 f"Monthly price: ₱{place['price']:,}<br>"
                 "Road route currently unavailable."
             )
@@ -135,14 +149,19 @@ def create_accommodation_map(user_lat, user_lon):
         folium.Marker(
             [place["lat"], place["lon"]],
             popup=folium.Popup(popup, max_width=300),
-            tooltip=place["name"],
+            tooltip=escape(str(place["name"])),
             icon=folium.Icon(color="green", icon="home"),
         ).add_to(map_view)
 
-    # Save the map as an HTML file
-    map_view.save("accommodation_map.html")
-
-    # Closest by road distance first
     results.sort(key=lambda item: item["distance_km"])
+    return map_view, results
 
+
+def create_accommodation_map(
+    user_lat=DEFAULT_ORIGIN_LAT,
+    user_lon=DEFAULT_ORIGIN_LON,
+):
+    """Create and save a map for the standalone main.py example."""
+    map_view, results = build_accommodation_map(user_lat, user_lon)
+    map_view.save("accommodation_map.html")
     return results

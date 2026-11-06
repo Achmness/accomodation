@@ -70,7 +70,13 @@
         <li><h3>Navigate in one tap</h3><p>Open any listing and get directions from where you are.</p></li>
       </ul>
     </div>
-    <div class="map-frame" data-map="overview" data-link-base="/listing/" data-points='{{ points|tojson }}'></div>
+    <iframe
+      class="map-frame map-frame--folium"
+      title="OpenStreetMap map of accommodation locations and driving routes"
+      src="{{ url_for('public.map_embed') }}"
+      loading="lazy"
+      referrerpolicy="strict-origin-when-cross-origin"
+    ></iframe>
   </div>
 </section>
 
@@ -97,4 +103,3 @@
   </div>
 </section>
 {% endblock %}
-{% block scripts %}{% include "partials/map_script.html" %}{% endblock %}

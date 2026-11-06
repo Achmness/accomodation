@@ -2,12 +2,44 @@
    SHOWCASE  ·  dark band with circle slices
    IMAGE SLOTS: static/images/show-1.jpg ... show-4.jpg
    ========================================================================== */
-.showcase { background: var(--night); color: var(--sand); }
-.showcase h2 { margin-bottom: 3rem; }
-.slices { display: flex; justify-content: center; align-items: stretch; gap: 1.2rem; height: clamp(200px, 32vw, 420px); padding: 0 1.5rem; }
-.slices div { border-radius: 50%; background-size: cover; background-position: center; }
-.slices div:nth-child(1) { flex: 0 0 34%; background-image: url("../images/show-1.jpg"), linear-gradient(135deg, #ffeb97, #a8864a); }
-.slices div:nth-child(2) { flex: 0 0 15%; background-image: url("../images/show-2.jpg"), linear-gradient(135deg, #a8864a, #583714); }
-.slices div:nth-child(3) { flex: 0 0 8%;  background-image: url("../images/show-3.jpg"), linear-gradient(135deg, #583714, #a8864a); }
-.slices div:nth-child(4) { flex: 0 0 4%;  background-image: url("../images/show-4.jpg"), linear-gradient(135deg, #a8864a, #ffeb97); }
-.caption { margin-top: 3rem; font-size: .8rem; opacity: .8; }
+.showcase {
+  background: var(--night);
+  color: var(--sand);
+}
+.showcase h2 {
+  margin-bottom: 3rem;
+}
+.slices {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  gap: 1.2rem;
+  height: clamp(200px, 32vw, 420px);
+  padding: 0 1.5rem;
+}
+.slices div {
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center;
+}
+.slices div:nth-child(1) {
+  flex: 0 0 34%;
+  background-image: url("../images/show-1.jpg"), linear-gradient(135deg, #ffeb97, #a8864a);
+}
+.slices div:nth-child(2) {
+  flex: 0 0 15%;
+  background-image: url("../images/show-2.jpg"), linear-gradient(135deg, #a8864a, #583714);
+}
+.slices div:nth-child(3) {
+  flex: 0 0 8%;
+  background-image: url("../images/show-3.jpg"), linear-gradient(135deg, #583714, #a8864a);
+}
+.slices div:nth-child(4) {
+  flex: 0 0 4%;
+  background-image: url("../images/show-4.jpg"), linear-gradient(135deg, #a8864a, #ffeb97);
+}
+.caption {
+  margin-top: 3rem;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}

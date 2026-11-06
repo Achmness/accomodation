@@ -13,7 +13,6 @@ ROOM_STATUS = ["available", "occupied", "maintenance"]
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-change-me")
     DATABASE = os.getenv("DATABASE", os.path.join(BASE, "instance", "staybnb.db"))
-    GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "")
     UPLOAD_FOLDER = os.path.join(BASE, "static", "uploads")
     MAX_CONTENT_LENGTH = 4 * 1024 * 1024
     SESSION_COOKIE_HTTPONLY = True

@@ -1,5 +1,5 @@
 """Staybnb entry point.  Run:  python app.py"""
-from flask import Flask, render_template, g
+from flask import Flask, g, render_template
 from config import Config
 import db
 import security
@@ -15,7 +15,7 @@ def create_app():
 
     app.before_request(security.load_user)
     app.before_request(security.check_csrf)
-    app.jinja_env.globals.update(csrf=security.csrf_token, maps_key=lambda: app.config["GOOGLE_MAPS_API_KEY"])
+    app.jinja_env.globals.update(csrf=security.csrf_token)
     app.context_processor(lambda: {"user": g.get("user")})
 
     for bp in (public.bp, auth.bp, dashboard.bp):

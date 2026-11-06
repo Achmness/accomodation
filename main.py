@@ -1,12 +1,7 @@
 
 from map_utils import create_accommodation_map
 
-# Sample starting location
-# Replace these with the user's actual coordinates.
-user_lat = 10.3157
-user_lon = 123.8854
-
-results = create_accommodation_map(user_lat, user_lon)
+results = create_accommodation_map()
 
 print("\nAccommodation distances:")
 

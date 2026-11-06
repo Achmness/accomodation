@@ -3,29 +3,122 @@
    IMAGE SLOTS: owners upload photos in the dashboard; category photos are
    static/images/cat-1.jpg ... cat-4.jpg
    ========================================================================== */
-.projects { padding-bottom: 4rem; }
-.projects .center { margin-bottom: 3rem; }
-.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 2rem 1.5rem; margin-bottom: 3rem; }
-.card { display: block; }
-.card-img { position: relative; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 4px; background-size: cover; background-position: center; transition: transform var(--ease); }
-.card:hover .card-img { transform: scale(.985); }
-.card-img.g0 { background-image: linear-gradient(135deg, #ffeb97, #a8864a); }
-.card-img.g1 { background-image: linear-gradient(135deg, #a8864a, #583714); }
-.card-img.g2 { background-image: linear-gradient(135deg, #ffeb97, #583714); }
-.card-img.g3 { background-image: linear-gradient(135deg, #583714, #a8864a); }
-.tag { position: absolute; top: 12px; right: 12px; padding: .2rem .8rem; border-radius: 4px; background: var(--night); color: var(--sand); font-size: .72rem; }
-.card-row { display: flex; justify-content: space-between; gap: 1rem; margin-top: .8rem; font-size: .88rem; }
-.card-row h3 { font-size: 1.1rem; }
-.card p { color: var(--muted); font-size: .8rem; }
-.projects .center .btn { margin-top: 0; }
+.projects {
+  padding-bottom: 4rem;
+}
+.projects .center {
+  margin-bottom: 3rem;
+}
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 2rem 1.5rem;
+  margin-bottom: 3rem;
+}
+.card {
+  display: block;
+}
+.card-img {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 4px;
+  background-size: cover;
+  background-position: center;
+  transition: transform var(--ease);
+}
+.card:hover .card-img {
+  transform: scale(0.985);
+}
+.card-img.g0 {
+  background-image: linear-gradient(135deg, #ffeb97, #a8864a);
+}
+.card-img.g1 {
+  background-image: linear-gradient(135deg, #a8864a, #583714);
+}
+.card-img.g2 {
+  background-image: linear-gradient(135deg, #ffeb97, #583714);
+}
+.card-img.g3 {
+  background-image: linear-gradient(135deg, #583714, #a8864a);
+}
+.tag {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 0.2rem 0.8rem;
+  border-radius: 4px;
+  background: var(--night);
+  color: var(--sand);
+  font-size: 0.72rem;
+}
+.card-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.8rem;
+  font-size: 0.88rem;
+}
+.card-row h3 {
+  font-size: 1.1rem;
+}
+.card p {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.projects .center .btn {
+  margin-top: 0;
+}
 
-.categories { padding-top: 3rem; }
-.cat-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 2.5rem; }
-.cat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
-.cat { display: flex; flex-direction: column; justify-content: flex-end; aspect-ratio: 1 / 1.1; padding: 1.2rem; border-radius: 4px; color: var(--sand); background-size: cover; background-position: center; }
-.cat span { font: 400 1.7rem/1 var(--serif); }
-.cat small { opacity: .8; }
-.cat--1 { background-image: linear-gradient(0deg, rgba(36,22,10,.7), transparent 60%), url("../images/cat-1.jpg"), linear-gradient(160deg, #a8864a, #583714); }
-.cat--2 { background-image: linear-gradient(0deg, rgba(36,22,10,.7), transparent 60%), url("../images/cat-2.jpg"), linear-gradient(160deg, #583714, #24160a); }
-.cat--3 { background-image: linear-gradient(0deg, rgba(36,22,10,.7), transparent 60%), url("../images/cat-3.jpg"), linear-gradient(160deg, #ffeb97, #a8864a); }
-.cat--4 { background-image: linear-gradient(0deg, rgba(36,22,10,.7), transparent 60%), url("../images/cat-4.jpg"), linear-gradient(160deg, #a8864a, #3b2409); }
+.categories {
+  padding-top: 3rem;
+}
+.cat-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  margin-bottom: 2.5rem;
+}
+.cat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+}
+.cat {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  aspect-ratio: 1 / 1.1;
+  padding: 1.2rem;
+  border-radius: 4px;
+  color: var(--sand);
+  background-size: cover;
+  background-position: center;
+}
+.cat span {
+  font: 400 1.7rem/1 var(--serif);
+}
+.cat small {
+  opacity: 0.8;
+}
+.cat--1 {
+  background-image:
+    linear-gradient(0deg, rgba(36, 22, 10, 0.7), transparent 60%), url("../images/cat-1.jpg"),
+    linear-gradient(160deg, #a8864a, #583714);
+}
+.cat--2 {
+  background-image:
+    linear-gradient(0deg, rgba(36, 22, 10, 0.7), transparent 60%), url("../images/cat-2.jpg"),
+    linear-gradient(160deg, #583714, #24160a);
+}
+.cat--3 {
+  background-image:
+    linear-gradient(0deg, rgba(36, 22, 10, 0.7), transparent 60%), url("../images/cat-3.jpg"),
+    linear-gradient(160deg, #ffeb97, #a8864a);
+}
+.cat--4 {
+  background-image:
+    linear-gradient(0deg, rgba(36, 22, 10, 0.7), transparent 60%), url("../images/cat-4.jpg"),
+    linear-gradient(160deg, #a8864a, #3b2409);
+}

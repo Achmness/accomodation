@@ -339,5 +339,4 @@ def system():
               for t in ("users", "accommodations", "rooms", "bookings", "inquiries", "staff_assignments")}
     path = current_app.config["DATABASE"]
     return render_template("dashboard/system.html", tables=tables, dbpath=path,
-                           dbsize=max(1, os.path.getsize(path) // 1024),
-                           maps=bool(current_app.config["GOOGLE_MAPS_API_KEY"]))
+                           dbsize=max(1, os.path.getsize(path) // 1024))

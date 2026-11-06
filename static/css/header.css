@@ -1,11 +1,46 @@
 /* ==========================================================================
    HEADER  ·  top bar, logo, account buttons
    ========================================================================== */
-.site-header { position: sticky; top: 0; z-index: 60; background: var(--cream); border-bottom: 1px solid var(--line); }
-.site-header--overlay { position: absolute; inset: 0 0 auto 0; background: transparent; border: 0; color: var(--cream); }
-.header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 84px; }
-.logo { display: inline-flex; align-items: center; gap: .7rem; font: 400 1.05rem/1 var(--serif); }
-.logo span { line-height: 1.05; }
-.header-actions { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; }
-.header-actions form { display: inline; }
-.site-header--overlay .btn-ghost { color: var(--cream); }
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: var(--cream);
+  border-bottom: 1px solid var(--line);
+}
+.site-header--overlay {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  margin-bottom: -84px;
+  background: transparent;
+  border: 0;
+  color: var(--cream);
+}
+.header-inner {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 84px;
+}
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  font: 400 1.05rem/1 var(--serif);
+}
+.logo span {
+  line-height: 1.05;
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.header-actions form {
+  display: inline;
+}
+.site-header--overlay .btn-ghost {
+  color: var(--cream);
+}

@@ -1,107 +1,173 @@
-/* Google Maps for Staybnb. Three modes, chosen by data-map on the element:
-     overview - many markers with an info window (home page, dashboards, atlas)
-     view     - one marker (listing page)
-     picker   - click / drag a marker; writes #lat and #lng (accommodation form)
-   Without GOOGLE_MAPS_API_KEY this shows a notice and the lat/lng inputs still work. */
+/* Leaflet/OpenStreetMap map modes: overview, view, and editable pin picker. */
 (function () {
-  const DEFAULT = { lat: 10.3157, lng: 123.8854 }; // Cebu City, change to your area
+  const DEFAULT = { lat: 10.3157, lng: 123.8854 };
+  const TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+  const ATTRIBUTION =
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
   document.addEventListener("DOMContentLoaded", () => {
-    if (window.GMAPS_READY) return;
-    document.querySelectorAll("[data-map]").forEach((el) => {
-      el.classList.add("map--nokey");
-      el.innerHTML = "<p>Add <code>GOOGLE_MAPS_API_KEY</code> to your <code>.env</code> file to turn on the map.</p>";
-    });
+    document.querySelectorAll("[data-map]").forEach(build);
   });
 
-  window.initMaps = async function () {
-    const { Map, InfoWindow } = await google.maps.importLibrary("maps");
-    const { AdvancedMarkerElement } = await google.maps.importLibrary("marker");
-    document.querySelectorAll("[data-map]").forEach((el) => build(el, Map, InfoWindow, AdvancedMarkerElement));
-  };
+  function build(el) {
+    if (typeof L === "undefined") {
+      el.textContent = "The map library could not load. Check your internet connection and reload.";
+      return;
+    }
 
-  const toLiteral = (p) => (typeof p.lat === "function" ? { lat: p.lat(), lng: p.lng() } : p);
-
-  function build(el, Map, InfoWindow, Marker) {
     const mode = el.dataset.map;
-    const pts = JSON.parse(el.dataset.points || "[]");
-    const map = new Map(el, {
-      center: pts.length ? { lat: pts[0].lat, lng: pts[0].lng } : DEFAULT,
-      zoom: pts.length ? 15 : 11,
-      mapId: "DEMO_MAP_ID", // replace with your own Map ID for custom styling
-      streetViewControl: false,
-      mapTypeControl: true,
+    const points = JSON.parse(el.dataset.points || "[]");
+    const initial = points.length
+      ? { lat: Number(points[0].lat), lng: Number(points[0].lng) }
+      : DEFAULT;
+    const map = L.map(el).setView([initial.lat, initial.lng], points.length ? 15 : 11);
+
+    L.tileLayer(TILE_URL, {
+      maxZoom: 19,
+      attribution: ATTRIBUTION,
+    }).addTo(map);
+
+    if (mode === "picker") {
+      picker(map, points, el.dataset.readonly === "1");
+      return;
+    }
+
+    const markers = [];
+    points.forEach((point) => {
+      const marker = L.marker([Number(point.lat), Number(point.lng)]).addTo(map);
+      markers.push(marker);
+      if (mode === "overview") marker.bindPopup(popupContent(point, el));
+      else if (point.name) marker.bindPopup(document.createTextNode(point.name));
     });
 
-    if (mode === "picker") return picker(map, el, pts, Marker);
-
-    const info = new InfoWindow();
-    const bounds = new google.maps.LatLngBounds();
-    pts.forEach((p) => {
-      const m = new Marker({ map, position: { lat: p.lat, lng: p.lng }, title: p.name });
-      bounds.extend(m.position);
-      if (mode !== "overview") return;
-      m.addListener("click", () => {
-        const box = document.createElement("div");
-        const b = document.createElement("strong");
-        b.textContent = p.name;
-        const small = document.createElement("div");
-        small.textContent = p.type + " · ₱" + Number(p.price).toLocaleString();
-        const a = document.createElement("a");
-        a.href = (el.dataset.linkBase || "/listing/") + p.id + (el.dataset.linkSuffix || "");
-        a.textContent = "Open";
-        box.append(b, small, a);
-        info.setContent(box);
-        info.open({ map, anchor: m });
-      });
-    });
-    if (mode === "overview" && pts.length > 1) map.fitBounds(bounds, 60);
+    if (mode === "overview" && markers.length > 1) {
+      map.fitBounds(L.featureGroup(markers).getBounds().pad(0.12));
+    }
   }
 
-  function picker(map, el, pts, Marker) {
+  function popupContent(point, el) {
+    const box = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = point.name || "Accommodation";
+    box.append(name);
+
+    const details = document.createElement("div");
+    details.textContent = `${point.type || ""} · ₱${Number(point.price || 0).toLocaleString()}`;
+    box.append(details);
+
+    const link = document.createElement("a");
+    link.href =
+      (el.dataset.linkBase || "/listing/") +
+      encodeURIComponent(point.id) +
+      (el.dataset.linkSuffix || "");
+    link.textContent = "Open";
+    box.append(link);
+    return box;
+  }
+
+  function picker(map, points, readonly) {
     const lat = document.getElementById("lat");
     const lng = document.getElementById("lng");
-    const readonly = el.dataset.readonly === "1";
     let marker = null;
 
-    function place(pos, pan) {
-      if (!marker) {
-        marker = new Marker({ map, position: pos, gmpDraggable: !readonly });
-        if (!readonly) marker.addListener("dragend", () => sync(toLiteral(marker.position)));
-      }
-      marker.position = pos;
-      if (pan) map.panTo(pos);
-      sync(pos, true);
-    }
-    function sync(pos, skipMarker) {
-      lat.value = Number(pos.lat).toFixed(6);
-      lng.value = Number(pos.lng).toFixed(6);
+    function sync(position) {
+      lat.value = Number(position.lat).toFixed(6);
+      lng.value = Number(position.lng).toFixed(6);
     }
 
-    if (pts.length) place({ lat: pts[0].lat, lng: pts[0].lng });
+    function place(position, pan) {
+      const coordinates = [Number(position.lat), Number(position.lng)];
+      if (!marker) {
+        marker = L.marker(coordinates, { draggable: !readonly }).addTo(map);
+        if (!readonly) marker.on("dragend", () => sync(marker.getLatLng()));
+      } else {
+        marker.setLatLng(coordinates);
+      }
+      if (pan) map.panTo(coordinates);
+      sync(position);
+    }
+
+    if (points.length) place(points[0]);
     if (readonly) return;
 
-    map.addListener("click", (e) => place(e.latLng.toJSON()));
-    [lat, lng].forEach((i) => i.addEventListener("change", () => {
-      const a = parseFloat(lat.value), b = parseFloat(lng.value);
-      if (!isNaN(a) && !isNaN(b)) place({ lat: a, lng: b }, true);
-    }));
+    map.on("click", (event) => place(event.latlng));
+    [lat, lng].forEach((input) =>
+      input.addEventListener("change", () => {
+        const latitude = Number(lat.value);
+        const longitude = Number(lng.value);
+        if (
+          Number.isFinite(latitude) &&
+          Number.isFinite(longitude) &&
+          latitude >= -90 &&
+          latitude <= 90 &&
+          longitude >= -180 &&
+          longitude <= 180
+        ) {
+          place({ lat: latitude, lng: longitude }, true);
+        } else {
+          alert("Enter a valid latitude (-90 to 90) and longitude (-180 to 180).");
+        }
+      })
+    );
 
     const search = document.getElementById("map-search");
-    const go = async () => {
-      if (!search.value.trim()) return;
-      const { Geocoder } = await google.maps.importLibrary("geocoding");
-      new Geocoder().geocode({ address: search.value }, (res, status) => {
-        if (status === "OK") { place(res[0].geometry.location.toJSON(), true); map.setZoom(17); }
-        else alert("Couldn't find that place (" + status + "). Make sure the Geocoding API is enabled.");
-      });
+    const searchButton = document.getElementById("map-search-btn");
+    let searching = false;
+    let lastSearch = 0;
+    const searchAddress = async () => {
+      if (!search || !search.value.trim() || searching) return;
+      searching = true;
+      if (searchButton) searchButton.disabled = true;
+      try {
+        const wait = Math.max(0, 1000 - (Date.now() - lastSearch));
+        if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+        lastSearch = Date.now();
+        const url = new URL("https://nominatim.openstreetmap.org/search");
+        url.search = new URLSearchParams({
+          format: "jsonv2",
+          limit: "1",
+          q: search.value.trim(),
+        });
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Address search failed (${response.status}).`);
+        const results = await response.json();
+        if (!results.length) {
+          alert("No matching address found. Try a nearby street or city name.");
+          return;
+        }
+        const position = {
+          lat: Number(results[0].lat),
+          lng: Number(results[0].lon),
+        };
+        place(position, true);
+        map.setZoom(17);
+      } catch (error) {
+        alert(error.message || "Address search is unavailable. You can place the pin on the map.");
+      } finally {
+        searching = false;
+        if (searchButton) searchButton.disabled = false;
+      }
     };
-    document.getElementById("map-search-btn")?.addEventListener("click", go);
-    search?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+
+    searchButton?.addEventListener("click", searchAddress);
+    search?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        searchAddress();
+      }
+    });
+
     document.getElementById("map-locate")?.addEventListener("click", () => {
-      navigator.geolocation?.getCurrentPosition(
-        (r) => { place({ lat: r.coords.latitude, lng: r.coords.longitude }, true); map.setZoom(17); },
-        () => alert("Location permission was denied.")
+      if (!navigator.geolocation) {
+        alert("Your browser does not support location access.");
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (result) => {
+          place({ lat: result.coords.latitude, lng: result.coords.longitude }, true);
+          map.setZoom(17);
+        },
+        () => alert("Couldn't access your location. Check your browser's location permission.")
       );
     });
   }
