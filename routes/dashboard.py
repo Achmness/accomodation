@@ -91,6 +91,8 @@ def collect(p):
         d.update(name=f.get("name", "").strip()[:120],
                  type=f.get("type") if f.get("type") in TYPES else TYPES[0],
                  description=f.get("description", "").strip()[:2000],
+                 facilities=f.get("facilities", "").strip()[:3000],
+                 rules=f.get("rules", "").strip()[:3000],
                  address=f.get("address", "").strip()[:200],
                  city=f.get("city", "").strip()[:80],
                  price=max(0, f.get("price", 0, type=int)))

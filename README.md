@@ -44,6 +44,18 @@ Public site (Urbanova-style layout, palette `#FFEB97` → `#583714`) with login 
 Owners grant a manager access per property under **Accommodations → Staff access**. The rules
 live in one place: `security.py` (`perms`). Change them there.
 
+### Property details shown to seekers
+
+When creating or editing an accommodation, owners and admins can add facilities and house rules
+in the **Details** section (one item per line). Property pages show the address and map, uploaded
+photo, monthly and per-room prices, facilities, rules, room availability, and the owner's name.
+Seekers can contact the owner through the inquiry form; private account email addresses are not
+displayed publicly.
+
+On the Properties page, selecting a property's photo, name, or **View property** opens its details
+in a tabbed overlay with **Prices**, **Photos**, **Info**, and **Map** sections. The full detail
+page remains available as a fallback if the overlay cannot load.
+
 ## 3. OpenStreetMap setup
 
 The map picker, location atlas, dashboards, and listing pages use Leaflet and OpenStreetMap.

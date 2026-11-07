@@ -1,45 +1,206 @@
 {% extends "public/layout.html" %}
 {% block title %}{{ a.name }} · Staybnb{% endblock %}
-{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/projects.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/listing.css') }}">{% endblock %}
+{% block page_styles %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/projects.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/listing.css') }}">
+{% endblock %}
 {% block main %}
 <section class="detail">
-  <div class="container">
-    <div class="detail-img card-img g{{ a.id % 4 }}"{% if a.image %} style="background-image:url('{{ url_for('static', filename='uploads/' ~ a.image) }}')"{% endif %}></div>
-    <div class="detail-grid">
-      <div>
-        <span class="eyebrow">{{ a.type }}{% if a.status != 'active' %} · inactive{% endif %}</span>
-        <h1 class="h-md">{{ a.name }}</h1>
-        <p class="muted">{{ a.address }}{% if a.city %}, {{ a.city }}{% endif %} · ₱{{ '{:,}'.format(a.price) }} / month</p>
-        <p class="lead">{{ a.description }}</p>
-
-        <h3>Rooms</h3>
-        <div class="room-chips">
-          {% for r in rooms %}<span class="rchip {{ r.status }}">{{ r.label }} · {{ r.status }}</span>{% else %}<span class="muted">No rooms listed yet.</span>{% endfor %}
+  <div class="detail-container" id="detail-content">
+    <header class="detail-heading">
+      <a class="detail-back" href="{{ url_for('public.browse') }}">← Back to properties</a>
+      <div class="detail-heading-row">
+        <div>
+          <span class="property-type">{{ a.type }}{% if a.status != 'active' %} · Inactive{% endif %}</span>
+          <h1>{{ a.name }}</h1>
+          <p class="property-location">{{ a.address }}{% if a.city %}, {{ a.city }}{% endif %}</p>
         </div>
+        <p class="detail-heading-price">₱{{ '{:,}'.format(a.price) }}<small>per month</small></p>
+      </div>
+    </header>
 
-        <h3>Location</h3>
-        {% if points %}
-          <div class="map-frame" data-map="view" data-points='{{ points|tojson }}'></div>
-          <a class="btn btn-dark" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat={{ a.lat }}&amp;mlon={{ a.lng }}#map=16/{{ a.lat }}/{{ a.lng }}">View on OpenStreetMap</a>
-        {% else %}<p class="muted">The owner hasn't pinned this location yet.</p>{% endif %}
+    <nav class="detail-tabs" aria-label="Property information">
+      <a href="#location">Location</a>
+      <a href="#photos">Photos</a>
+      <a href="#prices">Prices</a>
+      <a href="#facilities">Facilities</a>
+      <a href="#rules">Rules</a>
+      <a href="#rooms">Room information</a>
+      <a href="#owner">Owner</a>
+    </nav>
+
+    <div class="detail-layout">
+      <div class="detail-main">
+        <section class="detail-section" id="location">
+          <div class="detail-section-heading">
+            <div>
+              <span class="eyebrow">Find your way</span>
+              <h2>Property location</h2>
+            </div>
+            <p>{{ a.address }}{% if a.city %}, {{ a.city }}{% endif %}</p>
+          </div>
+          {% if points %}
+            <div class="map-frame detail-map" data-map="view" data-points='{{ points|tojson }}'></div>
+            <a class="btn btn-line btn-sm" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat={{ a.lat }}&amp;mlon={{ a.lng }}#map=16/{{ a.lat }}/{{ a.lng }}">OpenStreetMap directions</a>
+          {% else %}
+            <p class="empty detail-info-card">The owner hasn't pinned this location yet.</p>
+          {% endif %}
+        </section>
+
+        <section class="detail-section" id="photos">
+          <div class="detail-section-heading">
+            <div>
+              <span class="eyebrow">Gallery</span>
+              <h2>Photos</h2>
+            </div>
+          </div>
+          <div class="detail-photo card-img g{{ a.id % 4 }}"{% if a.image %} style="background-image: url('{{ url_for('static', filename='uploads/' ~ a.image) }}')"{% endif %} role="img" aria-label="Photo of {{ a.name }}">
+            {% if not a.image %}<span>Property photo not available</span>{% endif %}
+          </div>
+        </section>
+
+        <section class="detail-section" id="prices">
+          <div class="detail-section-heading">
+            <div>
+              <span class="eyebrow">Monthly rent</span>
+              <h2>Prices</h2>
+            </div>
+          </div>
+          <p class="detail-price-large">₱{{ '{:,}'.format(a.price) }}<small> per month at this property</small></p>
+          <p class="muted">Individual room prices and availability are listed in the room information section.</p>
+        </section>
+
+        <section class="detail-section" id="facilities">
+          <div class="detail-section-heading">
+            <div>
+              <span class="eyebrow">Available at this property</span>
+              <h2>Facilities</h2>
+            </div>
+          </div>
+          {% set facility_list = a.facilities.split('\n') if a.facilities else [] %}
+          {% if facility_list|join|trim %}
+            <ul class="detail-list">
+              {% for facility in facility_list if facility.strip() %}
+                <li>{{ facility.strip() }}</li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="muted">Facilities have not been provided yet.</p>
+          {% endif %}
+          <p class="detail-description">{{ a.description or 'No additional property description has been provided.' }}</p>
+          <dl class="detail-facts">
+            <div><dt>Property type</dt><dd>{{ a.type }}</dd></div>
+            <div><dt>Address</dt><dd>{{ a.address }}{% if a.city %}, {{ a.city }}{% endif %}</dd></div>
+          </dl>
+        </section>
+
+        <section class="detail-section" id="rules">
+          <div class="detail-section-heading">
+            <div>
+              <span class="eyebrow">Before requesting a booking</span>
+              <h2>House rules</h2>
+            </div>
+          </div>
+          {% set rule_list = a.rules.split('\n') if a.rules else [] %}
+          {% if rule_list|join|trim %}
+            <ul class="detail-list detail-list--rules">
+              {% for rule in rule_list if rule.strip() %}
+                <li>{{ rule.strip() }}</li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="muted">House rules have not been provided yet. Please ask the owner if you have questions.</p>
+          {% endif %}
+        </section>
+
+        <section class="detail-section" id="rooms">
+          <div class="detail-section-heading">
+            <div>
+              <span class="eyebrow">Room details</span>
+              <h2>Room information</h2>
+            </div>
+            <p>{{ a.available }} of {{ a.rooms }} rooms available</p>
+          </div>
+          <div class="room-list">
+            {% for r in rooms %}
+              <article class="room-offer">
+                <div class="room-offer-icon" aria-hidden="true">⌂</div>
+                <div class="room-offer-info">
+                  <h3>{{ r.label }}</h3>
+                  <span class="room-status {{ r.status }}">{{ r.status|capitalize }}</span>
+                </div>
+                <p class="room-offer-price">₱{{ '{:,}'.format(r.price) }}<small>/ month</small></p>
+                {% if r.status == 'available' %}
+                  <a class="btn btn-dark btn-sm" href="#contact">Request this room</a>
+                {% endif %}
+              </article>
+            {% else %}
+              <p class="empty room-empty">No individual rooms have been listed yet. Contact the property team for details.</p>
+            {% endfor %}
+          </div>
+        </section>
+
+        <section class="detail-section" id="owner">
+          <div class="detail-section-heading">
+            <div>
+              <span class="eyebrow">Property contact</span>
+              <h2>Owner details</h2>
+            </div>
+          </div>
+          <div class="owner-card">
+            <div class="owner-avatar" aria-hidden="true">{{ a.owner_name[:1]|upper }}</div>
+            <div>
+              <h3>{{ a.owner_name }}</h3>
+              <p class="muted">Property owner</p>
+            </div>
+            <a class="btn btn-line btn-sm" href="#contact">Contact owner</a>
+          </div>
+          <p class="owner-privacy-note">Send a question through the contact form and the owner can respond to your inquiry.</p>
+        </section>
       </div>
 
-      <aside class="side-forms" id="contact">
+      <aside class="detail-sidebar" id="contact">
         <form method="post" action="{{ url_for('public.book', aid=a.id) }}" class="box">
-          <h3>Request a booking</h3>
+          <span class="eyebrow">Interested?</span>
+          <h2>Request a booking</h2>
+          <p class="detail-sidebar-price">From ₱{{ '{:,}'.format(a.price) }}<small> per month</small></p>
           <input type="hidden" name="csrf" value="{{ csrf() }}">
-          <div class="field"><label for="move_in">Move-in date</label><input id="move_in" name="move_in" type="date" min="{{ today }}" required></div>
-          <div class="field"><label for="room_id">Room</label><select id="room_id" name="room_id"><option value="">Any available room</option>{% for r in rooms if r.status=='available' %}<option value="{{ r.id }}">{{ r.label }}</option>{% endfor %}</select></div>
-          <div class="field"><label for="note">Note (optional)</label><textarea id="note" name="note" rows="2"></textarea></div>
-          <button class="btn btn-dark">Send request</button>
+          <div class="field">
+            <label for="move_in">Move-in date</label>
+            <input id="move_in" name="move_in" type="date" min="{{ today }}" required>
+          </div>
+          <div class="field">
+            <label for="room_id">Room</label>
+            <select id="room_id" name="room_id">
+              <option value="">Any available room</option>
+              {% for r in rooms if r.status == 'available' %}
+                <option value="{{ r.id }}">{{ r.label }} · ₱{{ '{:,}'.format(r.price) }}/month</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="note">Note (optional)</label>
+            <textarea id="note" name="note" rows="3"></textarea>
+          </div>
+          <button class="btn btn-dark" type="submit">Send booking request</button>
         </form>
+
         <form method="post" action="{{ url_for('public.inquire', aid=a.id) }}" class="box">
-          <h3>Ask a question</h3>
+          <h2>Ask a question</h2>
           <input type="hidden" name="csrf" value="{{ csrf() }}">
-          <div class="field"><label for="iname">Name</label><input id="iname" name="name" value="{{ user.name if user else '' }}" required></div>
-          <div class="field"><label for="iemail">Email</label><input id="iemail" name="email" type="email" value="{{ user.email if user else '' }}" required></div>
-          <div class="field"><label for="imsg">Message</label><textarea id="imsg" name="message" rows="3" required></textarea></div>
-          <button class="btn btn-line">Send message</button>
+          <div class="field">
+            <label for="iname">Name</label>
+            <input id="iname" name="name" value="{{ user.name if user else '' }}" required>
+          </div>
+          <div class="field">
+            <label for="iemail">Email</label>
+            <input id="iemail" name="email" type="email" value="{{ user.email if user else '' }}" required>
+          </div>
+          <div class="field">
+            <label for="imsg">Message</label>
+            <textarea id="imsg" name="message" rows="3" required></textarea>
+          </div>
+          <button class="btn btn-line" type="submit">Send message</button>
         </form>
       </aside>
     </div>

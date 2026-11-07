@@ -53,7 +53,10 @@ def map_embed():
 
 @bp.route("/properties")
 def browse():
-    q, t = request.args.get("q", "").strip()[:80], request.args.get("type", "")
+    q = request.args.get("q", "").strip()[:80]
+    t = request.args.get("type", "")
+    sort = request.args.get("sort", "newest")
+    max_price = request.args.get("max_price", type=int)
     where, args = [ACTIVE], []
     if q:
         where.append("(a.name LIKE ? OR a.city LIKE ? OR a.address LIKE ?)")
@@ -61,8 +64,30 @@ def browse():
     if t in TYPES:
         where.append("a.type=?")
         args.append(t)
-    return render_template("public/browse.html", rows=listings(" AND ".join(where), args),
-                           q=q, t=t, types=TYPES)
+    if max_price is not None and max_price > 0:
+        where.append("a.price<=?")
+        args.append(max_price)
+
+    orders = {
+        "newest": "a.id DESC",
+        "price_low": "a.price ASC, a.id DESC",
+        "price_high": "a.price DESC, a.id DESC",
+        "name": "a.name COLLATE NOCASE ASC",
+    }
+    if sort not in orders:
+        sort = "newest"
+
+    rows = listings(" AND ".join(where), args, order=orders[sort])
+    return render_template(
+        "public/browse.html",
+        rows=rows,
+        points=points(rows),
+        q=q,
+        t=t if t in TYPES else "",
+        types=TYPES,
+        sort=sort,
+        max_price=max_price if max_price and max_price > 0 else "",
+    )
 
 
 def active_or_404(aid):

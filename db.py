@@ -28,6 +28,13 @@ def init_db():
     os.makedirs(os.path.dirname(current_app.config["DATABASE"]), exist_ok=True)
     with current_app.open_resource("schema.sql") as f:
         get_db().executescript(f.read().decode())
+    columns = {row["name"] for row in query("PRAGMA table_info(accommodations)")}
+    for name in ("facilities", "rules"):
+        if name not in columns:
+            get_db().execute(
+                f"ALTER TABLE accommodations ADD COLUMN {name} TEXT NOT NULL DEFAULT ''"
+            )
+    get_db().commit()
 
 
 def close_db(e=None):

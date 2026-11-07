@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS accommodations (
   name        TEXT NOT NULL,
   type        TEXT NOT NULL DEFAULT 'Boarding house',
   description TEXT DEFAULT '',
+  facilities  TEXT NOT NULL DEFAULT '',
+  rules       TEXT NOT NULL DEFAULT '',
   address     TEXT DEFAULT '',
   city        TEXT DEFAULT '',
   price       INTEGER NOT NULL DEFAULT 0,

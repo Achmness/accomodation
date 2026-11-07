@@ -5,16 +5,19 @@
   const ATTRIBUTION =
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
-  document.addEventListener("DOMContentLoaded", () => {
-    document.querySelectorAll("[data-map]").forEach(build);
-  });
+  window.initializeMaps = (root = document) => {
+    root.querySelectorAll("[data-map]").forEach(build);
+  };
+  document.addEventListener("DOMContentLoaded", () => window.initializeMaps());
 
   function build(el) {
+    if (el.dataset.mapReady === "1") return;
     if (typeof L === "undefined") {
       el.textContent = "The map library could not load. Check your internet connection and reload.";
       return;
     }
 
+    el.dataset.mapReady = "1";
     const mode = el.dataset.map;
     const points = JSON.parse(el.dataset.points || "[]");
     const initial = points.length
@@ -33,16 +36,63 @@
     }
 
     const markers = [];
+    const markersById = new Map();
     points.forEach((point) => {
-      const marker = L.marker([Number(point.lat), Number(point.lng)]).addTo(map);
+      const position = [Number(point.lat), Number(point.lng)];
+      const marker = mode === "results"
+        ? L.circleMarker(position, {
+            radius: 8,
+            color: "#ffeb97",
+            weight: 2,
+            fillColor: "#583714",
+            fillOpacity: 0.95,
+            className: "property-map-marker",
+          }).addTo(map)
+        : L.marker(position).addTo(map);
       markers.push(marker);
-      if (mode === "overview") marker.bindPopup(popupContent(point, el));
+      markersById.set(String(point.id), marker);
+      if (mode === "overview" || mode === "results") marker.bindPopup(popupContent(point, el));
       else if (point.name) marker.bindPopup(document.createTextNode(point.name));
     });
 
-    if (mode === "overview" && markers.length > 1) {
-      map.fitBounds(L.featureGroup(markers).getBounds().pad(0.12));
+    if (mode === "results") {
+      const cards = document.querySelectorAll("[data-property-id]");
+      const setHighlight = (id, highlighted) => {
+        const card = Array.from(cards).find((item) => item.dataset.propertyId === String(id));
+        const marker = markersById.get(String(id));
+        if (card) card.classList.toggle("is-highlighted", highlighted);
+        if (marker) {
+          marker.setStyle({
+            radius: highlighted ? 13 : 8,
+            fillColor: highlighted ? "#24160a" : "#583714",
+            color: highlighted ? "#a8864a" : "#ffeb97",
+            weight: highlighted ? 4 : 2,
+          });
+          marker.getElement()?.classList.toggle("is-highlighted", highlighted);
+          if (highlighted) marker.bringToFront();
+        }
+      };
+
+      cards.forEach((card) => {
+        const id = card.dataset.propertyId;
+        card.addEventListener("mouseenter", () => setHighlight(id, true));
+        card.addEventListener("mouseleave", () => setHighlight(id, false));
+        card.addEventListener("focusin", () => setHighlight(id, true));
+        card.addEventListener("focusout", () => setHighlight(id, false));
+      });
+
+      markersById.forEach((marker, id) => {
+        marker.on("mouseover", () => setHighlight(id, true));
+        marker.on("mouseout", () => setHighlight(id, false));
+      });
     }
+
+    if ((mode === "overview" || mode === "results") && markers.length > 1) {
+      map.fitBounds(L.featureGroup(markers).getBounds().pad(0.12));
+    } else if (mode === "results" && markers.length === 0) {
+      map.setView([DEFAULT.lat, DEFAULT.lng], 11);
+    }
+    el._leafletMap = map;
   }
 
   function popupContent(point, el) {

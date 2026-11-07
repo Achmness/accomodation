@@ -21,6 +21,8 @@
     <div class="field"><label for="address">Street address</label><input id="address" name="address" value="{{ acc.address if acc }}" {{ d }}></div>
     <div class="field"><label for="city">City</label><input id="city" name="city" value="{{ acc.city if acc }}" {{ d }}></div>
     <div class="field"><label for="description">Description</label><textarea id="description" name="description" rows="4" {{ d }}>{{ acc.description if acc }}</textarea></div>
+    <div class="field"><label for="facilities">Facilities</label><textarea id="facilities" name="facilities" rows="4" placeholder="One facility per line, e.g. Wi-Fi&#10;Parking&#10;Shared kitchen" {{ d }}>{{ acc.facilities if acc }}</textarea><small class="muted">List the facilities available at this property, one per line.</small></div>
+    <div class="field"><label for="rules">House rules</label><textarea id="rules" name="rules" rows="4" placeholder="One rule per line, e.g. No smoking indoors&#10;Quiet hours: 10 PM–6 AM" {{ d }}>{{ acc.rules if acc }}</textarea><small class="muted">Add rules guests should know before requesting a booking.</small></div>
     <div class="field"><label for="image">Photo (JPG, PNG or WEBP, max 4 MB)</label><input id="image" name="image" type="file" accept="image/*" {{ d }}></div>
     {% if p.manage %}
     <div class="two">
