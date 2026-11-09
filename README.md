@@ -28,7 +28,7 @@ Public site (Urbanova-style layout, palette `#FFEB97` → `#583714`) with login 
 
 **Change or delete these demo accounts before going live.**
 
-## 2. Who can do what
+## 2. Who can do whatwa
 
 | | Admin | Owner (own listings) | Property mgmt (assigned) | Seeker |
 |---|---|---|---|---|

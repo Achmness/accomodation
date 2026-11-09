@@ -1,5 +1,15 @@
 {% extends "public/layout.html" %}
 {% block title %}Properties · Staybnb{% endblock %}
+{% block header_class %}site-header--browse{% endblock %}
+{% block header_navigation %}
+  <form class="browse-header-search" method="get" action="{{ url_for('public.browse') }}" role="search">
+    <input type="search" name="q" value="{{ q }}" placeholder="Search location or property" aria-label="Search location or property">
+    <input type="hidden" name="type" value="{{ t }}">
+    <input type="hidden" name="max_price" value="{{ max_price }}">
+    <input type="hidden" name="sort" value="{{ sort }}">
+    <button class="btn btn-dark" type="submit">Search</button>
+  </form>
+{% endblock %}
 {% block page_styles %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/projects.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/listing.css') }}">
@@ -7,57 +17,41 @@
 {% block main %}
 <section class="browse">
   <div class="browse-container">
-    <header class="browse-heading">
-      <div>
-        <span class="eyebrow">Properties</span>
-        <h1>Find your place</h1>
-      </div>
-      <p class="browse-count"><strong>{{ rows|length }}</strong> properties found</p>
-    </header>
+    <div class="browse-tools">
+      <form class="filters browse-filters" method="get">
+        <input type="hidden" name="q" value="{{ q }}">
 
-    <form class="filters browse-filters" method="get">
-      <label class="browse-search">
-        <span>Search location or property</span>
-        <input type="search" name="q" value="{{ q }}" placeholder="Name, street or city">
-      </label>
+        <label>
+          <span>Property type</span>
+          <select name="type">
+            <option value="">All types</option>
+            {% for x in types %}
+              <option value="{{ x }}" {{ 'selected' if x == t }}>{{ x }}</option>
+            {% endfor %}
+          </select>
+        </label>
 
-      <label>
-        <span>Property type</span>
-        <select name="type">
-          <option value="">All types</option>
-          {% for x in types %}
-            <option value="{{ x }}" {{ 'selected' if x == t }}>{{ x }}</option>
-          {% endfor %}
-        </select>
-      </label>
+        <label>
+          <span>Maximum monthly price</span>
+          <input type="number" name="max_price" min="1" value="{{ max_price }}" placeholder="Any price">
+        </label>
 
-      <label>
-        <span>Maximum monthly price</span>
-        <input type="number" name="max_price" min="1" value="{{ max_price }}" placeholder="Any price">
-      </label>
+        <label>
+          <span>Sort by</span>
+          <select name="sort">
+            <option value="newest" {{ 'selected' if sort == 'newest' }}>Newest</option>
+            <option value="price_low" {{ 'selected' if sort == 'price_low' }}>Price: low to high</option>
+            <option value="price_high" {{ 'selected' if sort == 'price_high' }}>Price: high to low</option>
+            <option value="name" {{ 'selected' if sort == 'name' }}>Name</option>
+          </select>
+        </label>
 
-      <label>
-        <span>Sort by</span>
-        <select name="sort">
-          <option value="newest" {{ 'selected' if sort == 'newest' }}>Newest</option>
-          <option value="price_low" {{ 'selected' if sort == 'price_low' }}>Price: low to high</option>
-          <option value="price_high" {{ 'selected' if sort == 'price_high' }}>Price: high to low</option>
-          <option value="name" {{ 'selected' if sort == 'name' }}>Name</option>
-        </select>
-      </label>
-
-      <button class="btn btn-dark" type="submit">Apply filters</button>
-      {% if q or t or max_price %}
-        <a class="btn btn-line" href="{{ url_for('public.browse') }}">Clear</a>
-      {% endif %}
-    </form>
-
-    <nav class="browse-categories" aria-label="Filter by property type">
-      <a class="{{ 'on' if not t }}" href="{{ url_for('public.browse', q=q, sort=sort, max_price=max_price) }}">All properties</a>
-      {% for x in types %}
-        <a class="{{ 'on' if t == x }}" href="{{ url_for('public.browse', q=q, type=x, sort=sort, max_price=max_price) }}">{{ x }}</a>
-      {% endfor %}
-    </nav>
+        <button class="btn btn-dark" type="submit">Apply filters</button>
+        {% if q or t or max_price %}
+          <a class="btn btn-line" href="{{ url_for('public.browse') }}">Clear</a>
+        {% endif %}
+      </form>
+    </div>
 
     <div class="browse-results">
       <div class="browse-list" aria-label="Property results">
@@ -86,10 +80,6 @@
       </div>
 
       <aside class="browse-map-panel" aria-label="Map of properties">
-        <div class="browse-map-heading">
-          <h2>Explore the map</h2>
-          <span>Hover over a property to locate it</span>
-        </div>
         <div class="map-frame browse-map" data-map="results" data-points='{{ points|tojson }}'></div>
       </aside>
     </div>

@@ -23,7 +23,13 @@
     const initial = points.length
       ? { lat: Number(points[0].lat), lng: Number(points[0].lng) }
       : DEFAULT;
-    const map = L.map(el).setView([initial.lat, initial.lng], points.length ? 15 : 11);
+    const mapOptions = mode === "results"
+      ? { scrollWheelZoom: false, dragging: false }
+      : {};
+    const map = L.map(el, mapOptions).setView(
+      [initial.lat, initial.lng],
+      points.length ? 15 : 11
+    );
 
     L.tileLayer(TILE_URL, {
       maxZoom: 19,

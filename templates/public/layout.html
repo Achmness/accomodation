@@ -10,15 +10,17 @@
     <a class="logo" href="{{ url_for('public.home') }}">{% include "partials/mark.html" %}<span>Staybnb<br>Real Estate</span></a>
 
     <!-- ========== NAVIGATION ========== -->
-    <nav class="main-nav" id="main-nav" aria-label="Main">
-      <ul>
-        <li><a href="{{ url_for('public.browse') }}">Properties</a></li>
-        <li><a href="{{ url_for('public.home') }}#about">About</a></li>
-        <li><a href="{{ url_for('public.home') }}#categories">Categories</a></li>
-        <li><a href="{{ url_for('public.home') }}#map">Map</a></li>
-        <li><a href="{{ url_for('public.home') }}#contact">Contact</a></li>
-      </ul>
-    </nav>
+    {% block header_navigation %}
+      <nav class="main-nav" id="main-nav" aria-label="Main">
+        <ul>
+          <li><a href="{{ url_for('public.browse') }}">Properties</a></li>
+          <li><a href="{{ url_for('public.home') }}#about">About</a></li>
+          <li><a href="{{ url_for('public.home') }}#categories">Categories</a></li>
+          <li><a href="{{ url_for('public.home') }}#map">Map</a></li>
+          <li><a href="{{ url_for('public.home') }}#contact">Contact</a></li>
+        </ul>
+      </nav>
+    {% endblock %}
 
     <div class="header-actions">
       {% if user %}
