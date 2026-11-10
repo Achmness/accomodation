@@ -142,4 +142,4 @@ def book(aid):
     execute("INSERT INTO bookings (accommodation_id, room_id, seeker_id, move_in, note) VALUES (?,?,?,?,?)",
             (aid, room_id, g.user["id"], move_in.isoformat(), f.get("note", "").strip()[:500]))
     flash("Booking request sent. You'll hear back once it's reviewed.", "ok")
-    return redirect(url_for("public.detail", aid=aid))
+    return redirect(url_for("public.browse"))

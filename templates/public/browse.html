@@ -10,6 +10,43 @@
     <button class="btn btn-dark" type="submit">Search</button>
   </form>
 {% endblock %}
+{% block header_tools %}
+  <div class="browse-tools">
+    <form class="filters browse-filters" method="get">
+      <input type="hidden" name="q" value="{{ q }}">
+
+      <label>
+        <span>Property type</span>
+        <select name="type">
+          <option value="">All types</option>
+          {% for x in types %}
+            <option value="{{ x }}" {{ 'selected' if x == t }}>{{ x }}</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <label>
+        <span>Maximum monthly price</span>
+        <input type="number" name="max_price" min="1" value="{{ max_price }}" placeholder="Any price">
+      </label>
+
+      <label>
+        <span>Sort by</span>
+        <select name="sort">
+          <option value="newest" {{ 'selected' if sort == 'newest' }}>Newest</option>
+          <option value="price_low" {{ 'selected' if sort == 'price_low' }}>Price: low to high</option>
+          <option value="price_high" {{ 'selected' if sort == 'price_high' }}>Price: high to low</option>
+          <option value="name" {{ 'selected' if sort == 'name' }}>Name</option>
+        </select>
+      </label>
+
+      <button class="btn btn-dark" type="submit">Apply filters</button>
+      {% if q or t or max_price %}
+        <a class="btn btn-line" href="{{ url_for('public.browse') }}">Clear</a>
+      {% endif %}
+    </form>
+  </div>
+{% endblock %}
 {% block page_styles %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/projects.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/listing.css') }}">
@@ -17,42 +54,6 @@
 {% block main %}
 <section class="browse">
   <div class="browse-container">
-    <div class="browse-tools">
-      <form class="filters browse-filters" method="get">
-        <input type="hidden" name="q" value="{{ q }}">
-
-        <label>
-          <span>Property type</span>
-          <select name="type">
-            <option value="">All types</option>
-            {% for x in types %}
-              <option value="{{ x }}" {{ 'selected' if x == t }}>{{ x }}</option>
-            {% endfor %}
-          </select>
-        </label>
-
-        <label>
-          <span>Maximum monthly price</span>
-          <input type="number" name="max_price" min="1" value="{{ max_price }}" placeholder="Any price">
-        </label>
-
-        <label>
-          <span>Sort by</span>
-          <select name="sort">
-            <option value="newest" {{ 'selected' if sort == 'newest' }}>Newest</option>
-            <option value="price_low" {{ 'selected' if sort == 'price_low' }}>Price: low to high</option>
-            <option value="price_high" {{ 'selected' if sort == 'price_high' }}>Price: high to low</option>
-            <option value="name" {{ 'selected' if sort == 'name' }}>Name</option>
-          </select>
-        </label>
-
-        <button class="btn btn-dark" type="submit">Apply filters</button>
-        {% if q or t or max_price %}
-          <a class="btn btn-line" href="{{ url_for('public.browse') }}">Clear</a>
-        {% endif %}
-      </form>
-    </div>
-
     <div class="browse-results">
       <div class="browse-list" aria-label="Property results">
         {% for a in rows %}

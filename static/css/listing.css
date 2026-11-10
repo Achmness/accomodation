@@ -35,11 +35,8 @@
   margin-inline: auto;
 }
 .browse-tools {
-  position: sticky;
-  top: 84px;
-  z-index: 70;
-  margin-bottom: 1rem;
-  background: var(--cream);
+  width: min(1600px, 100% - 2rem);
+  margin-inline: auto;
 }
 .browse-header-search input[type="hidden"] {
   display: none;
@@ -532,9 +529,6 @@
   font-weight: 400;
 }
 @media (max-width: 900px) {
-  .browse-tools {
-    top: 120px;
-  }
   .browse-results {
     grid-template-columns: 1fr;
   }
@@ -561,9 +555,6 @@
 @media (max-width: 600px) {
   .browse-container {
     width: min(100% - 1rem, 1600px);
-  }
-  .browse-tools {
-    top: 140px;
   }
   .browse-filters {
     align-items: stretch;

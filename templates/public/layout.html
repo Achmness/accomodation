@@ -33,6 +33,7 @@
       <button class="nav-toggle" aria-label="Menu" aria-controls="main-nav" onclick="document.getElementById('main-nav').classList.toggle('open')">☰</button>
     </div>
   </div>
+  {% block header_tools %}{% endblock %}
 </header>
 
 {% include "partials/flash.html" %}
