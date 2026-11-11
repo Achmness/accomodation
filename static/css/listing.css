@@ -190,17 +190,17 @@
   background: var(--cream);
 }
 .property-map-marker {
-  fill: var(--brand);
-  color: var(--brand);
-  stroke: var(--sand);
+  fill: #ffeb97;
+  color: #583714;
+  stroke: #583714;
   stroke-width: 2;
-  transition: fill var(--ease), color var(--ease), r var(--ease);
+  transition: fill var(--ease), stroke var(--ease), stroke-width var(--ease), filter var(--ease);
 }
 .property-map-marker.is-highlighted {
-  fill: var(--night);
-  color: var(--night);
-  stroke: var(--tan);
-  stroke-width: 4;
+  fill: #fff0a8;
+  stroke: #fff4c2;
+  stroke-width: 3;
+  filter: drop-shadow(0 0 7px rgba(255, 235, 151, 0.95));
 }
 .leaflet-popup-content a {
   display: inline-block;

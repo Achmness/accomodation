@@ -1,0 +1,406 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.text-link {
+  padding: 0.3rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.text-link:hover {
+  text-decoration: underline;
+}
+
+.notice {
+  margin: 1rem 0;
+  padding: 0.8rem 1rem;
+  border-left: 3px solid #6d7840;
+  background: #eef0d5;
+  color: #38401f;
+  font-size: 0.9rem;
+}
+
+.notice-error {
+  border-color: #aa4b34;
+  background: #fff0e8;
+  color: #783723;
+}
+
+.page-loading {
+  display: grid;
+  min-height: 45vh;
+  place-items: center;
+  color: var(--muted);
+}
+
+.location-map {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.location-map .leaflet-container {
+  width: 100%;
+  height: 100%;
+  min-height: 340px;
+  font-family: var(--sans);
+}
+
+.location-map.detail-map {
+  height: 340px;
+  min-height: 340px;
+}
+
+.location-map.detail-map .leaflet-container {
+  min-height: 0;
+}
+
+.pin-picker {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.pin-picker .leaflet-container {
+  width: 100%;
+  height: 260px;
+}
+
+.pin-picker > small {
+  display: block;
+  padding: 0.5rem 0.65rem;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.main .dashboard-content {
+  width: 100%;
+}
+
+.dashboard-content > h1,
+.dashboard-content .section-heading h1 {
+  margin: 0.55rem 0 1.7rem;
+  font-family: var(--serif);
+  font-size: 3rem;
+  font-weight: 400;
+}
+
+.dashboard-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.8rem;
+  margin: 1.5rem 0 2.5rem;
+}
+
+.dashboard-stats > div {
+  display: grid;
+  min-height: 100px;
+  gap: 0.5rem;
+  align-content: space-between;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.dashboard-stats small {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.dashboard-stats strong {
+  font: 400 2.5rem/1 var(--serif);
+}
+
+.role-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2rem;
+}
+
+.role-counts div {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.role-counts strong {
+  font-size: 1.5rem;
+}
+
+.role-counts span {
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-transform: capitalize;
+}
+
+.table-card,
+.manage-card,
+.editor-form {
+  margin: 1rem 0 1.5rem;
+  padding: 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.table-card h2,
+.manage-card h2,
+.editor-form h2 {
+  margin: 0 0 0.9rem;
+  font: 600 1.25rem/1.3 var(--sans);
+}
+
+.request-row,
+.user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.83rem;
+}
+
+.request-row > div:first-child,
+.user-row > div {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.request-row small,
+.user-row small {
+  color: var(--muted);
+}
+
+.request-row p {
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+}
+
+.request-row.expanded {
+  align-items: flex-start;
+}
+
+.request-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.request-actions .btn {
+  min-height: 34px;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.72rem;
+}
+
+.manage-card {
+  padding: 0;
+}
+
+.manage-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.15rem;
+}
+
+.manage-card-heading h2 {
+  margin: 0.25rem 0;
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  font-weight: 400;
+}
+
+.manage-card-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.manage-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.room-management,
+.staff-access {
+  padding: 1rem 1.15rem;
+  border-top: 1px solid var(--line);
+}
+
+.room-management h3,
+.staff-access h3 {
+  margin: 0 0 0.7rem;
+  font: 600 1rem/1.3 var(--sans);
+}
+
+.room-row,
+.staff-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+
+.room-row span,
+.staff-row > span {
+  flex: 1;
+}
+
+.room-row select {
+  width: auto;
+  min-height: 34px;
+}
+
+.add-room-form {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+.add-room-form input {
+  max-width: 250px;
+}
+
+.staff-row label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.staff-row label input,
+.checkbox-field input {
+  width: auto;
+  min-height: unset;
+}
+
+.editor-form {
+  margin: 1rem;
+  background: var(--cream);
+}
+
+.editor-form .section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+}
+
+.form-grid .wide-field {
+  grid-column: 1 / -1;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 0.45rem;
+  color: var(--muted);
+  font-size: 0.77rem;
+  font-weight: 700;
+}
+
+.checkbox-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.user-create-form .btn {
+  margin-top: 1rem;
+}
+
+.user-row select {
+  width: 120px;
+}
+
+@media (max-width: 900px) {
+  .dashboard-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .dashboard-stats {
+    gap: 0.45rem;
+  }
+
+  .dashboard-stats > div {
+    min-height: 82px;
+    padding: 0.7rem;
+  }
+
+  .dashboard-stats strong {
+    font-size: 2rem;
+  }
+
+  .manage-card-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .manage-actions {
+    flex-wrap: wrap;
+  }
+
+  .room-row,
+  .staff-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .room-row span,
+  .staff-row > span {
+    flex-basis: 100%;
+  }
+
+  .add-room-form {
+    flex-wrap: wrap;
+  }
+
+  .add-room-form input {
+    flex: 1 1 130px;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-grid .wide-field {
+    grid-column: auto;
+  }
+
+  .request-row,
+  .user-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .request-actions {
+    flex-wrap: wrap;
+  }
+}

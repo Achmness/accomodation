@@ -1,43 +1,14 @@
-"""Staybnb entry point.  Run:  python app.py"""
-from flask import Flask, g, render_template
-from config import Config
-import db
-import security
-from routes import public, auth, dashboard
+"""Compatibility entry point for the Django development server."""
+import os
+import sys
+from pathlib import Path
 
+backend = Path(__file__).resolve().parent / "backend"
+sys.path.insert(0, str(backend))
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "staybnb.settings")
 
-def create_app():
-    app = Flask(__name__)
-    app.config.from_object(Config)
-    db.init_app(app)
-    with app.app_context():
-        db.init_db()
+from django.core.management import execute_from_command_line
 
-    app.before_request(security.load_user)
-    app.before_request(security.check_csrf)
-    app.jinja_env.globals.update(csrf=security.csrf_token)
-    app.context_processor(lambda: {"user": g.get("user")})
-
-    for bp in (public.bp, auth.bp, dashboard.bp):
-        app.register_blueprint(bp)
-
-    @app.errorhandler(400)
-    @app.errorhandler(403)
-    @app.errorhandler(404)
-    def error(e):
-        return render_template("error.html", code=e.code, msg=e.description), e.code
-
-    @app.after_request
-    def headers(resp):
-        resp.headers["X-Content-Type-Options"] = "nosniff"
-        resp.headers["X-Frame-Options"] = "SAMEORIGIN"
-        resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        return resp
-
-    return app
-
-
-app = create_app()
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    execute_from_command_line(["manage.py", "runserver", *sys.argv[1:]])
