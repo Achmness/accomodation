@@ -15,10 +15,12 @@ Request flow
 2. backend/core/urls.py routes /api/ requests to backend/core/views.py.
 3. backend/core/models.py defines accounts, accommodations, rooms, staff
    assignments, inquiries and bookings.
-4. frontend/src/App.jsx renders the public site, authentication, property
-   workflows and role-based dashboard.
-5. frontend/src/api.js sends same-origin requests with Django's session and
-   CSRF tokens. frontend/vite.config.js proxies local API and media requests.
+4. frontend/src/App.jsx owns the routes, session bootstrap and logout flow;
+   individual pages and reusable UI are organized under frontend/src/pages and
+   frontend/src/components.
+5. frontend/src/services/api.js sends same-origin requests with Django's
+   session and CSRF tokens. frontend/vite.config.js proxies local API and media
+   requests. See frontend/README.md for the frontend structure and workflow.
 
 Important files
 ---------------
@@ -43,23 +45,28 @@ backend/core/management/commands/import_legacy.py
 backend/core/management/commands/seed_demo.py
   Creates a fresh sample dataset; refuses to run when accounts already exist.
 
-frontend/src/App.jsx and frontend/src/app.css
-  React routes, page components and interface styles.
+frontend/src/App.jsx
+  React routes, session bootstrap and logout handling.
 
-frontend/src/api.js
-  JSON/form-data requests, credentials and CSRF handling.
+frontend/src/pages/
+  Public pages, authentication pages and the role-based dashboard.
 
-static/css/
-  The original page styles remain available; the React client uses its own
-  responsive styles in frontend/src/app.css.
+frontend/src/components/
+  Shared layout, property, map, authentication and dashboard UI.
+
+frontend/src/services/api.js
+  JSON/form-data requests, same-origin credentials and CSRF handling.
+
+frontend/src/hooks/ and frontend/src/utils/
+  Shared data-loading hook and application-wide helpers.
+
+static/css/ and frontend/src/app.css
+  Styles imported by the React entry point. The frontend also imports Leaflet
+  styles from its installed package.
 
 static/uploads/
   Uploaded accommodation images. Uploads accept JPG, JPEG, PNG or WEBP up to
   4 MB.
-
-map_utils.py and main.py
-  The standalone Folium/OSRM map-generation example. The main React site uses
-  Leaflet directly and does not depend on the helper.
 
 Local development
 -----------------

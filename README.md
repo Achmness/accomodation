@@ -66,7 +66,8 @@ Requirements: Python 3.10+ and Node.js 20+.
 
    Open the Vite URL shown in the terminal (normally
    `http://localhost:5173`). Vite proxies `/api`, `/media` and `/static` to
-   Django.
+   Django. See [frontend/README.md](frontend/README.md) for the frontend
+   structure, routes and API workflow.
 
 For the demo dataset, accounts are:
 
@@ -103,8 +104,8 @@ Change or delete demo accounts before deployment.
   `instance\staybnb-django.db`.
 - `LEGACY_DATABASE` — optional source path for `import_legacy`.
 
-The old standalone route-planning helper remains available as `map_utils.py`;
-the React interface displays property pins directly using Leaflet/OpenStreetMap.
+The React interface displays property pins directly using
+Leaflet/OpenStreetMap.
 
 ## Deployment
 
