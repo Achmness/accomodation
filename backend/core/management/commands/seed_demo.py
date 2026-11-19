@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from core.models import Accommodation, Booking, Inquiry, Room, StaffAssignment, User
+from core.models import Accommodation, Booking, Inquiry, Room, StaffAssignment, StaffPermission, User
 
 
 class Command(BaseCommand):
@@ -51,12 +51,14 @@ class Command(BaseCommand):
             )
             for number in range(1, 10)
         ]
-        StaffAssignment.objects.create(staff=pedro, accommodation=abc, can_edit_location=True)
+        assignment = StaffAssignment.objects.create(staff=pedro, accommodation=abc)
+        StaffPermission.objects.create(assignment=assignment, code="edit_location")
         for seeker in (ana, luis, ana):
             Booking.objects.create(
                 accommodation=abc, room=rooms[0], seeker=seeker,
                 move_in=date.today() + timedelta(days=14),
                 note="Looking for a quiet room near work.",
+                monthly_rent_snapshot=rooms[0].price,
             )
         for number in range(5):
             Inquiry.objects.create(

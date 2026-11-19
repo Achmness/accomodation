@@ -1,0 +1,676 @@
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import time
+from datetime import timedelta
+from decimal import Decimal
+
+import requests
+from django.db import IntegrityError, transaction
+from django.db.models import Avg, Count, Q, Sum
+from django.http import JsonResponse, HttpResponse
+from django.utils.html import escape
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from rest_framework import serializers
+from rest_framework.decorators import api_view, permission_classes, authentication_classes
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+
+from .models import (Accommodation, Booking, Payment, PaymentReceipt, PaymentSchedule, PropertyImage,
+                     PaymentWebhookEvent, RentalPricing, Review, Room, StaffAssignment,
+                     ReviewSummaryFeedback)
+from .permissions import permissions_for
+from .rental import booking_payment_status, mark_payment_paid, refresh_overdue_schedules
+
+
+class ReviewSerializer(serializers.ModelSerializer):
+    rating = serializers.IntegerField(min_value=1, max_value=10)
+    review_text = serializers.CharField(min_length=5, max_length=4000)
+    facilities_rating = serializers.IntegerField(min_value=1, max_value=10, required=False, allow_null=True)
+    room_comfort_rating = serializers.IntegerField(min_value=1, max_value=10, required=False, allow_null=True)
+    cleanliness_rating = serializers.IntegerField(min_value=1, max_value=10, required=False, allow_null=True)
+    food_drinks_rating = serializers.IntegerField(min_value=1, max_value=10, required=False, allow_null=True)
+    staff_service_rating = serializers.IntegerField(min_value=1, max_value=10, required=False, allow_null=True)
+    location_rating = serializers.IntegerField(min_value=1, max_value=10, required=False, allow_null=True)
+    guest_name = serializers.SerializerMethodField()
+    verified_booking = serializers.SerializerMethodField()
+    review_date = serializers.SerializerMethodField()
+    is_mine = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Review
+        fields = ("id", "rating", "review_text", "language", "display_name", "source", "guest_name",
+                  "verified_booking", "review_date", "is_mine", "created_at", "facilities_rating", "room_comfort_rating",
+                  "cleanliness_rating", "food_drinks_rating", "staff_service_rating", "location_rating")
+        read_only_fields = ("id", "source", "guest_name", "verified_booking", "review_date", "created_at")
+
+    def get_guest_name(self, obj):
+        return obj.display_name or obj.reviewer.name
+
+    def get_verified_booking(self, obj):
+        return True
+
+    def get_review_date(self, obj):
+        return obj.created_at.date().isoformat()
+
+    def get_is_mine(self, obj):
+        request = self.context.get("request")
+        return bool(request and request.user.is_authenticated and request.user.id == obj.reviewer_id)
+
+
+class RentalPricingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RentalPricing
+        fields = ("id", "accommodation", "room", "period", "price", "minimum_duration", "first_installment_due", "is_active")
+        read_only_fields = ("id", "accommodation")
+
+    def validate(self, attrs):
+        room = attrs.get("room", getattr(self.instance, "room", None))
+        accommodation = self.context["accommodation"]
+        if room and room.accommodation_id != accommodation.id:
+            raise serializers.ValidationError({"room": "Room must belong to this accommodation."})
+        return attrs
+
+
+def _property(aid):
+    try:
+        return Accommodation.objects.get(pk=aid, status="active")
+    except Accommodation.DoesNotExist:
+        return None
+
+
+def _can_manage(user, property_obj, permission="details"):
+    perms = permissions_for(user, property_obj)
+    return bool(perms and perms.get(permission))
+
+
+def _pricing_payload(row):
+    return {"id": row.id, "accommodation_id": row.accommodation_id, "room_id": row.room_id,
+            "period": row.period, "price": str(row.price), "minimum_duration": row.minimum_duration,
+            "first_installment_due": row.first_installment_due, "is_active": row.is_active}
+
+
+@api_view(["GET", "POST"])
+@permission_classes([AllowAny])
+def property_images(request, aid):
+    property_obj = Accommodation.objects.filter(pk=aid).first()
+    if not property_obj:
+        return Response({"error": "Property not found."}, status=404)
+    if request.method == "GET" and property_obj.status != "active" and not permissions_for(request.user, property_obj):
+        return Response({"error": "Property not found."}, status=404)
+    images = property_obj.images.select_related("room").all()
+    category = request.query_params.get("category")
+    if category:
+        images = images.filter(category=category)
+    if request.method == "GET":
+        from django.core.files.storage import default_storage
+        return Response({"images": [{"id": img.id, "url": default_storage.url(img.image),
+            "caption": img.caption, "category": img.category, "room_id": img.room_id,
+            "room_label": img.room.label if img.room_id else None, "sort_order": img.sort_order,
+            "is_cover": img.is_cover} for img in images]})
+    if not request.user.is_authenticated or not _can_manage(request.user, property_obj):
+        return Response({"error": "You do not have permission to upload photos."}, status=403)
+    uploads = request.FILES.getlist("images")
+    category = request.data.get("category", "general")
+    caption = str(request.data.get("caption", ""))[:160]
+    room_id = request.data.get("room_id") or None
+    if category not in dict(PropertyImage.CATEGORY_CHOICES):
+        return Response({"error": "Choose a valid image category."}, status=400)
+    if not uploads:
+        return Response({"error": "Upload at least one image."}, status=400)
+    room = None
+    if room_id:
+        room = Room.objects.filter(pk=room_id, accommodation=property_obj).first()
+        if not room:
+            return Response({"error": "Room not found for this accommodation."}, status=400)
+    from django.core.files.storage import default_storage
+    from pathlib import Path
+    created = []
+    for upload in uploads:
+        if Path(upload.name).suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp") or upload.size > 4 * 1024 * 1024:
+            return Response({"error": "Images must be JPG, PNG or WEBP and no larger than 4 MB each."}, status=400)
+    last_order = images.order_by("-sort_order").values_list("sort_order", flat=True).first()
+    next_order = (last_order if last_order is not None else -1) + 1
+    with transaction.atomic():
+        for index, upload in enumerate(uploads):
+            name = default_storage.save(f"uploads/{secrets.token_hex(8)}{Path(upload.name).suffix.lower()}", upload)
+            created.append(PropertyImage.objects.create(accommodation=property_obj, room=room, image=name,
+                category=category, caption=caption, sort_order=next_order+index,
+                is_cover=(not property_obj.images.filter(is_cover=True).exists() and index == 0)))
+    return Response({"images": [{"id": img.id, "url": default_storage.url(img.image), "caption": img.caption,
+        "category": img.category, "room_id": img.room_id, "sort_order": img.sort_order, "is_cover": img.is_cover}
+        for img in created]}, status=201)
+
+
+@api_view(["PUT", "PATCH", "DELETE"])
+@permission_classes([IsAuthenticated])
+def property_image_detail(request, aid, image_id):
+    property_obj = Accommodation.objects.filter(pk=aid).first()
+    image = PropertyImage.objects.filter(pk=image_id, accommodation_id=aid).first()
+    if not property_obj or not image:
+        return Response({"error": "Image not found."}, status=404)
+    if not _can_manage(request.user, property_obj):
+        return Response({"error": "You do not have permission to manage this image."}, status=403)
+    if request.method == "DELETE":
+        from django.core.files.storage import default_storage
+        old_file, was_cover = image.image, image.is_cover
+        with transaction.atomic():
+            image.delete()
+            if was_cover:
+                replacement = property_obj.images.order_by("sort_order", "id").first()
+                if replacement:
+                    replacement.is_cover = True
+                    replacement.save(update_fields=("is_cover",))
+        default_storage.delete(old_file)
+        return Response(status=204)
+    if "category" in request.data:
+        if request.data["category"] not in dict(PropertyImage.CATEGORY_CHOICES):
+            return Response({"error": "Choose a valid image category."}, status=400)
+        image.category = request.data["category"]
+    if "caption" in request.data:
+        image.caption = str(request.data["caption"])[:160]
+    if "sort_order" in request.data:
+        try:
+            image.sort_order = max(0, int(request.data["sort_order"]))
+        except (TypeError, ValueError):
+            return Response({"error": "Image order must be nonnegative."}, status=400)
+    if "room_id" in request.data:
+        room_id = request.data.get("room_id") or None
+        room = Room.objects.filter(pk=room_id, accommodation=property_obj).first() if room_id else None
+        if room_id and not room:
+            return Response({"error": "Room must belong to this accommodation."}, status=400)
+        image.room = room
+    if "is_cover" in request.data:
+        flag = request.data.get("is_cover") in (True, "true", "1", 1)
+        with transaction.atomic():
+            if flag:
+                PropertyImage.objects.filter(accommodation=property_obj, is_cover=True).exclude(pk=image.pk).update(is_cover=False)
+            image.is_cover = flag
+            image.save()
+    else:
+        image.save()
+    from django.core.files.storage import default_storage
+    return Response({"id": image.id, "url": default_storage.url(image.image), "caption": image.caption,
+        "category": image.category, "room_id": image.room_id, "sort_order": image.sort_order, "is_cover": image.is_cover})
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def review_list(request, aid):
+    if not _property(aid):
+        return Response({"error": "Property not found."}, status=404)
+    qs = Review.objects.filter(accommodation_id=aid).select_related("reviewer", "booking")
+    languages = list(qs.order_by().values_list("language", flat=True).distinct())
+    rating = request.query_params.get("rating")
+    if rating in ("excellent", "very_good", "good", "fair", "poor"):
+        ranges = {"excellent": (9, 10), "very_good": (7, 8), "good": (5, 6), "fair": (3, 4), "poor": (1, 2)}
+        qs = qs.filter(rating__gte=ranges[rating][0], rating__lte=ranges[rating][1])
+    elif rating and rating != "all":
+        return Response({"error": "Unknown rating filter."}, status=400)
+    language = request.query_params.get("language")
+    if language and language != "all":
+        qs = qs.filter(language=language)
+    ordering = {"newest": "-created_at", "highest": "-rating", "lowest": "rating", "relevant": "-created_at"}.get(request.query_params.get("sort", "relevant"))
+    if not ordering:
+        return Response({"error": "Unknown sort order."}, status=400)
+    qs = qs.order_by(ordering, "-id")
+    paginator = PageNumberPagination()
+    try:
+        paginator.page_size = min(30, max(1, int(request.query_params.get("page_size", 8))))
+    except ValueError:
+        return Response({"error": "page_size must be a number."}, status=400)
+    page = paginator.paginate_queryset(qs, request)
+    response = paginator.get_paginated_response(ReviewSerializer(page, many=True, context={"request": request}).data)
+    response.data["languages"] = languages
+    return response
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def review_summary(request, aid):
+    if not _property(aid):
+        return Response({"error": "Property not found."}, status=404)
+    qs = Review.objects.filter(accommodation_id=aid)
+    total = qs.count()
+    overall_average = qs.aggregate(score=Avg("rating"))["score"]
+    if overall_average is None:
+        rating_description = None
+    elif overall_average >= 9:
+        rating_description = "Excellent"
+    elif overall_average >= 7:
+        rating_description = "Very Good"
+    elif overall_average >= 5:
+        rating_description = "Good"
+    elif overall_average >= 3:
+        rating_description = "Fair"
+    else:
+        rating_description = "Poor"
+    distribution = []
+    bands = [("excellent", "Excellent", 9, 10), ("very_good", "Very Good", 7, 8),
+             ("good", "Good", 5, 6), ("fair", "Fair", 3, 4), ("poor", "Poor", 1, 2)]
+    for key, label, low, high in bands:
+        count = qs.filter(rating__gte=low, rating__lte=high).count()
+        distribution.append({"key": key, "label": label, "count": count, "percentage": round(100 * count / total) if total else 0})
+    categories = {
+        "facilities": "facilities_rating", "room_comfort": "room_comfort_rating", "food_drinks": "food_drinks_rating",
+        "staff_service": "staff_service_rating", "location_accessibility": "location_rating",
+    }
+    summaries = {}
+    for key, field in categories.items():
+        category_qs = qs.exclude(**{f"{field}__isnull": True})
+        data = category_qs.aggregate(score=Avg(field), count=Count("id"))
+        summaries[key] = {"average": round(float(data["score"]), 1) if data["score"] is not None else None,
+            "count": data["count"], "available": data["count"] >= 3,
+            "examples": [{"guest": row.display_name or row.reviewer.name,
+                "text": row.review_text[:280] + ("…" if len(row.review_text) > 280 else "")}
+                for row in category_qs.select_related("reviewer").order_by("-created_at")[:3]] if data["count"] >= 3 else []}
+    feedback = ReviewSummaryFeedback.objects.filter(accommodation_id=aid)
+    helpful = {"helpful": feedback.filter(helpful=True).count(), "not_helpful": feedback.filter(helpful=False).count()}
+    return Response({"rating": round(float(overall_average), 1) if overall_average is not None else None,
+        "rating_description": rating_description,
+        "total": total, "verified": total, "distribution": distribution,
+        "summary": {"available": total >= 3, "minimum_reviews": 3, "review_count": total,
+            "categories": {"full": {"count": total, "average_rating": round(float(overall_average), 1) if overall_average is not None else None,
+                "examples": [{"guest": row.display_name or row.reviewer.name,
+                    "text": row.review_text[:280] + ("…" if len(row.review_text) > 280 else "")}
+                    for row in qs.select_related("reviewer").order_by("-created_at")[:3]] if total >= 3 else []}, **summaries},
+            "helpful": helpful}})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def create_review(request, aid):
+    if request.user.role != "seeker":
+        return Response({"error": "Only seekers can submit reviews."}, status=403)
+    booking = Booking.objects.filter(pk=request.data.get("booking_id"), accommodation_id=aid,
+        seeker=request.user, status="approved", rental_end__lte=timezone.localdate()).first()
+    if not booking:
+        return Response({"error": "A completed approved booking is required."}, status=403)
+    data = request.data.copy()
+    allowed = ("rating", "review_text", "language", "display_name", "facilities_rating", "room_comfort_rating",
+               "cleanliness_rating", "food_drinks_rating", "staff_service_rating", "location_rating")
+    payload = {key: data.get(key) for key in allowed if key in data}
+    serializer = ReviewSerializer(data=payload)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=400)
+    if len(str(payload.get("review_text", "")).strip()) < 5:
+        return Response({"error": "Review text must be at least 5 characters."}, status=400)
+    try:
+        with transaction.atomic():
+            review = Review.objects.create(booking=booking, accommodation_id=aid, reviewer=request.user, **serializer.validated_data)
+    except IntegrityError:
+        return Response({"error": "This booking already has a review."}, status=409)
+    return Response(ReviewSerializer(review, context={"request": request}).data, status=201)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def eligible_reviews(request, aid):
+    if request.user.role != "seeker":
+        return Response({"bookings": []})
+    rows = Booking.objects.filter(accommodation_id=aid, seeker=request.user, status="approved",
+        rental_end__lte=timezone.localdate()).exclude(review__isnull=False).order_by("-rental_end")
+    return Response({"bookings": [{"id": row.id, "move_in": row.move_in, "rental_end": row.rental_end} for row in rows]})
+
+
+@api_view(["PUT", "PATCH", "DELETE"])
+@permission_classes([IsAuthenticated])
+def review_detail(request, rid):
+    review = Review.objects.filter(pk=rid).first()
+    if not review:
+        return Response({"error": "Review not found."}, status=404)
+    if review.reviewer_id != request.user.id:
+        return Response({"error": "You may only manage your own review."}, status=403)
+    if request.method == "DELETE":
+        review.delete()
+        return Response(status=204)
+    editable = ("rating", "review_text", "language", "display_name", "facilities_rating", "room_comfort_rating",
+                "cleanliness_rating", "food_drinks_rating", "staff_service_rating", "location_rating")
+    serializer = ReviewSerializer(review, data={key: request.data[key] for key in editable if key in request.data}, partial=request.method == "PATCH")
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=400)
+    updated = serializer.save()
+    return Response(ReviewSerializer(updated, context={"request": request}).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def review_helpful(request, aid):
+    if not Accommodation.objects.filter(pk=aid).exists():
+        return Response({"error": "Property not found."}, status=404)
+    if Review.objects.filter(accommodation_id=aid).count() < 3:
+        return Response({"error": "Feedback is available after at least three reviews."}, status=400)
+    if type(request.data.get("helpful")) is not bool:
+        return Response({"error": "Provide helpful as true or false."}, status=400)
+    vote, created = ReviewSummaryFeedback.objects.update_or_create(accommodation_id=aid, user=request.user,
+        defaults={"helpful": request.data["helpful"]})
+    return Response({"ok": True, "updated": not created})
+
+
+@api_view(["GET", "POST", "PUT", "PATCH", "DELETE"])
+@permission_classes([AllowAny])
+def rental_pricing(request, aid):
+    property_obj = Accommodation.objects.filter(pk=aid).first()
+    if not property_obj:
+        return Response({"error": "Property not found."}, status=404)
+    if request.method == "GET":
+        if property_obj.status != "active" and not permissions_for(request.user, property_obj):
+            return Response({"error": "Property not found."}, status=404)
+        return Response({"pricing": [_pricing_payload(row) for row in RentalPricing.objects.filter(accommodation=property_obj, is_active=True).select_related("room")]})
+    if not request.user.is_authenticated:
+        return Response({"error": "Sign in to manage rental prices."}, status=401)
+    if not _can_manage(request.user, property_obj, "details"):
+        return Response({"error": "You do not have permission to manage rental prices."}, status=403)
+    if request.method == "POST":
+        serializer = RentalPricingSerializer(data=request.data, context={"accommodation": property_obj})
+    else:
+        row = RentalPricing.objects.filter(pk=request.data.get("id"), accommodation=property_obj).first()
+        if not row:
+            return Response({"error": "Rental price not found."}, status=404)
+        if request.method == "DELETE":
+            row.is_active = False
+            row.save(update_fields=("is_active", "updated_at"))
+            return Response(status=204)
+        serializer = RentalPricingSerializer(row, data=request.data, partial=request.method == "PATCH", context={"accommodation": property_obj})
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=400)
+    try:
+        with transaction.atomic():
+            saved = serializer.save(accommodation=property_obj)
+    except IntegrityError:
+        return Response({"error": "A price for that room and period already exists."}, status=409)
+    return Response(_pricing_payload(saved), status=201 if request.method == "POST" else 200)
+
+
+def _payment_access(user, payment):
+    if user.role == "admin" or payment.tenant_id == user.id:
+        return True
+    return bool(permissions_for(user, payment.booking.accommodation))
+
+
+def _payment_data(payment):
+    schedule = payment.schedule
+    return {"id": payment.id, "booking_id": payment.booking_id, "schedule_id": schedule.id,
+        "tenant": payment.tenant.name, "amount": str(payment.amount), "method": payment.method,
+        "status": payment.status, "reference_number": payment.reference_number,
+        "installment_number": schedule.installment_number, "paid_at": payment.paid_at,
+        "created_at": payment.created_at, "receipt_number": getattr(getattr(payment, "receipt", None), "receipt_number", None)}
+
+
+def _payment_context(request):
+    schedules = PaymentSchedule.objects.filter(booking__seeker=request.user).select_related("booking__accommodation", "booking__room")
+    refresh_overdue_schedules(schedules)
+    schedules = schedules.order_by("due_date", "installment_number")
+    return schedules
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def tenant_payments(request):
+    if request.user.role != "seeker":
+        return Response({"error": "Seeker account required."}, status=403)
+    schedules = _payment_context(request)
+    booking_ids = schedules.values_list("booking_id", flat=True).distinct()
+    bookings = Booking.objects.filter(pk__in=booking_ids).prefetch_related("payment_schedules")
+    payments = Payment.objects.filter(tenant=request.user).select_related("booking__accommodation", "schedule", "tenant").prefetch_related("receipt").order_by("-created_at")
+    return Response({"bookings": [{"id": b.id, "property": b.accommodation.name, "rental_total": str(b.rental_total_amount),
+        "currency": b.currency, "payment_status": booking_payment_status(b), "schedule": [{"id": row.id,
+        "installment_number": row.installment_number, "amount_due": str(row.amount_due), "due_date": row.due_date,
+        "status": row.status} for row in b.payment_schedules.all()]} for b in bookings],
+        "payments": [_payment_data(p) for p in payments]})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def create_payment(request, schedule_id, method):
+    if request.user.role != "seeker" or method not in ("cash", "paymongo"):
+        return Response({"error": "A seeker account and supported payment method are required."}, status=403)
+    with transaction.atomic():
+        schedule = PaymentSchedule.objects.select_for_update().select_related("booking").filter(pk=schedule_id, booking__seeker=request.user, booking__status="approved").first()
+        if not schedule:
+            return Response({"error": "Installment not found."}, status=404)
+        refresh_overdue_schedules(PaymentSchedule.objects.filter(pk=schedule.pk))
+        if schedule.status not in ("pending", "overdue"):
+            return Response({"error": "This installment is not payable."}, status=409)
+        earlier = PaymentSchedule.objects.filter(booking=schedule.booking, installment_number__lt=schedule.installment_number).exclude(status="paid").exists()
+        if earlier:
+            return Response({"error": "Pay earlier installments first."}, status=409)
+        if Payment.objects.filter(schedule=schedule, status="paid").exists():
+            return Response({"error": "This installment is already paid."}, status=409)
+        existing = Payment.objects.filter(schedule=schedule, method=method, status="pending").first()
+        if existing:
+            return Response({"payment": _payment_data(existing), "checkout_url": existing.checkout_url or None,
+                             "message": "A payment of this method is already pending."})
+        reference = f"STB-{secrets.token_hex(12).upper()}"
+        idem = f"staybnb-{schedule.pk}-{method}-{secrets.token_hex(8)}"
+        try:
+            with transaction.atomic():
+                payment = Payment.objects.create(booking=schedule.booking, schedule=schedule, tenant=request.user,
+                    amount=schedule.amount_due, method=method, reference_number=reference, idempotency_key=idem)
+        except IntegrityError:
+            return Response({"error": "A payment is already pending for this installment."}, status=409)
+    if method == "cash":
+        return Response({"payment": _payment_data(payment), "message": "Pending cash payment created. Pay the owner or authorized staff in person."}, status=201)
+    secret_key = os.getenv("PAYMONGO_SECRET_KEY", "")
+    paymongo_mode = os.getenv("PAYMONGO_MODE", "test").lower()
+    if paymongo_mode not in ("test", "live"):
+        payment.status = "failed"
+        payment.save(update_fields=("status", "updated_at"))
+        return Response({"error": "PAYMONGO_MODE must be test or live."}, status=503)
+    if secret_key and ((paymongo_mode == "test" and not secret_key.startswith("sk_test_")) or
+                       (paymongo_mode == "live" and secret_key.startswith("sk_test_"))):
+        payment.status = "failed"
+        payment.save(update_fields=("status", "updated_at"))
+        return Response({"error": "PAYMONGO_SECRET_KEY does not match PAYMONGO_MODE."}, status=503)
+    frontend_url = os.getenv("FRONTEND_BASE_URL", "http://localhost:5173").rstrip("/")
+    if not secret_key:
+        payment.status = "failed"
+        payment.save(update_fields=("status", "updated_at"))
+        return Response({"error": "Online payments are not configured (PAYMONGO_SECRET_KEY is missing)."}, status=503)
+    try:
+        cents = int((payment.amount * 100).quantize(Decimal("1")))
+        response = requests.post("https://api.paymongo.com/v2/checkout_sessions", auth=(secret_key, ""), timeout=20,
+            headers={"Idempotency-Key": idem}, json={"data": {"attributes": {
+                "line_items": [{"name": f"Staybnb installment {schedule.installment_number}", "amount": cents, "currency": "PHP", "quantity": 1}],
+                "payment_method_types": [method.strip() for method in os.getenv("PAYMONGO_PAYMENT_METHOD_TYPES", "gcash,qrph,card").split(",") if method.strip()],
+                "success_url": f"{frontend_url}/payments?payment=return", "cancel_url": f"{frontend_url}/payments?payment=cancel",
+                "reference_number": reference, "metadata": {"staybnb_payment_id": str(payment.pk)}}}})
+        response.raise_for_status()
+        result = response.json()["data"]
+        payment.paymongo_checkout_id = result["id"]
+        payment.checkout_url = result["attributes"]["checkout_url"]
+        payment.save(update_fields=("paymongo_checkout_id", "checkout_url", "updated_at"))
+    except (requests.RequestException, KeyError, ValueError) as exc:
+        payment.status = "failed"
+        payment.save(update_fields=("status", "updated_at"))
+        return Response({"error": "PayMongo checkout could not be created."}, status=502)
+    return Response({"payment": _payment_data(payment), "checkout_url": payment.checkout_url}, status=201)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def confirm_cash_payment(request, payment_id):
+    payment = Payment.objects.select_related("booking__accommodation", "schedule").filter(pk=payment_id, method="cash").first()
+    if not payment:
+        return Response({"error": "Cash payment not found."}, status=404)
+    if not (request.user.role == "admin" or _can_manage(request.user, payment.booking.accommodation, "confirm_payments")):
+        return Response({"error": "You are not authorized to confirm cash for this property."}, status=403)
+    try:
+        payment = mark_payment_paid(payment, verified_by=request.user)
+    except ValueError as exc:
+        return Response({"error": str(exc)}, status=409)
+    return Response({"payment": _payment_data(payment)})
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def payment_detail(request, payment_id):
+    payment = Payment.objects.select_related("booking__accommodation", "schedule", "tenant").prefetch_related("receipt").filter(pk=payment_id).first()
+    if not payment:
+        return Response({"error": "Payment not found."}, status=404)
+    if not _payment_access(request.user, payment):
+        return Response({"error": "You cannot access this payment."}, status=403)
+    return Response(_payment_data(payment))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def expire_paymongo_payment(request, payment_id):
+    payment = Payment.objects.filter(pk=payment_id, tenant=request.user,
+        method="paymongo", status="pending").first()
+    if not payment:
+        return Response({"error": "Pending online payment not found."}, status=404)
+    if not payment.paymongo_checkout_id:
+        return Response({"error": "Checkout session has not finished setup."}, status=409)
+    key = os.getenv("PAYMONGO_SECRET_KEY", "")
+    if not key:
+        return Response({"error": "PayMongo is not configured."}, status=503)
+    try:
+        response = requests.post(f"https://api.paymongo.com/v1/checkout_sessions/{payment.paymongo_checkout_id}/expire",
+            auth=(key, ""), timeout=20)
+        response.raise_for_status()
+    except requests.RequestException:
+        return Response({"error": "PayMongo could not confirm session expiry. Check payment status before retrying."}, status=502)
+    with transaction.atomic():
+        payment = Payment.objects.select_for_update().get(pk=payment_id)
+        if payment.status != "pending":
+            return Response({"error": "Payment status changed while the checkout was expiring."}, status=409)
+        payment.status = "expired"
+        payment.save(update_fields=("status", "updated_at"))
+    return Response({"ok": True, "payment": _payment_data(payment)})
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def payment_receipt(request, payment_id):
+    payment = Payment.objects.select_related("booking__accommodation", "tenant", "schedule", "verified_by").prefetch_related("receipt").filter(pk=payment_id).first()
+    if not payment or not _payment_access(request.user, payment):
+        return Response({"error": "Receipt not found."}, status=404)
+    if payment.status != "paid" or not hasattr(payment, "receipt"):
+        return Response({"error": "A receipt is available only after successful payment."}, status=404)
+    receipt = {"brand": "Staybnb", "receipt_number": payment.receipt.receipt_number,
+        "tenant": payment.tenant.name, "accommodation": payment.booking.accommodation.name,
+        "booking_reference": f"STB-BOOKING-{payment.booking_id}", "payment_reference": payment.reference_number,
+        "installment_number": payment.schedule.installment_number, "amount": str(payment.amount), "currency": "PHP",
+        "method": payment.method, "payment_date": payment.paid_at, "verified_by": payment.verified_by.name if payment.verified_by_id else None,
+        "status": payment.status}
+    if request.query_params.get("download") == "1":
+        rows = "".join(f"<tr><th>{escape(str(label))}</th><td>{escape(str(value or '—'))}</td></tr>" for label, value in receipt.items())
+        html = f"<!doctype html><meta charset='utf-8'><title>Staybnb receipt</title><style>body{{font:16px Arial,sans-serif;max-width:720px;margin:40px auto;color:#24352a}}h1{{color:#24583a}}table{{width:100%;border-collapse:collapse}}th,td{{text-align:left;padding:12px;border-bottom:1px solid #ddd}}th{{width:42%}}@media print{{button{{display:none}}}}</style><h1>Staybnb</h1><h2>Payment receipt</h2><table>{rows}</table><button onclick='window.print()'>Print receipt</button>"
+        response = HttpResponse(html, content_type="text/html; charset=utf-8")
+        response["Content-Disposition"] = f"attachment; filename={payment.receipt.receipt_number}.html"
+        return response
+    return Response(receipt)
+
+
+def _team_payments(user):
+    qs = Payment.objects.select_related("booking__accommodation", "booking__room", "tenant", "schedule", "verified_by").prefetch_related("receipt")
+    if user.role == "admin":
+        return qs
+    if user.role == "owner":
+        return qs.filter(booking__accommodation__owner=user)
+    if user.role == "staff":
+        assigned = StaffAssignment.objects.filter(staff=user).values_list("accommodation_id", flat=True)
+        return qs.filter(booking__accommodation_id__in=assigned)
+    return qs.none()
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def team_payment_dashboard(request):
+    if request.user.role not in ("owner", "staff", "admin"):
+        return Response({"error": "Property team account required."}, status=403)
+    qs = _team_payments(request.user)
+    payments = list(qs.order_by("-created_at")[:200])
+    from .views import scoped_accommodations
+    property_scope = scoped_accommodations(request.user)
+    schedules = PaymentSchedule.objects.filter(booking__accommodation__in=property_scope)
+    refresh_overdue_schedules(schedules)
+    totals = qs.filter(status="paid").aggregate(total=Sum("amount"), cash=Sum("amount", filter=Q(method="cash")), online=Sum("amount", filter=Q(method="paymongo")))
+    return Response({"totals": {"collected": str(totals["total"] or Decimal("0")),
+        "cash_collected": str(totals["cash"] or Decimal("0")),
+        "paymongo_collected": str(totals["online"] or Decimal("0")),
+        "pending_cash": qs.filter(status="pending", method="cash").count(),
+        "overdue": schedules.filter(status="overdue").count()},
+        "upcoming": list(schedules.filter(status="pending", due_date__gte=timezone.localdate(), due_date__lte=timezone.localdate()+timedelta(days=30)).select_related("booking__seeker", "booking__accommodation").order_by("due_date").values("id", "booking__seeker__name", "booking__accommodation__name", "due_date", "amount_due")[:100]),
+        "payments": [_payment_data(p) | {"property": p.booking.accommodation.name, "room": p.booking.room.label if p.booking.room_id else None,
+        "can_confirm": p.method == "cash" and p.status == "pending" and (request.user.role == "admin" or _can_manage(request.user, p.booking.accommodation, "confirm_payments"))} for p in payments]})
+
+
+def _verify_paymongo_signature(raw_body, header, secret):
+    parts = {key.strip(): value.strip() for item in header.split(",") if "=" in item for key, value in [item.split("=", 1)]}
+    try:
+        timestamp = int(parts["t"])
+    except (KeyError, ValueError):
+        return False
+    if abs(time.time() - timestamp) > 300:
+        return False
+    expected = hmac.new(secret.encode(), str(timestamp).encode() + b"." + raw_body, hashlib.sha256).hexdigest()
+    supplied = parts.get("te" if os.getenv("PAYMONGO_MODE", "test").lower() == "test" else "li", "")
+    return bool(supplied) and hmac.compare_digest(expected, supplied)
+
+
+@csrf_exempt
+def paymongo_webhook(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required."}, status=405)
+    secret = os.getenv("PAYMONGO_WEBHOOK_SECRET", "")
+    if not secret or not _verify_paymongo_signature(request.body, request.headers.get("Paymongo-Signature", ""), secret):
+        return JsonResponse({"error": "Invalid webhook signature."}, status=400)
+    try:
+        payload = json.loads(request.body)
+        event = payload["data"]
+        attrs = event["attributes"]
+        event_id = event["id"]
+        event_type = attrs["type"]
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({"error": "Invalid webhook payload."}, status=400)
+    expected_live = os.getenv("PAYMONGO_MODE", "test").lower() == "live"
+    if bool(attrs.get("livemode")) != expected_live:
+        return JsonResponse({"error": "Webhook mode does not match configured payment mode."}, status=400)
+    try:
+        event_row, created = PaymentWebhookEvent.objects.get_or_create(event_id=event_id,
+            defaults={"event_type": event_type, "payload_sha256": hashlib.sha256(request.body).hexdigest()})
+    except IntegrityError:
+        event_row = PaymentWebhookEvent.objects.get(event_id=event_id)
+        created = False
+    if not created and event_row.processing_status == "processed":
+        return JsonResponse({"ok": True, "duplicate": True})
+    if event_type != "checkout_session.payment.paid":
+        PaymentWebhookEvent.objects.filter(pk=event_row.pk).update(processing_status="processed", processed_at=timezone.now())
+        return JsonResponse({"ok": True, "ignored": True})
+    try:
+        with transaction.atomic():
+            event_row = PaymentWebhookEvent.objects.select_for_update().get(pk=event_row.pk)
+            if event_row.processing_status == "processed":
+                return JsonResponse({"ok": True, "duplicate": True})
+            session = attrs["data"]
+            session_attrs = session["attributes"]
+            payment = Payment.objects.select_for_update().select_related("schedule").get(
+                Q(paymongo_checkout_id=session["id"]) | Q(reference_number=session_attrs["reference_number"]), method="paymongo")
+            paid_attempts = [p for p in session_attrs.get("payments", []) if p.get("attributes", {}).get("status") == "paid"]
+            if not paid_attempts:
+                raise ValueError("No paid PayMongo payment attempt was present.")
+            attempt = paid_attempts[0]
+            attempt_attrs = attempt.get("attributes", {})
+            expected_cents = int((payment.amount * 100).quantize(Decimal("1")))
+            verified_amount = attempt_attrs.get("net_amount", attempt_attrs.get("amount", -1))
+            if session_attrs.get("reference_number") != payment.reference_number or attempt_attrs.get("currency") != "PHP" or int(verified_amount) != expected_cents:
+                raise ValueError("PayMongo session reference, amount, or currency did not match the pending payment.")
+            if payment.paymongo_checkout_id and payment.paymongo_checkout_id != session["id"]:
+                raise ValueError("PayMongo checkout ID mismatch.")
+            mark_payment_paid(payment, provider_payment_id=attempt.get("id"))
+            event_row.processing_status = "processed"
+            event_row.processed_at = timezone.now()
+            event_row.save(update_fields=("processing_status", "processed_at"))
+    except Payment.DoesNotExist:
+        PaymentWebhookEvent.objects.filter(event_id=event_id).update(processing_status="failed", error_message="No matching payment.")
+        return JsonResponse({"error": "No matching pending payment."}, status=404)
+    except (ValueError, KeyError, TypeError, IntegrityError) as exc:
+        PaymentWebhookEvent.objects.filter(event_id=event_id).update(processing_status="failed", error_message=str(exc)[:300])
+        return JsonResponse({"error": "Webhook payment verification failed."}, status=400)
+    return JsonResponse({"ok": True})

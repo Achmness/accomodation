@@ -16,6 +16,7 @@ import PropertyDetailsPage from "./pages/PropertyDetailsPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import DashboardPage from "./pages/dashboard/DashboardPage.jsx";
+import PaymentDashboardPage from "./pages/PaymentDashboardPage.jsx";
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -49,6 +50,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/properties" element={<PropertiesPage />} />
+        <Route path="/payments" element={authLoaded ? <PaymentDashboardPage user={user} /> : <main className="page-loading">Loading…</main>} />
         <Route
           path="/properties/:id"
           element={<PropertyDetailsPage user={user} />}

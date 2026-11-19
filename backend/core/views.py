@@ -7,15 +7,18 @@ from pathlib import Path
 from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Max, Q
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.utils.dateparse import parse_date
+from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
-from .models import Accommodation, Booking, Inquiry, Room, StaffAssignment, User
+from .models import Accommodation, Booking, Inquiry, PropertyImage, Room, StaffAssignment, StaffPermission, User
 from .permissions import permissions_for
+from .rental import rental_end_date, create_installment_schedule
+from .models import RentalPricing
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MAX_UPLOAD_SIZE = 4 * 1024 * 1024
@@ -50,11 +53,26 @@ def user_data(user):
 
 
 def room_data(room):
-    return {"id": room.id, "label": room.label, "price": room.price, "status": room.status}
+    return {"id": room.id, "label": room.label, "price": room.price, "status": room.status,
+            "images": [property_image_data(photo) for photo in room.images.all()]}
+
+
+def property_image_data(image):
+    return {
+        "id": image.id,
+        "url": default_storage.url(image.image),
+        "caption": image.caption,
+        "category": image.category,
+        "sort_order": image.sort_order,
+        "is_cover": image.is_cover,
+        "room_id": image.room_id,
+    }
 
 
 def accommodation_data(accommodation, include_rooms=False):
     rooms = list(accommodation.rooms.all())
+    images = list(accommodation.images.all())
+    cover = next((item for item in images if item.is_cover), images[0] if images else None)
     data = {
         "id": accommodation.id,
         "owner_id": accommodation.owner_id,
@@ -69,7 +87,7 @@ def accommodation_data(accommodation, include_rooms=False):
         "price": accommodation.price,
         "lat": accommodation.lat,
         "lng": accommodation.lng,
-        "image": f"/media/uploads/{accommodation.image}" if accommodation.image else None,
+        "image": default_storage.url(cover.image) if cover else None,
         "status": accommodation.status,
         "featured": accommodation.featured,
         "rooms": len(rooms),
@@ -79,11 +97,17 @@ def accommodation_data(accommodation, include_rooms=False):
     }
     if include_rooms:
         data["room_list"] = [room_data(room) for room in rooms]
+        data["images"] = [property_image_data(item) for item in images]
+        data["rental_pricing"] = [
+            {"id": row.id, "room_id": row.room_id, "period": row.period, "price": str(row.price),
+             "minimum_duration": row.minimum_duration, "first_installment_due": row.first_installment_due}
+            for row in accommodation.rental_pricing.filter(is_active=True).order_by("room_id", "period")
+        ]
     return data
 
 
 def accommodation_queryset():
-    return Accommodation.objects.select_related("owner").prefetch_related("rooms")
+    return Accommodation.objects.select_related("owner").prefetch_related("rooms", "images")
 
 
 def can_manage_dashboard(user):
@@ -150,17 +174,40 @@ def property_fields(body, perms, creating=False):
     return fields, None
 
 
-def save_property_image(request):
-    image = request.FILES.get("image")
-    if not image:
-        return None, None
-    suffix = Path(image.name).suffix.lower()
-    if suffix not in (".jpg", ".jpeg", ".png", ".webp"):
-        return None, "Photo must be a JPG, PNG or WEBP."
-    if image.size > MAX_UPLOAD_SIZE:
-        return None, "Photo must be 4 MB or smaller."
-    filename = f"{secrets.token_hex(8)}{suffix}"
-    return default_storage.save(f"uploads/{filename}", image).split("/")[-1], None
+def validate_property_images(request):
+    uploads = request.FILES.getlist("images") or request.FILES.getlist("image")
+    category = request.POST.get("photo_category", "general")
+    caption = request.POST.get("photo_caption", "").strip()[:160]
+    if category not in dict(PropertyImage.CATEGORY_CHOICES):
+        return None, None, None, "Choose a valid photo category."
+    for image in uploads:
+        suffix = Path(image.name).suffix.lower()
+        if suffix not in (".jpg", ".jpeg", ".png", ".webp"):
+            return None, None, None, "Photos must be JPG, PNG or WEBP files."
+        if image.size > MAX_UPLOAD_SIZE:
+            return None, None, None, "Each photo must be 4 MB or smaller."
+    return uploads, category, caption, None
+
+
+def save_property_images(accommodation, uploads, category="general", caption=""):
+    if not uploads:
+        return []
+    last_order = accommodation.images.aggregate(last=Max("sort_order"))["last"]
+    next_order = (last_order if last_order is not None else -1) + 1
+    has_cover = accommodation.images.filter(is_cover=True).exists()
+    created = []
+    for offset, image in enumerate(uploads):
+        suffix = Path(image.name).suffix.lower()
+        filename = default_storage.save(f"uploads/{secrets.token_hex(8)}{suffix}", image)
+        created.append(PropertyImage.objects.create(
+            accommodation=accommodation,
+            image=filename,
+            category=category,
+            caption=caption,
+            sort_order=next_order + offset,
+            is_cover=(not has_cover and offset == 0),
+        ))
+    return created
 
 
 @ensure_csrf_cookie
@@ -316,7 +363,7 @@ def create_booking(request, aid):
     if body is None:
         return error("Invalid JSON request.")
     move_in = parse_date(str(body.get("move_in", "")))
-    if not move_in or move_in < date.today():
+    if not move_in or move_in < timezone.localdate():
         return error("Choose a valid move-in date (today or later).")
     room = None
     room_id = body.get("room_id")
@@ -330,14 +377,49 @@ def create_booking(request, aid):
         ).first()
         if not room:
             return error("That room is no longer available. Choose another room.")
+    period = str(body.get("rental_period", "monthly"))
+    if period not in ("daily", "weekly", "monthly"):
+        return error("Choose daily, weekly or monthly rental.")
+    try:
+        duration = int(body.get("rental_duration", 1))
+        guests = int(body.get("guest_count", 1))
+    except (TypeError, ValueError):
+        return error("Rental duration and guest count must be whole numbers.")
+    if not 1 <= duration <= 24 or not 1 <= guests <= 30:
+        return error("Rental duration must be 1–24 periods and guests must be 1–30.")
+    pricing = RentalPricing.objects.filter(accommodation=accommodation, room=room, period=period, is_active=True).first()
+    if not pricing and period == "monthly":
+        legacy_price = room.price if room else accommodation.price
+        if legacy_price > 0:
+            pricing = RentalPricing.objects.create(accommodation=accommodation, room=room, period="monthly", price=legacy_price)
+    if not pricing:
+        return error("This property has no active price for the selected rental period.")
+    if duration < pricing.minimum_duration:
+        return error(f"Minimum rental duration is {pricing.minimum_duration} {period} period(s).")
+    try:
+        from decimal import Decimal
+        unit_price = Decimal(pricing.price)
+        total = unit_price * duration
+        rental_end = rental_end_date(move_in, period, duration)
+    except (ValueError, TypeError):
+        return error("The rental details are invalid.")
     booking = Booking.objects.create(
         accommodation=accommodation,
         room=room,
         seeker=request.user,
         move_in=move_in,
         note=str(body.get("note", "")).strip()[:500],
+        monthly_rent_snapshot=room.price if room else accommodation.price,
+        rental_period=period,
+        rental_duration=duration,
+        rental_end=rental_end,
+        rental_unit_price_snapshot=unit_price,
+        rental_total_amount=total,
+        guest_count=guests,
+        first_installment_due=pricing.first_installment_due,
     )
-    return JsonResponse({"ok": True, "id": booking.id}, status=201)
+    return JsonResponse({"ok": True, "id": booking.id, "rental_total_amount": str(total), "currency": "PHP",
+                         "rental_end": rental_end.isoformat()}, status=201)
 
 
 @require_http_methods(["GET"])
@@ -359,6 +441,10 @@ def dashboard_home(request):
                 "accommodation": item.accommodation.name, "seeker": item.seeker.name,
                 "email": item.seeker.email, "room": item.room.label if item.room else None,
                 "move_in": item.move_in.isoformat(), "note": item.note, "status": item.status,
+                "monthly_rent_snapshot": item.monthly_rent_snapshot,
+                "rental_period": item.rental_period, "rental_duration": item.rental_duration,
+                "rental_end": item.rental_end.isoformat() if item.rental_end else None,
+                "rental_total_amount": str(item.rental_total_amount),
             }
             for item in bookings.select_related("accommodation", "seeker", "room")
         ],
@@ -412,10 +498,14 @@ def dashboard_accommodations(request):
                                                        "admin": request.user.role == "admin"}, creating=True)
     if validation_error:
         return error(validation_error)
-    image, upload_error = save_property_image(request)
+    uploads, category, caption, upload_error = validate_property_images(request)
     if upload_error:
         return error(upload_error)
-    accommodation = Accommodation.objects.create(owner=owner, image=image, **fields)
+    accommodation = Accommodation.objects.create(owner=owner, **fields)
+    if accommodation.price > 0:
+        RentalPricing.objects.get_or_create(accommodation=accommodation, room=None, period="monthly",
+            defaults={"price": accommodation.price})
+    save_property_images(accommodation, uploads, category, caption)
     return JsonResponse({"property": accommodation_data(accommodation, include_rooms=True)}, status=201)
 
 
@@ -432,7 +522,10 @@ def manage_accommodation(request, aid):
     if request.method == "DELETE":
         if not perms["manage"]:
             return error("You do not have permission to delete this accommodation.", 403)
+        image_paths = list(accommodation.images.values_list("image", flat=True))
         accommodation.delete()
+        for image_path in image_paths:
+            default_storage.delete(image_path)
         return JsonResponse({"ok": True})
     body = request_data(request)
     if body is None:
@@ -442,16 +535,88 @@ def manage_accommodation(request, aid):
     )
     if validation_error:
         return error(validation_error)
-    image, upload_error = save_property_image(request)
+    uploads = []
+    if request.FILES and not perms["details"]:
+        return error("You do not have permission to change property photos.", 403)
+    uploads, category, caption, upload_error = validate_property_images(request)
     if upload_error:
         return error(upload_error)
-    if image and perms["details"]:
-        fields["image"] = image
     for key, value in fields.items():
         setattr(accommodation, key, value)
     if fields:
         accommodation.save(update_fields=list(fields))
+    save_property_images(accommodation, uploads, category, caption)
     return JsonResponse({"property": accommodation_data(accommodation, include_rooms=True)})
+
+
+@require_http_methods(["GET", "POST", "PATCH", "DELETE"])
+def manage_property_images(request, aid):
+    accommodation, perms, response = get_authorized_accommodation(request.user, aid)
+    if response:
+        return response
+    if request.method == "GET":
+        return JsonResponse({"images": [property_image_data(item) for item in accommodation.images.all()]})
+    if not perms["details"]:
+        return error("You do not have permission to change property photos.", 403)
+    if request.method == "POST":
+        uploads, category, caption, validation_error = validate_property_images(request)
+        if validation_error:
+            return error(validation_error)
+        if not uploads:
+            return error("Choose at least one photo.")
+        created = save_property_images(accommodation, uploads, category, caption)
+        return JsonResponse({"images": [property_image_data(item) for item in created]}, status=201)
+
+    body = json_body(request)
+    if body is None:
+        return error("Invalid JSON request.")
+    try:
+        image = PropertyImage.objects.get(pk=int(body.get("image_id")), accommodation=accommodation)
+    except (PropertyImage.DoesNotExist, TypeError, ValueError):
+        return error("Photo not found.", 404)
+
+    if request.method == "DELETE":
+        was_cover = image.is_cover
+        filename = image.image
+        with transaction.atomic():
+            image.delete()
+            if was_cover:
+                replacement = accommodation.images.order_by("sort_order", "id").first()
+                if replacement:
+                    replacement.is_cover = True
+                    replacement.save(update_fields=["is_cover"])
+        default_storage.delete(filename)
+        return JsonResponse({"ok": True})
+
+    if "category" in body:
+        if body["category"] not in dict(PropertyImage.CATEGORY_CHOICES):
+            return error("Choose a valid photo category.")
+        image.category = body["category"]
+    if "caption" in body:
+        image.caption = str(body["caption"]).strip()[:160]
+    if "sort_order" in body:
+        try:
+            image.sort_order = max(0, int(body["sort_order"]))
+        except (TypeError, ValueError):
+            return error("Photo order must be a nonnegative whole number.")
+    if "is_cover" in body and not isinstance(body["is_cover"], bool):
+        return error("Cover selection must be true or false.")
+    if body.get("is_cover") is True:
+        with transaction.atomic():
+            PropertyImage.objects.filter(accommodation=accommodation, is_cover=True).exclude(pk=image.pk).update(is_cover=False)
+            image.is_cover = True
+            image.save()
+    elif body.get("is_cover") is False:
+        with transaction.atomic():
+            image.is_cover = False
+            image.save()
+            replacement = accommodation.images.order_by("sort_order", "id").first()
+            if replacement:
+                replacement.is_cover = True
+                replacement.save(update_fields=["is_cover"])
+    else:
+        image.save()
+    return JsonResponse({"image": property_image_data(image)})
 
 
 @require_http_methods(["GET", "POST", "PATCH", "DELETE"])
@@ -473,6 +638,9 @@ def manage_rooms(request, aid):
         except (TypeError, ValueError):
             return error("Price must be a whole number.")
         room = Room.objects.create(accommodation=accommodation, label=label, price=price)
+        if price > 0:
+            RentalPricing.objects.get_or_create(accommodation=accommodation, room=room, period="monthly",
+                defaults={"price": price})
         return JsonResponse({"room": room_data(room)}, status=201)
     try:
         room = Room.objects.get(pk=int(body.get("room_id")), accommodation=accommodation)
@@ -497,10 +665,12 @@ def manage_staff(request, aid):
     if response:
         return response
     if request.method == "GET":
-        assignments = StaffAssignment.objects.filter(accommodation=accommodation).select_related("staff")
+        assignments = StaffAssignment.objects.filter(accommodation=accommodation).select_related("staff").prefetch_related("permissions")
         return JsonResponse({"staff": [
             {"id": item.staff_id, "name": item.staff.name, "email": item.staff.email,
-             "can_edit_details": item.can_edit_details, "can_edit_location": item.can_edit_location}
+             "can_edit_details": any(p.code == "edit_details" for p in item.permissions.all()),
+             "can_edit_location": any(p.code == "edit_location" for p in item.permissions.all()),
+             "can_confirm_cash_payments": any(p.code == "confirm_cash_payments" for p in item.permissions.all())}
             for item in assignments
         ]})
     body = json_body(request)
@@ -520,9 +690,18 @@ def manage_staff(request, aid):
     if request.method == "DELETE":
         assignment.delete()
         return JsonResponse({"ok": True})
-    assignment.can_edit_details = bool(body.get("can_edit_details"))
-    assignment.can_edit_location = bool(body.get("can_edit_location"))
-    assignment.save(update_fields=["can_edit_details", "can_edit_location"])
+    codes = []
+    if body.get("can_edit_details"):
+        codes.append("edit_details")
+    if body.get("can_edit_location"):
+        codes.append("edit_location")
+    if body.get("can_confirm_cash_payments"):
+        codes.append("confirm_cash_payments")
+    with transaction.atomic():
+        assignment.permissions.all().delete()
+        StaffPermission.objects.bulk_create([
+            StaffPermission(assignment=assignment, code=code) for code in codes
+        ])
     return JsonResponse({"ok": True})
 
 
@@ -541,7 +720,11 @@ def manage_requests(request):
                 {"id": item.id, "accommodation_id": item.accommodation_id,
                  "accommodation": item.accommodation.name, "seeker": item.seeker.name,
                  "email": item.seeker.email, "room": item.room.label if item.room else None,
-                 "move_in": item.move_in.isoformat(), "note": item.note, "status": item.status}
+                 "move_in": item.move_in.isoformat(), "note": item.note, "status": item.status,
+                 "monthly_rent_snapshot": item.monthly_rent_snapshot,
+                 "rental_period": item.rental_period, "rental_duration": item.rental_duration,
+                 "rental_end": item.rental_end.isoformat() if item.rental_end else None,
+                 "rental_total_amount": str(item.rental_total_amount)}
                 for item in bookings
             ],
             "inquiries": [
@@ -571,8 +754,14 @@ def manage_requests(request):
                 ).update(status="occupied")
                 if not room_updated:
                     return error("This room is no longer available.", 409)
+                Booking.objects.filter(
+                    room_id=booking.room_id,
+                    status="pending",
+                ).exclude(pk=booking.pk).update(status="declined")
             booking.status = body["status"]
             booking.save(update_fields=["status"])
+            if booking.status == "approved" and booking.rental_total_amount > 0:
+                create_installment_schedule(booking)
         return JsonResponse({"ok": True})
     if body.get("kind") == "inquiry":
         inquiry = Inquiry.objects.filter(pk=body.get("id"), accommodation_id__in=ids).first()

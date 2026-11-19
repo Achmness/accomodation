@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import views
+from . import feature_views
 
 urlpatterns = [
     path("csrf/", views.csrf, name="csrf"),
@@ -13,9 +14,28 @@ urlpatterns = [
     path("properties/<int:aid>/", views.property_detail, name="property-detail"),
     path("properties/<int:aid>/inquiries/", views.create_inquiry, name="create-inquiry"),
     path("properties/<int:aid>/bookings/", views.create_booking, name="create-booking"),
+    path("properties/<int:aid>/images/", feature_views.property_images, name="property-images"),
+    path("properties/<int:aid>/images/<int:image_id>/", feature_views.property_image_detail, name="property-image-detail"),
+    path("properties/<int:aid>/reviews/", feature_views.review_list, name="review-list"),
+    path("properties/<int:aid>/reviews/summary/", feature_views.review_summary, name="review-summary"),
+    path("properties/<int:aid>/reviews/submit/", feature_views.create_review, name="create-review"),
+    path("properties/<int:aid>/reviews/eligible/", feature_views.eligible_reviews, name="eligible-reviews"),
+    path("properties/<int:aid>/reviews/helpful/", feature_views.review_helpful, name="review-helpful"),
+    path("reviews/<int:rid>/", feature_views.review_detail, name="review-detail"),
+    path("properties/<int:aid>/pricing/", feature_views.rental_pricing, name="rental-pricing"),
+    path("payments/", feature_views.tenant_payments, name="tenant-payments"),
+    path("payments/schedules/<int:schedule_id>/cash/", feature_views.create_payment, {"method": "cash"}, name="create-cash-payment"),
+    path("payments/schedules/<int:schedule_id>/paymongo/", feature_views.create_payment, {"method": "paymongo"}, name="create-paymongo-payment"),
+    path("payments/<int:payment_id>/", feature_views.payment_detail, name="payment-detail"),
+    path("payments/<int:payment_id>/expire/", feature_views.expire_paymongo_payment, name="expire-paymongo-payment"),
+    path("payments/<int:payment_id>/cash-confirm/", feature_views.confirm_cash_payment, name="confirm-cash-payment"),
+    path("payments/<int:payment_id>/receipt/", feature_views.payment_receipt, name="payment-receipt"),
+    path("dashboard/payments/", feature_views.team_payment_dashboard, name="team-payment-dashboard"),
+    path("webhooks/paymongo/", feature_views.paymongo_webhook, name="paymongo-webhook"),
     path("dashboard/", views.dashboard_home, name="dashboard"),
     path("dashboard/accommodations/", views.dashboard_accommodations, name="dashboard-accommodations"),
     path("dashboard/accommodations/<int:aid>/", views.manage_accommodation, name="manage-accommodation"),
+    path("dashboard/accommodations/<int:aid>/photos/", views.manage_property_images, name="manage-property-images"),
     path("dashboard/accommodations/<int:aid>/rooms/", views.manage_rooms, name="manage-rooms"),
     path("dashboard/accommodations/<int:aid>/staff/", views.manage_staff, name="manage-staff"),
     path("dashboard/requests/", views.manage_requests, name="manage-requests"),

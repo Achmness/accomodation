@@ -1,6 +1,7 @@
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models
+from django.db.models import Q
 
 
 class UserManager(BaseUserManager):
@@ -25,6 +26,7 @@ class UserManager(BaseUserManager):
 class User(AbstractBaseUser, PermissionsMixin):
     ROLE_CHOICES = [(role, role.title()) for role in ("admin", "owner", "staff", "seeker")]
 
+    password = models.CharField(max_length=256, verbose_name="password")
     name = models.CharField(max_length=80)
     email = models.EmailField(unique=True)
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default="seeker")
@@ -35,6 +37,15 @@ class User(AbstractBaseUser, PermissionsMixin):
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["name"]
     objects = UserManager()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(role__in=("admin", "owner", "staff", "seeker")),
+                name="user_role_valid",
+            ),
+        ]
+        indexes = [models.Index(fields=["role", "is_active"], name="user_role_active_idx")]
 
     def __str__(self):
         return self.name
@@ -55,13 +66,35 @@ class Accommodation(models.Model):
     price = models.PositiveIntegerField(default=0)
     lat = models.FloatField(null=True, blank=True)
     lng = models.FloatField(null=True, blank=True)
-    image = models.CharField(max_length=255, blank=True, null=True)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="active")
     featured = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-id"]
+        indexes = [
+            models.Index(fields=["status", "type", "price"], name="accom_status_type_price_idx"),
+            models.Index(fields=["status", "-featured", "-id"], name="accom_status_featured_idx"),
+            models.Index(fields=["status", "-id"], name="accom_status_newest_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=("active", "inactive")),
+                name="accom_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(type__in=("Boarding house", "Apartment", "House", "Dormitory")),
+                name="accom_type_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(lat__isnull=True) | Q(lat__gte=-90, lat__lte=90),
+                name="accom_lat_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(lng__isnull=True) | Q(lng__gte=-180, lng__lte=180),
+                name="accom_lng_valid",
+            ),
+        ]
 
     def __str__(self):
         return self.name
@@ -70,20 +103,25 @@ class Accommodation(models.Model):
 class Room(models.Model):
     STATUS_CHOICES = [(status, status.title()) for status in ("available", "occupied", "maintenance")]
 
-    accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="rooms")
+    accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="rooms", db_index=False)
     label = models.CharField(max_length=40)
     price = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="available")
 
     class Meta:
         ordering = ["label"]
+        indexes = [models.Index(fields=["accommodation", "status"], name="room_accom_status_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=("available", "occupied", "maintenance")),
+                name="room_status_valid",
+            ),
+        ]
 
 
 class StaffAssignment(models.Model):
-    staff = models.ForeignKey(User, on_delete=models.CASCADE, related_name="assignments")
+    staff = models.ForeignKey(User, on_delete=models.CASCADE, related_name="assignments", db_index=False)
     accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="staff_assignments")
-    can_edit_details = models.BooleanField(default=False)
-    can_edit_location = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
@@ -91,10 +129,69 @@ class StaffAssignment(models.Model):
         ]
 
 
+class StaffPermission(models.Model):
+    PERMISSION_CHOICES = (
+        ("edit_details", "Edit property details"),
+        ("edit_location", "Edit property location"),
+        ("confirm_cash_payments", "Confirm cash payments"),
+    )
+
+    assignment = models.ForeignKey(StaffAssignment, on_delete=models.CASCADE, related_name="permissions", db_index=False)
+    code = models.CharField(max_length=24, choices=PERMISSION_CHOICES)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("assignment", "code"), name="unique_assignment_permission"),
+            models.CheckConstraint(
+                condition=Q(code__in=("edit_details", "edit_location", "confirm_cash_payments")),
+                name="staff_permission_code_valid",
+            ),
+        ]
+
+
+class PropertyImage(models.Model):
+    CATEGORY_CHOICES = (
+        ("general", "General"),
+        ("exterior", "Exterior"),
+        ("room", "Room"),
+        ("bathroom", "Bathroom"),
+        ("kitchen", "Kitchen"),
+        ("dining", "Dining"),
+        ("building", "Building & facilities"),
+        ("facility", "Facility"),
+        ("common_area", "Common area"),
+        ("other", "Other"),
+    )
+
+    accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="images", db_index=False)
+    room = models.ForeignKey("Room", null=True, blank=True, on_delete=models.SET_NULL, related_name="images")
+    image = models.CharField(max_length=255)
+    caption = models.CharField(max_length=160, blank=True, default="")
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="general")
+    sort_order = models.PositiveIntegerField(default=0)
+    is_cover = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+        indexes = [models.Index(fields=["accommodation", "sort_order", "id"], name="propimage_order_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(category__in=("general", "exterior", "room", "bathroom", "kitchen", "dining", "building", "facility", "common_area", "other")),
+                name="property_image_category_valid",
+            ),
+            models.UniqueConstraint(
+                fields=("accommodation",),
+                condition=Q(is_cover=True),
+                name="unique_accommodation_cover_image",
+            ),
+        ]
+
+
 class Inquiry(models.Model):
     STATUS_CHOICES = [("new", "New"), ("answered", "Answered")]
 
-    accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="inquiries")
+    accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="inquiries", db_index=False)
     seeker = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="inquiries")
     name = models.CharField(max_length=80)
     email = models.EmailField(max_length=120)
@@ -104,18 +201,183 @@ class Inquiry(models.Model):
 
     class Meta:
         ordering = ["-id"]
+        indexes = [models.Index(fields=["accommodation", "status"], name="inquiry_accom_status_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=("new", "answered")),
+                name="inquiry_status_valid",
+            ),
+        ]
 
 
 class Booking(models.Model):
     STATUS_CHOICES = [(status, status.title()) for status in ("pending", "approved", "declined")]
+    RENTAL_PERIOD_CHOICES = [(period, period.title()) for period in ("daily", "weekly", "monthly")]
+    FIRST_DUE_CHOICES = [(value, value.replace("_", " ").title()) for value in ("before_move_in", "on_move_in")]
 
-    accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="bookings")
-    room = models.ForeignKey(Room, null=True, blank=True, on_delete=models.SET_NULL, related_name="bookings")
+    accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="bookings", db_index=False)
+    room = models.ForeignKey(Room, null=True, blank=True, on_delete=models.SET_NULL, related_name="bookings", db_index=False)
     seeker = models.ForeignKey(User, on_delete=models.CASCADE, related_name="bookings")
     move_in = models.DateField()
     note = models.CharField(max_length=500, blank=True, default="")
+    monthly_rent_snapshot = models.PositiveBigIntegerField(default=0)
+    rental_period = models.CharField(max_length=8, choices=RENTAL_PERIOD_CHOICES, default="monthly")
+    rental_duration = models.PositiveSmallIntegerField(default=1)
+    rental_end = models.DateField(null=True, blank=True)
+    rental_unit_price_snapshot = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    rental_total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    currency = models.CharField(max_length=3, default="PHP")
+    guest_count = models.PositiveSmallIntegerField(default=1)
+    first_installment_due = models.CharField(max_length=16, choices=FIRST_DUE_CHOICES, default="on_move_in")
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-id"]
+        indexes = [
+            models.Index(fields=["accommodation", "status"], name="booking_accom_status_idx"),
+            models.Index(fields=["room", "status"], name="booking_room_status_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=("pending", "approved", "declined")),
+                name="booking_status_valid",
+            ),
+            models.CheckConstraint(condition=Q(rental_period__in=("daily", "weekly", "monthly")), name="booking_period_valid"),
+            models.CheckConstraint(condition=Q(rental_duration__gte=1), name="booking_duration_positive"),
+            models.CheckConstraint(condition=Q(rental_unit_price_snapshot__gte=0) & Q(rental_total_amount__gte=0), name="booking_amounts_nonnegative"),
+            models.CheckConstraint(condition=Q(guest_count__gte=1), name="booking_guest_count_positive"),
+        ]
+
+
+class RentalPricing(models.Model):
+    PERIOD_CHOICES = Booking.RENTAL_PERIOD_CHOICES
+    accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="rental_pricing")
+    room = models.ForeignKey(Room, null=True, blank=True, on_delete=models.CASCADE, related_name="rental_pricing")
+    period = models.CharField(max_length=8, choices=PERIOD_CHOICES)
+    price = models.DecimalField(max_digits=12, decimal_places=2)
+    minimum_duration = models.PositiveSmallIntegerField(default=1)
+    first_installment_due = models.CharField(max_length=16, choices=Booking.FIRST_DUE_CHOICES, default="on_move_in")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(period__in=("daily", "weekly", "monthly")), name="pricing_period_valid"),
+            models.CheckConstraint(condition=Q(price__gt=0), name="pricing_price_positive"),
+            models.CheckConstraint(condition=Q(minimum_duration__gte=1), name="pricing_min_duration_positive"),
+            models.CheckConstraint(condition=Q(first_installment_due__in=("before_move_in", "on_move_in")), name="pricing_first_due_valid"),
+            models.UniqueConstraint(fields=("accommodation", "period"), condition=Q(room__isnull=True, is_active=True), name="unique_property_rental_period"),
+            models.UniqueConstraint(fields=("room", "period"), condition=Q(room__isnull=False, is_active=True), name="unique_room_rental_period"),
+        ]
+        indexes = [models.Index(fields=("accommodation", "is_active", "period"), name="pricing_accom_active_idx")]
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.room_id and self.room.accommodation_id != self.accommodation_id:
+            raise ValidationError("The selected room must belong to this accommodation.")
+
+
+class PaymentSchedule(models.Model):
+    STATUS_CHOICES = [(status, status.title()) for status in ("pending", "paid", "overdue")]
+    booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name="payment_schedules")
+    installment_number = models.PositiveSmallIntegerField()
+    amount_due = models.DecimalField(max_digits=12, decimal_places=2)
+    due_date = models.DateField()
+    status = models.CharField(max_length=8, choices=STATUS_CHOICES, default="pending")
+    paid_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering = ("installment_number",)
+        constraints = [
+            models.UniqueConstraint(fields=("booking", "installment_number"), name="unique_booking_installment"),
+            models.CheckConstraint(condition=Q(installment_number__gte=1), name="installment_number_positive"),
+            models.CheckConstraint(condition=Q(amount_due__gt=0), name="installment_amount_positive"),
+            models.CheckConstraint(condition=Q(status__in=("pending", "paid", "overdue")), name="installment_status_valid"),
+        ]
+        indexes = [models.Index(fields=("status", "due_date"), name="schedule_status_due_idx")]
+
+
+class Payment(models.Model):
+    METHOD_CHOICES = [(value, value.title()) for value in ("cash", "paymongo")]
+    STATUS_CHOICES = [(value, value.title()) for value in ("pending", "paid", "failed", "expired", "refunded")]
+    booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name="payments")
+    schedule = models.ForeignKey(PaymentSchedule, on_delete=models.PROTECT, related_name="payments")
+    tenant = models.ForeignKey(User, on_delete=models.PROTECT, related_name="payments")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    method = models.CharField(max_length=10, choices=METHOD_CHOICES)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
+    reference_number = models.CharField(max_length=40, unique=True)
+    idempotency_key = models.CharField(max_length=80, unique=True, null=True, blank=True)
+    paymongo_checkout_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
+    paymongo_payment_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
+    checkout_url = models.URLField(max_length=500, blank=True, default="")
+    verified_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="verified_payments")
+    paid_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="payment_amount_positive"),
+            models.CheckConstraint(condition=Q(method__in=("cash", "paymongo")), name="payment_method_valid"),
+            models.CheckConstraint(condition=Q(status__in=("pending", "paid", "failed", "expired", "refunded")), name="payment_status_valid"),
+            models.UniqueConstraint(fields=("schedule",), condition=Q(status="pending"), name="unique_pending_schedule_payment"),
+            models.UniqueConstraint(fields=("schedule",), condition=Q(status="paid"), name="unique_paid_schedule_payment"),
+        ]
+        indexes = [models.Index(fields=("tenant", "-created_at"), name="payment_tenant_recent_idx"), models.Index(fields=("status", "method"), name="payment_status_method_idx")]
+
+
+class PaymentReceipt(models.Model):
+    payment = models.OneToOneField(Payment, on_delete=models.PROTECT, related_name="receipt")
+    receipt_number = models.CharField(max_length=40, unique=True)
+    issued_at = models.DateTimeField(auto_now_add=True)
+
+
+class PaymentWebhookEvent(models.Model):
+    STATUS_CHOICES = [(value, value.title()) for value in ("received", "processed", "failed")]
+    event_id = models.CharField(max_length=120, unique=True)
+    event_type = models.CharField(max_length=120)
+    processing_status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="received")
+    payload_sha256 = models.CharField(max_length=64)
+    received_at = models.DateTimeField(auto_now_add=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+    error_message = models.CharField(max_length=300, blank=True, default="")
+    class Meta:
+        indexes = [models.Index(fields=("processing_status", "received_at"), name="webhook_status_received_idx")]
+
+
+class Review(models.Model):
+    booking = models.OneToOneField(Booking, on_delete=models.PROTECT, related_name="review")
+    accommodation = models.ForeignKey(Accommodation, on_delete=models.PROTECT, related_name="reviews")
+    reviewer = models.ForeignKey(User, on_delete=models.PROTECT, related_name="reviews")
+    rating = models.PositiveSmallIntegerField()
+    review_text = models.TextField(max_length=4000)
+    language = models.CharField(max_length=35, default="Other")
+    display_name = models.CharField(max_length=80, blank=True, default="")
+    source = models.CharField(max_length=80, blank=True, default="Staybnb")
+    facilities_rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    room_comfort_rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    cleanliness_rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    food_drinks_rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    staff_service_rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    location_rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = [models.CheckConstraint(condition=Q(rating__gte=1, rating__lte=10), name="review_rating_1_10")] + [
+            models.CheckConstraint(condition=Q(**{f"{field}__isnull": True}) | Q(**{f"{field}__gte": 1, f"{field}__lte": 10}), name=f"review_{field}_1_10")
+            for field in ("facilities_rating", "room_comfort_rating", "cleanliness_rating", "food_drinks_rating", "staff_service_rating", "location_rating")
+        ]
+        indexes = [models.Index(fields=("accommodation", "-created_at"), name="review_accom_recent_idx"), models.Index(fields=("accommodation", "rating"), name="review_accom_rating_idx"), models.Index(fields=("accommodation", "language"), name="review_accom_lang_idx")]
+
+
+class ReviewSummaryFeedback(models.Model):
+    accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="review_summary_feedback")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="review_summary_feedback")
+    helpful = models.BooleanField()
+    updated_at = models.DateTimeField(auto_now=True)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("accommodation", "user"), name="unique_summary_feedback_user")]

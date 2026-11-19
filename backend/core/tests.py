@@ -1,9 +1,17 @@
 import json
+import hashlib
+import hmac
+import os
+import time
 from datetime import date, timedelta
+from decimal import Decimal
+from unittest.mock import patch
+from types import SimpleNamespace
 
 from django.test import Client, TestCase
 
-from .models import Accommodation, Booking, Inquiry, Room, StaffAssignment, User
+from .models import Accommodation, Booking, Inquiry, Payment, PaymentReceipt, PaymentSchedule, PropertyImage, RentalPricing, Review, Room, StaffAssignment, StaffPermission, User
+from .rental import add_months, create_installment_schedule
 
 
 class StaybnbApiTests(TestCase):
@@ -29,9 +37,22 @@ class StaybnbApiTests(TestCase):
         self.room = Room.objects.create(
             accommodation=self.accommodation, label="Room 1", price=5000
         )
-        StaffAssignment.objects.create(
-            staff=self.staff, accommodation=self.accommodation, can_edit_location=True
+        assignment = StaffAssignment.objects.create(
+            staff=self.staff, accommodation=self.accommodation
         )
+        StaffPermission.objects.create(assignment=assignment, code="edit_location")
+
+    def test_long_legacy_password_hash_round_trips(self):
+        user = User.objects.create_user(
+            "legacy@example.test", "Legacy User", "password-123", role="seeker"
+        )
+        legacy_hash = f"scrypt:32768:8:1${'s' * 16}${'0' * 128}"
+
+        user.password = legacy_hash
+        user.save(update_fields=["password"])
+        user.refresh_from_db()
+
+        self.assertEqual(user.password, legacy_hash)
 
     def post_json(self, path, body):
         return self.client.post(
@@ -124,6 +145,7 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(decision.status_code, 200)
         self.room.refresh_from_db()
         self.assertEqual(self.room.status, "occupied")
+        self.assertEqual(PaymentSchedule.objects.filter(booking_id=booking_id).count(), 1)
 
         second_booking = Booking.objects.create(
             accommodation=self.accommodation,
@@ -154,6 +176,138 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(response.status_code, 403)
         booking.refresh_from_db()
         self.assertEqual(booking.status, "pending")
+
+    def test_daily_price_snapshot_and_installments(self):
+        RentalPricing.objects.create(accommodation=self.accommodation, room=self.room, period="daily", price=Decimal("125.50"), minimum_duration=2)
+        self.client.force_login(self.seeker)
+        start = date.today() + timedelta(days=14)
+        response = self.post_json(f"/api/properties/{self.accommodation.id}/bookings/", {
+            "move_in": start.isoformat(), "room_id": self.room.id, "rental_period": "daily", "rental_duration": 3,
+        })
+        self.assertEqual(response.status_code, 201, response.content)
+        booking = Booking.objects.get(pk=response.json()["id"])
+        self.assertEqual(booking.rental_total_amount, Decimal("376.50"))
+        self.assertEqual(booking.rental_end, start + timedelta(days=3))
+        booking.status = "approved"
+        booking.save(update_fields=["status"])
+        rows = create_installment_schedule(booking)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(sum((row.amount_due for row in rows), Decimal("0")), booking.rental_total_amount)
+        self.assertEqual([row.due_date for row in rows], [start + timedelta(days=i) for i in range(3)])
+
+    def test_calendar_month_clamping(self):
+        self.assertEqual(add_months(date(2027, 1, 31), 1), date(2027, 2, 28))
+        self.assertEqual(add_months(date(2028, 1, 31), 1), date(2028, 2, 29))
+        self.assertEqual(add_months(date(2027, 1, 31), 2), date(2027, 3, 31))
+
+    def test_gallery_image_list_and_category_filter_use_database_rows(self):
+        PropertyImage.objects.create(accommodation=self.accommodation, image="uploads/room.jpg", category="room", caption="Bedroom")
+        PropertyImage.objects.create(accommodation=self.accommodation, image="uploads/bathroom.jpg", category="bathroom")
+        all_images = self.client.get(f"/api/properties/{self.accommodation.id}/images/")
+        self.assertEqual(all_images.status_code, 200)
+        self.assertEqual(len(all_images.json()["images"]), 2)
+        room_images = self.client.get(f"/api/properties/{self.accommodation.id}/images/?category=room")
+        self.assertEqual([image["caption"] for image in room_images.json()["images"]], ["Bedroom"])
+
+    def test_rental_minimum_duration_is_enforced_by_backend(self):
+        RentalPricing.objects.create(accommodation=self.accommodation, room=self.room, period="weekly", price=Decimal("3000"), minimum_duration=2)
+        self.client.force_login(self.seeker)
+        response = self.post_json(f"/api/properties/{self.accommodation.id}/bookings/", {
+            "move_in": (date.today()+timedelta(days=10)).isoformat(), "room_id": self.room.id,
+            "rental_period": "weekly", "rental_duration": 1,
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Booking.objects.count(), 0)
+
+    def test_only_completed_booking_can_create_one_verified_review(self):
+        booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today()-timedelta(days=45), rental_end=date.today()-timedelta(days=15),
+            rental_total_amount=Decimal("15000"), status="approved")
+        self.client.force_login(self.seeker)
+        path = f"/api/properties/{self.accommodation.id}/reviews/submit/"
+        body = {"booking_id": booking.id, "rating": 9, "review_text": "The room was clean and quiet.", "language": "English", "facilities_rating": 8}
+        response = self.post_json(path, body)
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertTrue(response.json()["verified_booking"])
+        duplicate = self.post_json(path, body)
+        self.assertEqual(duplicate.status_code, 409)
+        summary = self.client.get(f"/api/properties/{self.accommodation.id}/reviews/summary/").json()
+        self.assertEqual(summary["rating"], 9.0)
+        self.assertEqual(summary["verified"], 1)
+        self.assertFalse(summary["summary"]["available"])
+
+    def test_cash_payment_requires_owner_or_explicit_staff_permission(self):
+        booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today(), rental_end=date.today()+timedelta(days=1), rental_total_amount=Decimal("500"), status="approved")
+        schedule = PaymentSchedule.objects.create(booking=booking, installment_number=1, amount_due=Decimal("500"), due_date=date.today())
+        payment = Payment.objects.create(booking=booking, schedule=schedule, tenant=self.seeker, amount=schedule.amount_due,
+            method="cash", reference_number="CASH-TEST-1", idempotency_key="test-cash-1")
+        self.client.force_login(self.staff)
+        denied = self.post_json(f"/api/payments/{payment.id}/cash-confirm/", {})
+        self.assertEqual(denied.status_code, 403)
+        assignment = StaffAssignment.objects.get(staff=self.staff, accommodation=self.accommodation)
+        StaffPermission.objects.create(assignment=assignment, code="confirm_cash_payments")
+        accepted = self.post_json(f"/api/payments/{payment.id}/cash-confirm/", {})
+        self.assertEqual(accepted.status_code, 200, accepted.content)
+        payment.refresh_from_db()
+        schedule.refresh_from_db()
+        self.assertEqual(payment.status, "paid")
+        self.assertEqual(schedule.status, "paid")
+        self.assertEqual(payment.verified_by_id, self.staff.id)
+        self.assertTrue(PaymentReceipt.objects.filter(payment=payment).exists())
+
+    @patch.dict(os.environ, {"PAYMONGO_WEBHOOK_SECRET": "webhook-test-secret", "PAYMONGO_MODE": "test"})
+    def test_paymongo_webhook_signature_amount_and_idempotency(self):
+        booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today(), rental_end=date.today()+timedelta(days=1), rental_total_amount=Decimal("500"), status="approved")
+        schedule = PaymentSchedule.objects.create(booking=booking, installment_number=1, amount_due=Decimal("500"), due_date=date.today())
+        payment = Payment.objects.create(booking=booking, schedule=schedule, tenant=self.seeker, amount=Decimal("500"),
+            method="paymongo", status="pending", reference_number="ONLINE-TEST-1", idempotency_key="test-online-1", paymongo_checkout_id="cs_test_1")
+        payload = {"data": {"id": "evt_test_1", "type": "event", "attributes": {"type": "checkout_session.payment.paid", "livemode": False,
+            "data": {"id": "cs_test_1", "type": "checkout_session", "attributes": {"reference_number": payment.reference_number,
+                "payments": [{"id": "pay_test_1", "attributes": {"amount": 50000, "net_amount": 50000, "currency": "PHP", "status": "paid"}}]}}}}}
+        raw = json.dumps(payload, separators=(",", ":")).encode()
+        timestamp = str(int(time.time()))
+        signature = hmac.new(b"webhook-test-secret", timestamp.encode()+b"."+raw, hashlib.sha256).hexdigest()
+        headers = {"HTTP_PAYMONGO_SIGNATURE": f"t={timestamp},te={signature},li="}
+        first = self.client.post("/api/webhooks/paymongo/", data=raw, content_type="application/json", **headers)
+        self.assertEqual(first.status_code, 200, first.content)
+        duplicate = self.client.post("/api/webhooks/paymongo/", data=raw, content_type="application/json", **headers)
+        self.assertEqual(duplicate.status_code, 200)
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, "paid")
+        self.assertEqual(PaymentReceipt.objects.filter(payment=payment).count(), 1)
+
+    def test_staff_cannot_confirm_for_unassigned_property(self):
+        other = Accommodation.objects.create(owner=self.owner, name="Other House")
+        booking = Booking.objects.create(accommodation=other, seeker=self.seeker, move_in=date.today(),
+            rental_end=date.today()+timedelta(days=1), rental_total_amount=Decimal("100"), status="approved")
+        schedule = PaymentSchedule.objects.create(booking=booking, installment_number=1, amount_due=Decimal("100"), due_date=date.today())
+        payment = Payment.objects.create(booking=booking, schedule=schedule, tenant=self.seeker, amount=Decimal("100"),
+            method="cash", reference_number="CASH-TEST-2", idempotency_key="test-cash-2")
+        self.client.force_login(self.staff)
+        response = self.post_json(f"/api/payments/{payment.id}/cash-confirm/", {})
+        self.assertEqual(response.status_code, 403)
+
+    @patch.dict(os.environ, {"PAYMONGO_SECRET_KEY": "sk_test_checkout", "PAYMONGO_MODE": "test", "PAYMONGO_PAYMENT_METHOD_TYPES": "gcash,qrph"})
+    @patch("core.feature_views.requests.post")
+    def test_paymongo_checkout_is_created_for_server_calculated_installment(self, post):
+        booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today(), rental_end=date.today()+timedelta(days=7), rental_total_amount=Decimal("1250.50"), status="approved")
+        schedule = PaymentSchedule.objects.create(booking=booking, installment_number=1, amount_due=Decimal("1250.50"), due_date=date.today())
+        response_obj = SimpleNamespace(status_code=201, json=lambda: {"data": {"id": "cs_mock_1", "attributes": {"checkout_url": "https://checkout.paymongo.com/mock"}}}, raise_for_status=lambda: None)
+        post.return_value = response_obj
+        self.client.force_login(self.seeker)
+        response = self.post_json(f"/api/payments/schedules/{schedule.id}/paymongo/", {})
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["checkout_url"], "https://checkout.paymongo.com/mock")
+        payment = Payment.objects.get(schedule=schedule)
+        self.assertEqual(payment.amount, Decimal("1250.50"))
+        self.assertEqual(payment.status, "pending")
+        sent = post.call_args.kwargs["json"]["data"]["attributes"]
+        self.assertEqual(sent["line_items"][0]["amount"], 125050)
+        self.assertEqual(sent["line_items"][0]["currency"], "PHP")
+        self.assertEqual(sent["payment_method_types"], ["gcash", "qrph"])
 
 
 class CsrfTests(TestCase):

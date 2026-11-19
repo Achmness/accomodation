@@ -12,8 +12,12 @@ function Requests({ dashboard, onChange }) {
               <small>
                 {item.email} · Move-in {item.move_in}
                 {item.room ? ` · ${item.room}` : ""}
+                {item.rental_period && ` · ${item.rental_duration} ${item.rental_period} period(s) · ends ${item.rental_end}`}
               </small>
               {item.note && <p>{item.note}</p>}
+                {item.monthly_rent_snapshot != null && (
+                  <small>Rent at request: ₱{Number(item.rental_total_amount ?? item.monthly_rent_snapshot).toLocaleString()} PHP total</small>
+                )}
             </div>
             <div className="request-actions">
               <span className="chip">{item.status}</span>

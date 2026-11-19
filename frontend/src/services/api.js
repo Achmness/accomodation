@@ -28,8 +28,12 @@ export async function api(path, options = {}) {
   const data =
     response.status === 204 ? {} : await response.json().catch(() => ({}));
   if (!response.ok) {
+    const validationMessage = Object.values(data)
+      .flat(Infinity)
+      .filter((item) => typeof item === "string")
+      .join(" ");
     const error = new Error(
-      data.error || `Request failed (${response.status}).`,
+      data.error || data.detail || validationMessage || `Request failed (${response.status}).`,
     );
     error.status = response.status;
     throw error;

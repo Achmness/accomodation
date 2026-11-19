@@ -6,6 +6,7 @@ import {
   TileLayer,
   useMapEvents,
 } from "react-leaflet";
+import { formatPrice } from "../../utils/app.js";
 
 function LocationMap({ points, className = "", highlightedId = null }) {
   const markers = (points || []).filter(

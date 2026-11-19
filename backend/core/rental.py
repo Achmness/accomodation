@@ -1,0 +1,92 @@
+import calendar
+from datetime import date, timedelta
+from decimal import Decimal, ROUND_HALF_UP
+
+from django.db import transaction
+from django.utils import timezone
+
+from .models import PaymentReceipt, PaymentSchedule
+
+
+def add_months(day, months):
+    month_index = day.month - 1 + months
+    year = day.year + month_index // 12
+    month = month_index % 12 + 1
+    return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def rental_end_date(start, period, duration):
+    if period == "daily":
+        return start + timedelta(days=duration)
+    if period == "weekly":
+        return start + timedelta(weeks=duration)
+    return add_months(start, duration)
+
+
+@transaction.atomic
+def create_installment_schedule(booking):
+    if booking.payment_schedules.exists():
+        return list(booking.payment_schedules.all())
+    n = booking.rental_duration
+    total_cents = int((booking.rental_total_amount * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    base, remainder = divmod(total_cents, n)
+    rows = []
+    for index in range(n):
+        if index == 0 and booking.first_installment_due == "before_move_in":
+            due = booking.move_in - timedelta(days=1)
+        elif booking.rental_period == "daily":
+            due = booking.move_in + timedelta(days=index)
+        elif booking.rental_period == "weekly":
+            due = booking.move_in + timedelta(weeks=index)
+        else:
+            due = add_months(booking.move_in, index)
+        cents = base + (1 if index < remainder else 0)
+        rows.append(PaymentSchedule(
+            booking=booking,
+            installment_number=index + 1,
+            amount_due=Decimal(cents) / 100,
+            due_date=due,
+        ))
+    return PaymentSchedule.objects.bulk_create(rows)
+
+
+@transaction.atomic
+def mark_payment_paid(payment, verified_by=None, provider_payment_id=None):
+    from .models import Payment
+    payment = Payment.objects.select_for_update().select_related("schedule").get(pk=payment.pk)
+    if payment.status == "paid":
+        return payment
+    if payment.status != "pending":
+        raise ValueError("Only pending payments can be marked paid.")
+    payment.status = "paid"
+    payment.paid_at = timezone.now()
+    payment.verified_by = verified_by
+    if provider_payment_id:
+        payment.paymongo_payment_id = provider_payment_id
+    payment.save(update_fields=("status", "paid_at", "verified_by", "paymongo_payment_id", "updated_at"))
+    schedule = PaymentSchedule.objects.select_for_update().get(pk=payment.schedule_id)
+    if schedule.status != "paid":
+        schedule.status = "paid"
+        schedule.paid_at = payment.paid_at
+        schedule.save(update_fields=("status", "paid_at"))
+    PaymentReceipt.objects.get_or_create(payment=payment, defaults={"receipt_number": f"STB-{payment.reference_number}"})
+    return payment
+
+
+def refresh_overdue_schedules(queryset=None):
+    qs = queryset if queryset is not None else PaymentSchedule.objects.all()
+    return qs.filter(status="pending", due_date__lt=timezone.localdate()).update(status="overdue")
+
+
+def booking_payment_status(booking):
+    schedules = list(booking.payment_schedules.all())
+    if not schedules:
+        return "unpaid"
+    if any(row.status == "overdue" for row in schedules):
+        return "overdue"
+    paid = sum((row.amount_due for row in schedules if row.status == "paid"), Decimal("0"))
+    if paid >= booking.rental_total_amount:
+        return "paid"
+    if paid > 0:
+        return "partially_paid"
+    return "unpaid"

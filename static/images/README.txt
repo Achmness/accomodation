@@ -8,4 +8,5 @@ show-1.jpg..show-4.jpg 900x900 Dark showcase circles
 cta.jpg           1920x900   Call-to-action band
 auth.jpg          1000x1400  Login / register side panel
 
-Listing photos are NOT put here: owners upload them from the dashboard (saved in static/uploads/).
+Listing photos are uploaded by owners from the dashboard and saved under
+instance/media/uploads/.

@@ -1,0 +1,387 @@
+# Staybnb Frontend Technical Documentation
+
+This document describes the React application currently in this repository. It is based on the checked-in frontend source and the Django API paths called by that source. It distinguishes existing behavior from items that the UI suggests but which are not implemented in the frontend.
+
+## 1. Project overview
+
+Staybnb's frontend is a single page application for browsing rental properties, viewing property and room information, submitting booking requests or inquiries, and managing property listings and administrative work. It also contains a payment dashboard, multi-image gallery, and guest-review interface.
+
+The frontend uses React 19, React DOM 19, React Router 7, Vite 6, Leaflet 1.9, and React Leaflet 5. JavaScript modules and JSX are used; there is no frontend TypeScript configuration or separate state-management package. React component state and URL search parameters carry the UI state.
+
+The frontend is served by Vite during development. Vite forwards `/api`, `/media`, and `/static` requests to Django at `http://127.0.0.1:8000`. Requests use same-origin credentials. Django owns authentication, authorization, business validation, pricing, booking/payment records, and persistence; React displays responses and sends user input.
+
+```mermaid
+flowchart LR
+  Browser[React pages and components] -->|fetch /api with session cookie and CSRF token| Vite[Vite dev server]
+  Vite -->|proxy| Django[Django REST API]
+  Django --> DB[(Configured database)]
+  Django --> Media[Configured media/static URLs]
+  Media --> Browser
+```
+
+The frontend code does not configure or directly connect to SQLite/PostgreSQL. It calls Django endpoints; the backend settings determine the database. The browser uses relative API paths, so a deployment must route those paths to Django (or configure an equivalent reverse proxy).
+
+## 2. Frontend directory and file guide
+
+### Project and tooling files
+
+| File | Responsibility |
+|---|---|
+| `frontend/index.html` | Vite HTML shell. The React root is mounted into its `#root` element. |
+| `frontend/package.json` | Package name, scripts, runtime dependencies, and development dependencies. Scripts are `dev`, `build`, and `preview`; there is no test or lint script. |
+| `frontend/package-lock.json` | npm's resolved dependency tree and versions. |
+| `frontend/vite.config.js` | Enables the React plugin and proxies API, media, and static paths to Django on port 8000. |
+| `frontend/README.md` | Frontend setup notes. It is not a complete feature/API reference and does not fully describe the current gallery, review, or payment implementation. |
+
+### `frontend/src`
+
+| Path | Responsibility and connections |
+|---|---|
+| `src/main.jsx` | Entry point: imports React, `createRoot`, `BrowserRouter`, `App`, global/site CSS, Leaflet CSS, and `app.css`; renders `App` under `React.StrictMode` and `BrowserRouter`. |
+| `src/App.jsx` | Authentication bootstrap, logout, shared header, and route table. Composes pages and injects the authenticated `user` or callbacks as props. |
+| `src/app.css` | Application-specific styling, including the property details, gallery/review, and payment presentation. Imported after shared CSS. |
+| `src/services/api.js` | Shared `refreshCsrf()` and `api()` fetch helpers. Handles session credentials, JSON/FormData, CSRF header, and response errors. |
+| `src/hooks/useLoad.js` | Reusable async GET/loading/error state hook used by the home, listing, and detail pages. |
+| `src/utils/app.js` | Shared property type choices, PHP formatting helper, and `staffRole()` check. |
+| `src/pages/HomePage.jsx` | Landing page, server-provided metrics/featured properties/categories/map points, and `PropertyCard` list. |
+| `src/pages/PropertiesPage.jsx` | Search result page; reads filters from URL search parameters and renders property cards/results and map. |
+| `src/pages/PropertyDetailsPage.jsx` | Loads one property, displays location/photos/prices/facilities/rules/rooms/owner, booking and inquiry forms, and opens `GalleryModal`. |
+| `src/pages/LoginPage.jsx` | Thin wrapper rendering shared `AuthPage` in login mode. |
+| `src/pages/RegisterPage.jsx` | Thin wrapper rendering shared `AuthPage` in registration mode. |
+| `src/pages/PaymentDashboardPage.jsx` | Seeker payment schedule/history, cash and PayMongo checkout actions, receipt links, and checkout cancellation request. |
+| `src/pages/dashboard/DashboardPage.jsx` | Staff/owner/admin dashboard shell, tab navigation, dashboard loading, property/room/photo operations, request status changes, and subcomponent composition. |
+| `src/components/auth/AuthPage.jsx` | Shared login/registration form, API submission, client-side password fields, authenticated-user callback, and redirect selection. |
+| `src/components/common/Notice.jsx` | Small accessible status/error message wrapper. |
+| `src/components/layout/Header.jsx` | Main navigation, browse search/filter controls, account actions, role-appropriate dashboard/payment links, and mobile menu toggle. |
+| `src/components/layout/SiteFooter.jsx` | Public-site footer links and branding. |
+| `src/components/layout/LogoMark.jsx` | Inline SVG brand mark reused by header, footer, and authentication page. |
+| `src/components/maps/LocationMap.jsx` | Read-only Leaflet map with markers/popups linking to property detail pages. |
+| `src/components/maps/LocationPicker.jsx` | Editable map picker; `MapClickPicker` reports selected coordinates to its parent callback. |
+| `src/components/property/PropertyCard.jsx` | Compact property link card with image, featured marker, location, and monthly price. |
+| `src/components/property/PropertyEditor.jsx` | Controlled property add/edit form, location picker, permissions-based field display, and selected multiple image upload metadata. |
+| `src/components/property/RentalPricingEditor.jsx` | Rental rate list and add/deactivate controls for daily, weekly, and monthly property/room pricing. |
+| `src/components/property/GalleryModal.jsx` | Property/room image gallery, category and tab navigation, image viewer, review summary/list/submit/edit/delete interactions, sharing, and browser-local favorite. Contains `ReviewsPanel`. |
+| `src/components/dashboard/Overview.jsx` | Role-specific summary tiles, property map/list, recent requests, and admin user summary. |
+| `src/components/dashboard/Requests.jsx` | Booking request approve/decline and inquiry mark-answered controls. Calls parent `onChange`. |
+| `src/components/dashboard/StaffAccess.jsx` | Per-property staff assignment and toggles for detail, location, and cash-payment permissions. |
+| `src/components/dashboard/Users.jsx` | Admin account creation/listing, role changes, activation, and deactivation. **Current source uses `useState` but does not import it, so rendering this component raises a runtime `ReferenceError`.** |
+| `src/components/dashboard/System.jsx` | Admin system counts/database display; invokes the supplied loader on mount. |
+| `src/components/dashboard/PaymentManagement.jsx` | Owner/staff payment list, aggregates, pending cash confirmation, upcoming installments, and receipt links. |
+
+### Stylesheets outside `frontend/src`
+
+`src/main.jsx` imports shared styles from `static/css/`: `global.css`, `header.css`, `navigation.css`, `footer.css`, `hero.css`, `about.css`, `projects.css`, `showcase.css`, `insights.css`, `skills.css`, `contact.css`, `listing.css`, `auth.css`, and `dashboard.css`. These files provide the older/shared site, listing, authentication, and dashboard styles. `node_modules/leaflet/dist/leaflet.css` supplies map styles. `src/app.css` supplies feature-specific app styles and overrides. The current build warns about CSS URLs such as `../images/hero.jpg`; a check of `static/images/` found only `search.png` and `README.txt`, so the referenced hero/about/showcase/category/CTA/auth JPG assets are absent from that folder. Vite leaves those URLs unresolved for runtime; ensure the app's static/media serving does not rely on those missing files.
+
+The repository also has assets and Django files outside `frontend/`; those are not React modules. The frontend relies on Django for API behavior, and Vite only proxies requests.
+
+## 3. Application startup, routing, and authentication
+
+`main.jsx` renders the app inside `BrowserRouter`, enabling history-based routes (for example `/properties/6`) and React Router's `Link`, `Navigate`, and hooks. `App.jsx` defines:
+
+| Route | Page | Access behavior in React |
+|---|---|---|
+| `/` | `HomePage` | Public. |
+| `/properties` | `PropertiesPage` | Public; filters are URL query parameters. |
+| `/properties/:id` | `PropertyDetailsPage` | Public detail view; booking form is shown only to a seeker. |
+| `/payments` | `PaymentDashboardPage` | Waits for auth bootstrap, then renders this page. The component loads payment data only for a seeker. |
+| `/login` | `LoginPage` | Waits for auth bootstrap. |
+| `/register` | `RegisterPage` | Waits for auth bootstrap. |
+| `/dashboard` | `DashboardPage` | `staffRole(user)` must pass (admin, owner, or staff); otherwise redirects to `/login`. Backend authorization remains essential. |
+| `*` | Not-found view | Link back to `/`. |
+
+At startup `App` fetches `/api/csrf/`, then `/api/auth/me/`; it stores `data.user` in `user` state and marks `authLoaded` true whether the lookup succeeds or fails. Login/registration uses `/api/auth/{mode}/`, refreshes the CSRF token, calls `onAuthenticated`, then sends staff roles to `/dashboard` and other users to a safe `next` path or `/`. Logout posts `/api/auth/logout/`, refreshes CSRF, clears local user state, and navigates home. This is session-cookie authentication: the frontend does not store a bearer token.
+
+The header is omitted on `/login`, `/register`, and all `/dashboard...` routes. Payments and property details retain the public header. React role checks control presentation/navigation only; Django must enforce every sensitive operation.
+
+## 4. Shared API and data-loading behavior
+
+### `services/api.js`
+
+`refreshCsrf()` GETs `/api/csrf/` with `credentials: "same-origin"` and holds the returned `csrfToken` in module memory. `api(path, options)`:
+
+1. Defaults to GET and uppercases an explicit method.
+2. JSON-stringifies non-string, non-`FormData` bodies and sets `Content-Type: application/json`.
+3. For non-safe methods, refreshes CSRF if necessary and sends `X-CSRFToken`.
+4. Calls `fetch` with same-origin credentials and supplied options.
+5. Parses JSON (empty object for HTTP 204 or invalid JSON).
+6. Throws an `Error` with response `error`, `detail`, flattened validation strings, or an HTTP fallback, attaching `status`.
+
+Uploads use `FormData`, allowing the browser to create the multipart boundary. Components generally catch errors locally and display them via `Notice`, inline text, or role-status elements. There is not a global request interceptor, cancellation controller, retry logic, or common loading component.
+
+### `hooks/useLoad.js`
+
+`useLoad(load, deps)` stores `{data,error,loading}`. Its memoized `reload()` sets loading, calls the supplied loader, and stores either its result or its error message. An effect runs `reload()` when its callback identity/dependencies change. Pages use it for initial GET data; dashboards mostly implement local equivalents.
+
+## 5. Page and feature behavior
+
+### Landing page and property discovery
+
+`HomePage` GETs `/api/home/` and expects `stats`, `featured`, `categories`, and `markers`. It renders the marketing sections, four property categories from `TYPES`, featured `PropertyCard`s, a `LocationMap`, and footer. Calls-to-action are `Link`s to properties, registration, and email.
+
+`PropertiesPage` serializes `useSearchParams()` to make its GET `/api/properties/?...` depend on current query parameters. It renders results with a property detail link, price/location/description/availability, and map; a hovered result ID is available to highlight the matching map marker. The `Header` supplies search (`q`) and live filters (`type`, `max_price`, `sort`); changing a filter updates the URL, causing the list hook to reload. The exact accepted filters and backend sorting are controlled by Django, not the React component.
+
+`PropertyCard` links its entire card to `/properties/{id}`. Listing imagery uses the property `image` field as a CSS background when present, otherwise a CSS class fallback.
+
+### Property detail, gallery, booking, and inquiry
+
+`PropertyDetailsPage` takes `id` from `useParams()` and GETs `/api/properties/{id}/`. It derives room-specific pricing and a client-side estimate from the response's `rental_pricing`, `room_list`, `images`, and room `images`; the backend remains the authoritative source for booking price. Facilities and rules are newline-delimited strings split for display.
+
+Sections on the page include location/map, photo previews, pricing, facilities and description, house rules, available room offers, owner details, and a sidebar. The sidebar's booking form appears only when `user?.role === "seeker"`; otherwise it gives login/register links when signed out, or a role explanation. The separate inquiry form is rendered regardless of role and pre-fills name/email when a user exists.
+
+The shared `submit(event, endpoint)` prevents native form submission, extracts `FormData` into an object, and POSTs to `/api/properties/{id}/{endpoint}/`. `endpoint` is `bookings` or `inquiries`. For booking, the UI sends fields such as `rental_period`, `rental_duration`, `guest_count`, `move_in`, `room_id`, and `note`; it reports the returned ID and `rental_total_amount`. It does not submit an authoritative amount. On success it resets the form; on failure it displays an error and maps 401 to a seeker-login message.
+
+### Image gallery and reviews
+
+`GalleryModal` receives `property`, `user`, `onClose`, optional `startTab`, and optional `onChangeImage` (the current detail-page caller does not pass `onChangeImage`). It combines accommodation images with room images and adds each room label for display. Category mapping groups room, bathroom, building/exterior/facility/common-area, and dining/kitchen values. Only categories with images are displayed, plus `All Photos`.
+
+Tabs are Prices, Photos, Reviews, Info, and Map. Photos show category counts and a responsive image grid; selecting a tile opens a viewer with previous/next buttons. Escape closes the viewer/modal and arrow keys navigate images. The modal locks body scrolling while mounted. Share uses `navigator.share()` or clipboard fallback. Favorite state is saved in `localStorage` under a property-specific key; it is browser-local and not a server favorite.
+
+`ReviewsPanel` requests reviews and aggregate summary together, with `sort`, `rating`, `language`, `page`, and `page_size=8`. It shows aggregate rating/description/counts/distribution and summary categories returned by Django. It does not generate an AI summary; it displays the backend-provided summary and its availability state. The `Show more` button appends the next page. Language choices are taken from the response. Eligible booking choices are fetched only for a seeker. Submission includes booking ID, rating, language, review text, and optional category ratings. Existing review controls issue PATCH or DELETE to `/api/reviews/{id}/`; summary helpful feedback POSTs a boolean. Backend eligibility, ownership, and duplicate-submission rules must be enforced by Django.
+
+### Rental pricing editor
+
+`RentalPricingEditor({property})` loads `/api/properties/{property.id}/pricing/`, submits a new pricing row via POST, and deactivates by DELETE with the row ID. Its form accepts property/room, daily/weekly/monthly period, PHP price, minimum duration, and first installment due option. `DashboardPage` renders it below the property editor when the property permissions allow details or management. Server validation is authoritative.
+
+### Payment pages
+
+`PaymentDashboardPage({user})` loads `/api/payments/` when the user is a seeker. For each booking it totals paid schedule entries, computes remaining balance for display, shows installment cards and history, and offers controls for the first schedule entry whose status is not paid. Cash selection POSTs `/api/payments/schedules/{scheduleId}/cash/`; the UI explicitly says payment remains pending until physical payment is confirmed. PayMongo selection POSTs `/api/payments/schedules/{scheduleId}/paymongo/` and navigates to the returned `checkout_url`. A pending PayMongo payment can request `/api/payments/{id}/expire/`. A paid payment links to `/api/payments/{id}/receipt/?download=1`.
+
+`PaymentManagement` GETs `/api/dashboard/payments/` and lists totals, payments, upcoming installments, and conditionally rendered cash confirmation controls (`can_confirm`). Confirmation POSTs `/api/payments/{id}/cash-confirm/`. `PaymentManagement` refreshes after confirmation. Whether an owner/staff is authorized for a specific property must be decided by backend permission checks; hiding a button is not sufficient security.
+
+### Owner, staff, and admin dashboard
+
+`DashboardPage` fetches `/api/dashboard/`, and for admins also fetches `/api/dashboard/users/`. Its tabs show Overview, Accommodations, Requests, Payments, and for admins Users & accounts and System. The sidebar/header contains tab buttons and logout. `run(action, message)` wraps mutations in a busy state, refreshes dashboard data, reports success/error, and clears editing state.
+
+Property creation/update posts multipart data to `/api/dashboard/accommodations/` or `/api/dashboard/accommodations/{id}/`. Property photo update/delete uses `/api/dashboard/accommodations/{id}/photos/`. Room create/update/delete uses `/api/dashboard/accommodations/{id}/rooms/`. Booking/inquiry status updates POST `/api/dashboard/requests/`. Room-specific multi-image upload POSTs `/api/properties/{id}/images/` with `room_id`, `images`, `category`, and `caption` fields. Staff management is delegated to `StaffAccess`, which GETs/POSTs/PATCHes/DELETEs `/api/dashboard/accommodations/{id}/staff/`.
+
+`PropertyEditor` receives `property`, `types`, `owners`, `isAdmin`, `onSave`, `onPhotoUpdate`, `onCancel`, and `saving`. It initializes controlled values from the selected property or `emptyProperty`, builds a multipart `FormData` submission, appends selected photos and image category/caption, and uses permission fields (`details`, `location`, `manage`) to decide which controls to render. The `LocationPicker` emits clicked map coordinates through `onPick`. Existing photos are managed through parent callbacks. `RentalPricingEditor` is integrated into this management form.
+
+`Overview` summarizes role-dependent counts and property map/recent booking rows. `Requests` shows booking details and inquiry content, and calls its `onChange` prop for approve/decline/answered operations. `Users` handles account create/role/active UI but currently has the missing `useState` import noted above. `System` calls `onLoad()` on mount and displays count and database information.
+
+### Authentication pages
+
+`LoginPage` and `RegisterPage` delegate to `AuthPage` with `mode`. Registration exposes seeker/owner roles, full name, email, password and confirmation fields. Login uses email and password. `AuthPage` extracts the form into a JSON object, POSTs to `/api/auth/login/` or `/api/auth/register/`, refreshes CSRF after the session changes, then passes the returned user to `App`. It chooses `/dashboard` for staff roles; otherwise it uses a validated same-origin local `next` path. Client-side required/min-length controls improve usability but do not replace server validation.
+
+## 6. API call index
+
+The following table documents API paths called by the frontend. URL routing and actual HTTP verbs are verified from the call sites; response schemas and authorization are defined by Django. “Variable” paths substitute IDs from loaded records.
+
+| Method | Endpoint | Frontend caller | Purpose |
+|---|---|---|---|
+| GET | `/api/csrf/` | `services/api.js`, `App`, `AuthPage` | Obtain/refresh CSRF token. |
+| GET | `/api/auth/me/` | `App` | Restore current session user. |
+| POST | `/api/auth/logout/` | `App` | End current session. |
+| POST | `/api/auth/login/`, `/api/auth/register/` | `AuthPage` | Authenticate or create account. |
+| GET | `/api/home/` | `HomePage` | Landing metrics, featured properties, categories, map markers. |
+| GET | `/api/properties/` with query string | `PropertiesPage` | Search/filter/sort listings. |
+| GET | `/api/properties/{id}/` | `PropertyDetailsPage` | Property, rooms, images and pricing detail data. |
+| POST | `/api/properties/{id}/bookings/` | `PropertyDetailsPage` | Create booking request. |
+| POST | `/api/properties/{id}/inquiries/` | `PropertyDetailsPage` | Create inquiry. |
+| GET | `/api/properties/{id}/pricing/` | `RentalPricingEditor` | List pricing. |
+| POST | `/api/properties/{id}/pricing/` | `RentalPricingEditor` | Create pricing. |
+| DELETE | `/api/properties/{id}/pricing/` | `RentalPricingEditor` | Deactivate pricing row (sends ID body). |
+| GET | `/api/properties/{id}/reviews/` | `GalleryModal` | Paginated/filterable reviews. |
+| GET | `/api/properties/{id}/reviews/summary/` | `GalleryModal` | Overall and category summary/distribution. |
+| GET | `/api/properties/{id}/reviews/eligible/` | `GalleryModal` | Seeker's eligible completed bookings. |
+| POST | `/api/properties/{id}/reviews/submit/` | `GalleryModal` | Submit verified review. |
+| POST | `/api/properties/{id}/reviews/helpful/` | `GalleryModal` | Record helpful/not-helpful choice. |
+| PATCH, DELETE | `/api/reviews/{id}/` | `GalleryModal` | Edit or delete current user's review. |
+| GET | `/api/payments/` | `PaymentDashboardPage` | Seeker schedules and payment history. |
+| POST | `/api/payments/schedules/{id}/cash/` | `PaymentDashboardPage` | Create pending cash payment. |
+| POST | `/api/payments/schedules/{id}/paymongo/` | `PaymentDashboardPage` | Create checkout; browser redirects to returned URL. |
+| POST | `/api/payments/{id}/expire/` | `PaymentDashboardPage` | Cancel/expire pending checkout request. |
+| POST | `/api/payments/{id}/cash-confirm/` | `PaymentManagement` | Confirm received cash. |
+| GET | `/api/payments/{id}/receipt/?download=1` | Payment pages | Download/view receipt. |
+| GET | `/api/dashboard/` | `DashboardPage` | Role-scoped dashboard aggregates. |
+| GET, POST, PATCH | `/api/dashboard/users/` | `DashboardPage`, `Users` | Admin list/create/update accounts. |
+| GET | `/api/dashboard/system/` | `DashboardPage`, `System` | Admin system/database summary. |
+| POST | `/api/dashboard/accommodations/` | `DashboardPage` | Create accommodation. |
+| POST | `/api/dashboard/accommodations/{id}/` | `DashboardPage` | Update accommodation. |
+| POST/PUT/PATCH/DELETE | `/api/dashboard/accommodations/{id}/photos/` | `DashboardPage` | Manage property photo metadata/removal, based on action. |
+| POST/PATCH/DELETE | `/api/dashboard/accommodations/{id}/rooms/` | `DashboardPage` | Add/update/remove room. |
+| POST | `/api/dashboard/requests/` | `DashboardPage` | Change booking or inquiry status. |
+| GET, POST, PATCH, DELETE | `/api/dashboard/accommodations/{id}/staff/` | `StaffAccess` | List/assign/update/remove assigned staff. |
+| POST | `/api/properties/{id}/images/` | `DashboardPage` | Upload multiple room images. |
+| GET | `/api/dashboard/payments/` | `PaymentManagement` | Owner/staff payment metrics and rows. |
+
+This is an inventory of frontend calls, not a guarantee that every endpoint is reachable or secure in the current Django configuration. Confirm corresponding Django URL patterns, accepted verbs, serializer validation, and permissions before extending a feature.
+
+## 7. Data movement and interaction flows
+
+### Session bootstrap and protected dashboard route
+
+```mermaid
+sequenceDiagram
+  participant Browser as App.jsx
+  participant Django as Django API
+  Browser->>Django: GET /api/csrf/
+  Django-->>Browser: CSRF token + session cookie
+  Browser->>Django: GET /api/auth/me/ (same-origin credentials)
+  Django-->>Browser: user or unauthenticated error
+  Browser->>Browser: store user, render routes
+  Browser->>Browser: staffRole(user) gates /dashboard UI
+```
+
+### Property detail and booking request
+
+```mermaid
+sequenceDiagram
+  participant Page as PropertyDetailsPage
+  participant Hook as useLoad
+  participant API as services/api.js
+  participant Django
+  Page->>Hook: load callback + property ID dependency
+  Hook->>API: GET /api/properties/{id}/
+  API->>Django: same-origin fetch
+  Django-->>Hook: property, room, image, price data
+  Hook-->>Page: data/error/loading state
+  Page->>Page: render details; estimate from selected configured rate
+  Page->>API: POST /api/properties/{id}/bookings/ (form values)
+  API->>Django: JSON + session cookie + CSRF header
+  Django-->>Page: booking ID and server-calculated rental amount or error
+```
+
+### Gallery/reviews
+
+```mermaid
+flowchart LR
+  Detail[PropertyDetailsPage image button] --> Modal[GalleryModal local tab/filter/viewer state]
+  Modal -->|property response| Photos[Image/category grid]
+  Modal -->|Reviews tab| ReviewPanel[ReviewsPanel]
+  ReviewPanel -->|GET filtered page + summary| Django[Django API]
+  ReviewPanel -->|POST eligible booking review / PATCH / DELETE| Django
+  Django -->|aggregate and review JSON| ReviewPanel
+```
+
+### Payments
+
+```mermaid
+sequenceDiagram
+  participant Tenant as PaymentDashboardPage
+  participant Django
+  participant PayMongo
+  Tenant->>Django: POST schedule/{id}/cash or /paymongo
+  alt Cash
+    Django-->>Tenant: pending payment response
+    Tenant->>Tenant: show in-person payment instruction
+    Django-->>Django: authorized owner/staff later confirms cash
+  else PayMongo
+    Django->>PayMongo: create hosted checkout session
+    PayMongo-->>Django: checkout URL
+    Django-->>Tenant: checkout URL
+    Tenant->>PayMongo: browser navigates to checkout
+  end
+```
+
+The frontend does not itself verify PayMongo webhooks or mark a payment paid. Those are backend responsibilities.
+
+## 8. UI behavior, layout, and accessibility
+
+The app uses semantic sections, headings, links, buttons, forms, labels, and some ARIA roles/labels. Navigation is a mix of React Router links and same-page anchor links. Header filters use React Router query state; many dashboard forms use native `FormData` extraction. The gallery sets `role="dialog"` and `aria-modal`, provides accessible labels on viewer controls, and supports Escape/arrow keys. The header's mobile menu is toggled by adding/removing an `open` class on `.main-nav`; this state is manipulated directly in the DOM rather than held in React.
+
+Styling is class-based CSS rather than a component library or CSS-in-JS. The UI uses shared `container`, `btn`, `panel`, `field`, `notice`, `card`, and dashboard classes plus feature-specific selectors. Responsive rules are implemented in the imported CSS files and `app.css`. Leaflet OpenStreetMap tiles are loaded from the public tile URL. No map geocoding/routing SDK is present; the detail page's directions link opens OpenStreetMap with the saved coordinates.
+
+## 9. Dependencies
+
+| Dependency | Use |
+|---|---|
+| `react`, `react-dom` | React component model, hooks, and mounting. |
+| `react-router-dom` | Browser history routing, links, route parameters, navigation, and query parameters. |
+| `leaflet`, `react-leaflet` | Interactive map rendering, markers, popups, tile layer, and map click events. |
+| `vite`, `@vitejs/plugin-react` | Development server, JSX transformation, API proxy, and production bundling. |
+
+There is no direct frontend PayMongo SDK dependency; the frontend asks Django to create a checkout session and then redirects to the server-returned hosted URL. There is no client-side database package.
+
+## 10. Verified issues, limitations, and risks
+
+### Confirmed from current source
+
+1. **Property detail hook-order crash (fixed in this work).** Previously `PropertyDetailsPage` returned loading/error UI before calling its later `useMemo` and `useEffect`. The first loading render skipped those hooks; after data loaded React encountered a different hook count and could blank the route, matching the supplied screenshot. Those hooks and their derived values now run unconditionally before early returns, and `property` is optional while loading. A Vite production build succeeds after this change.
+2. **Admin Users crashes at render.** `src/components/dashboard/Users.jsx` calls `useState` twice but imports only `Notice`; `useState` is therefore undefined when the admin Users tab is mounted. Import `useState` from React to correct it. This was not changed as part of the property-page correction.
+3. **Property images fallback URLs are build-time unresolved.** `npm run build` completed, but Vite warned that several `../images/*.jpg` references in CSS could not be resolved and will remain runtime URLs. Confirm the files exist at the paths served by the app; otherwise hero/category/auth backgrounds will be missing. These warnings do not cause the property detail React render crash.
+4. **Reviews helpful request has no local error handling.** Button promise chains only handle success, so request failure can become an unhandled rejection and user sees no error message. Add a catch that updates `notice`.
+
+### Frontend limitations or backend-dependent behavior (not proof of backend defects)
+
+- UI role checks are not authorization. Sensitive reads and mutations must be validated by Django permission classes/views, including the property-scoped staff payment permissions.
+- The UI renders verified review labels based on returned review items. It must rely on backend eligibility and data integrity; a label in React is not verification.
+- Gallery favorite state exists only in local storage and is not an account-synchronized favorite feature.
+- The “AI-style” review summary is a server response; no AI client, model, or generation logic is in the frontend.
+- The review helpful buttons offer yes/no feedback, but there is no visible per-user feedback state or frontend duplicate-vote handling.
+- The listing search header uses a native GET form submission; type/price/sort filters update query parameters dynamically. `PropertiesPage` reloads from those parameters.
+- The `RentalPricingEditor` UI allows a rate of `0.01` minimum but doesn't locally check duplicated room/period combinations; verify backend constraints.
+- The source includes an `onChangeImage` prop on `GalleryModal`, but current caller does not supply it and the modal does not use it. Image management instead appears in dashboard components.
+- `frontend/package.json` does not define automated test, lint, or type-check scripts. A successful bundle is not proof that runtime data shapes, role paths, or API contracts work.
+
+## 11. Build verification and developer workflow
+
+From `frontend/`:
+
+```powershell
+npm install
+npm run dev
+npm run build
+npm run preview
+```
+
+`npm run dev` expects Django at `127.0.0.1:8000` for proxied endpoints. The build was run after the property detail hook correction and succeeded with 126 modules transformed. It emitted the unresolved image URL warnings listed above. No end-to-end browser test or live API/database verification was performed for this documentation task.
+
+## 12. Change-impact guide
+
+| Change requested | Frontend files likely involved | Backend contract to check |
+|---|---|---|
+| Property detail fields/booking form | `PropertyDetailsPage.jsx`, `PropertyCard.jsx`, `GalleryModal.jsx`, `app.css` | Property serializer, booking serializer/view, validation and permission rules. |
+| Gallery categories/upload/delete | `GalleryModal.jsx`, `PropertyEditor.jsx`, `DashboardPage.jsx`, `app.css` | Image model/serializer, media URL behavior, image endpoint verbs and ownership/staff access. |
+| Review eligibility/filter/summary | `GalleryModal.jsx`, `app.css` | Review and booking models, review endpoints, pagination/filter vocabulary, privacy and permissions. |
+| Rental rates and estimates | `RentalPricingEditor.jsx`, `PropertyDetailsPage.jsx`, `PropertyEditor.jsx` | Pricing uniqueness/constraints and booking price calculation. |
+| Payments/receipts | `PaymentDashboardPage.jsx`, `PaymentManagement.jsx`, dashboard tab in `DashboardPage.jsx`, `Header.jsx`, `app.css` | Payment state transitions, PayMongo/webhook validation, scoped owner/staff permission, receipt download. |
+| Authentication/navigation | `App.jsx`, `AuthPage.jsx`, `Header.jsx`, `services/api.js` | Session/cookie/CSRF behavior, auth response schema, role names, route permissions. |
+| Map/pin | `LocationMap.jsx`, `LocationPicker.jsx`, `PropertyEditor.jsx`, `PropertyDetailsPage.jsx` | Latitude/longitude fields and validation. |
+| Global styling/layout | `main.jsx`, `src/app.css`, relevant `static/css/*.css` | No database contract; inspect asset serving and Vite/Django static configuration. |
+
+## 13. Current property detail render correction
+
+The key invariant is that a component must call the same hooks, in the same order, on every render. The detail page now obtains an optional property before the loading/error guards, and executes `useMemo` and `useEffect` regardless of whether the API result has arrived. The gallery calculation safely uses empty arrays until the response exists. Only after all hooks have run does the page return loading, error, or empty-data UI. This removes the hook-count mismatch behind the screenshot while keeping the existing request and detail rendering behavior.
+
+The corresponding implementation pattern is:
+
+```jsx
+const property = data?.property;
+const galleryImages = useMemo(() => [
+  ...(property?.images || []).filter((image) => !image.room_id),
+  ...(property?.room_list || []).flatMap((room) =>
+    (room.images || []).map((image) => ({ ...image, room_label: room.label })),
+  ),
+], [property]);
+
+useEffect(() => {
+  if (availablePrices.length &&
+      !availablePrices.some((price) => price.period === rentalPeriod)) {
+    setRentalPeriod(availablePrices[0].period);
+  }
+}, [activeRoom, property?.rental_pricing, rentalPeriod]);
+
+if (loading) return <main className="page-loading">Loading property…</main>;
+```
+
+The detail request itself is `useLoad(() => api(`/api/properties/${propertyId}/`), [propertyId])`. The booking/inquiry submission uses this pattern:
+
+```jsx
+const form = Object.fromEntries(new FormData(formElement).entries());
+const result = await api(`/api/properties/${property.id}/${endpoint}/`, {
+  method: "POST",
+  body: form,
+});
+```
+
+The payment dashboard likewise sends no client-calculated amount:
+
+```js
+const result = await api(`/api/payments/schedules/${schedule.id}/${method}/`, {
+  method: "POST",
+  body: {},
+});
+if (method === "paymongo") location.assign(result.checkout_url);
+```
+
+These excerpts are shortened from the current source and show the data boundary, not replacement implementation code.

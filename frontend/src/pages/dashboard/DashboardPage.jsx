@@ -9,7 +9,9 @@ import Requests from "../../components/dashboard/Requests.jsx";
 import Users from "../../components/dashboard/Users.jsx";
 import StaffAccess from "../../components/dashboard/StaffAccess.jsx";
 import System from "../../components/dashboard/System.jsx";
+import PaymentManagement from "../../components/dashboard/PaymentManagement.jsx";
 import { formatPrice, staffRole, TYPES } from "../../utils/app.js";
+import RentalPricingEditor from "../../components/property/RentalPricingEditor.jsx";
 
 function DashboardPage({ user, onLogout }) {
   const [tab, setTab] = useState("Overview");
@@ -76,6 +78,20 @@ function DashboardPage({ user, onLogout }) {
         ),
       id ? "Property updated." : "Property created.",
     );
+  const changePropertyImage = async (propertyId, payload, method) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await api(`/api/dashboard/accommodations/${propertyId}/photos/`, { method, body: payload });
+      await refresh();
+      setNotice(method === "DELETE" ? "Photo removed." : "Photo updated.");
+    } catch (error) {
+      setFailed(true);
+      setNotice(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const changeRequest = (kind, id, status) =>
     run(() =>
       api("/api/dashboard/requests/", {
@@ -183,11 +199,13 @@ function DashboardPage({ user, onLogout }) {
               types={TYPES}
               isAdmin={user.role === "admin"}
               onSave={saveProperty}
+              onPhotoUpdate={(payload, method) => changePropertyImage(property.id, payload, method)}
               saving={busy}
               onCancel={() => setEditing(null)}
             />
           )}
           <div className="room-management">
+            {(property.permissions?.details || property.permissions?.manage) && <RentalPricingEditor property={property} />}
             <h3>Rooms ({property.rooms})</h3>
             <div className="room-row-list">
               {property.room_list.map((room) => (
@@ -226,6 +244,7 @@ function DashboardPage({ user, onLogout }) {
                       Remove
                     </button>
                   )}
+                  {property.permissions?.details && <form className="room-photo-upload" onSubmit={async (event) => { event.preventDefault(); const form = new FormData(event.currentTarget); form.set("room_id", room.id); try { await api(`/api/properties/${property.id}/images/`, { method: "POST", body: form }); setNotice(`Photos uploaded for ${room.label}.`); await refresh(); event.currentTarget.reset(); } catch (error) { setFailed(true); setNotice(error.message); } }}><input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required/><select name="category"><option value="room">Room</option><option value="bathroom">Bathroom</option><option value="facility">Facility</option></select><input name="caption" placeholder="Image caption"/><button className="btn btn-line btn-sm">Upload room photos</button></form>}
                 </div>
               ))}
             </div>
@@ -277,6 +296,7 @@ function DashboardPage({ user, onLogout }) {
             user.role === "staff" ? "My property" : "Accommodations",
             "Location atlas",
             "Requests",
+            "Payments",
             ...(user.role === "admin" ? ["System"] : []),
           ].map((item) => (
             <a
@@ -363,6 +383,7 @@ function DashboardPage({ user, onLogout }) {
         {tab === "Requests" && (
           <Requests dashboard={dashboard} onChange={changeRequest} />
         )}
+        {tab === "Payments" && <PaymentManagement />}
         {tab === "Users & accounts" && user.role === "admin" && (
           <Users
             users={users}

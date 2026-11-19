@@ -108,6 +108,13 @@ to the database.
 Property maps use React Leaflet and OpenStreetMap tiles. Map tiles require an
 internet connection. Uploaded property images are served by Django from its
 media configuration; local Vite requests to `/media` are proxied to Django.
+Property editors can upload multiple categorized photos with captions, select
+a cover photo, and remove old photos. Property detail pages show the gallery.
+Booking request panels display the monthly rent snapshot stored when the
+request was submitted.
+
+See `../DATABASE_IMPLEMENTATION.md` for the database migration, constraints,
+indexes, photo API, and room-booking lifecycle.
 
 ## Available npm scripts
 

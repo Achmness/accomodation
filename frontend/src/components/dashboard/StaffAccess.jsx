@@ -61,6 +61,7 @@ function StaffAccess({ property, staffEmail, setStaffEmail, run }) {
                         staff_id: item.id,
                         can_edit_details: event.target.checked,
                         can_edit_location: item.can_edit_location,
+                        can_confirm_cash_payments: item.can_confirm_cash_payments,
                       },
                     },
                   );
@@ -84,6 +85,7 @@ function StaffAccess({ property, staffEmail, setStaffEmail, run }) {
                         staff_id: item.id,
                         can_edit_details: item.can_edit_details,
                         can_edit_location: event.target.checked,
+                        can_confirm_cash_payments: item.can_confirm_cash_payments,
                       },
                     },
                   );
@@ -92,6 +94,15 @@ function StaffAccess({ property, staffEmail, setStaffEmail, run }) {
               }
             />{" "}
             Location
+          </label>
+          <label>
+            <input type="checkbox" checked={item.can_confirm_cash_payments} onChange={(event) => run(async () => {
+              await api(`/api/dashboard/accommodations/${property.id}/staff/`, { method: "PATCH", body: {
+                staff_id: item.id, can_edit_details: item.can_edit_details,
+                can_edit_location: item.can_edit_location, can_confirm_cash_payments: event.target.checked,
+              }});
+              await load();
+            })} /> Cash payments
           </label>
           <button
             className="btn btn-line btn-sm"

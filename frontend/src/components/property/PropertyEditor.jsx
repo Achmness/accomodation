@@ -2,7 +2,7 @@ import { useState } from "react";
 import LocationPicker from "../maps/LocationPicker.jsx";
 import { TYPES } from "../../utils/app.js";
 
-emptyProperty = {
+const emptyProperty = {
   name: "",
   type: TYPES[0],
   description: "",
@@ -23,13 +23,16 @@ function PropertyEditor({
   owners,
   isAdmin,
   onSave,
+  onPhotoUpdate,
   onCancel,
   saving,
 }) {
   const [values, setValues] = useState(
     property ? { ...property } : { ...emptyProperty },
   );
-  const [image, setImage] = useState(null);
+  const [photos, setPhotos] = useState([]);
+  const [photoCategory, setPhotoCategory] = useState("general");
+  const [photoCaption, setPhotoCaption] = useState("");
   const canEditDetails = !property || property.permissions?.details;
   const canEditLocation = !property || property.permissions?.location;
   const canManage = !property || property.permissions?.manage;
@@ -49,13 +52,16 @@ function PropertyEditor({
           "room_list",
           "permissions",
           "image",
+          "images",
         ].includes(key) ||
         (key === "owner_id" && property)
       )
         return;
       form.append(key, value ?? "");
     });
-    if (image) form.append("image", image);
+    form.append("photo_category", photoCategory);
+    form.append("photo_caption", photoCaption);
+    photos.forEach((photo) => form.append("images", photo));
     onSave(form, property?.id);
   };
   return (
@@ -154,15 +160,83 @@ function PropertyEditor({
                 onChange={(event) => set("rules", event.target.value)}
               />
             </label>
-            <label>
-              Photo
+            <label className="wide-field">
+              Property photos (select multiple)
               <input
                 type="file"
                 accept=".jpg,.jpeg,.png,.webp"
-                onChange={(event) => setImage(event.target.files[0] || null)}
+                multiple
+                onChange={(event) => setPhotos(Array.from(event.target.files || []))}
               />
+              <small>{photos.length ? `${photos.length} new photo(s) selected` : "Each photo can be up to 4 MB."}</small>
             </label>
+            {photos.length > 0 && (
+              <>
+                <label>
+                  Photo category
+                  <select value={photoCategory} onChange={(event) => setPhotoCategory(event.target.value)}>
+                    {[
+                      ["general", "General"], ["exterior", "Exterior"], ["room", "Room"],
+                      ["bathroom", "Bathroom"], ["kitchen", "Kitchen"], ["facility", "Facility"],
+                      ["common_area", "Common area"], ["other", "Other"],
+                    ].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Caption for selected photos
+                  <input maxLength="160" value={photoCaption} onChange={(event) => setPhotoCaption(event.target.value)} />
+                </label>
+              </>
+            )}
           </>
+        )}
+        {property?.images?.length > 0 && canEditDetails && (
+          <div className="wide-field property-image-manager">
+            <span className="field-label">Current photos</span>
+            {property.images.map((photo) => (
+              <article className="property-image-row" key={photo.id}>
+                <img src={photo.url} alt={photo.caption || `${photo.category} photo`} />
+                <label>
+                  Category
+                  <select
+                    value={photo.category}
+                    onChange={(event) => onPhotoUpdate?.({ image_id: photo.id, category: event.target.value }, "PATCH")}
+                  >
+                    {[
+                      ["general", "General"], ["exterior", "Exterior"], ["room", "Room"],
+                      ["bathroom", "Bathroom"], ["kitchen", "Kitchen"], ["facility", "Facility"],
+                      ["common_area", "Common area"], ["other", "Other"],
+                    ].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Caption
+                  <input
+                    defaultValue={photo.caption}
+                    maxLength="160"
+                    onBlur={(event) => event.target.value !== photo.caption && onPhotoUpdate?.({ image_id: photo.id, caption: event.target.value }, "PATCH")}
+                  />
+                </label>
+                <label>
+                  Order
+                  <input
+                    type="number"
+                    min="0"
+                    defaultValue={photo.sort_order}
+                    onBlur={(event) => Number(event.target.value) !== photo.sort_order && onPhotoUpdate?.({ image_id: photo.id, sort_order: event.target.value }, "PATCH")}
+                  />
+                </label>
+                <div className="property-image-actions">
+                  <button type="button" className="btn btn-line btn-sm" disabled={photo.is_cover} onClick={() => onPhotoUpdate?.({ image_id: photo.id, is_cover: true }, "PATCH")}>
+                    {photo.is_cover ? "Cover photo" : "Make cover"}
+                  </button>
+                  <button type="button" className="btn btn-line btn-sm" onClick={() => window.confirm("Remove this photo?") && onPhotoUpdate?.({ image_id: photo.id }, "DELETE")}>
+                    Remove
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
         )}
         {canEditLocation && (
           <>

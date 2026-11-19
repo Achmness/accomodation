@@ -81,6 +81,7 @@ function Header({ user, onLogout }) {
               Dashboard
             </Link>
           )}
+          {user?.role === "seeker" && <Link className="btn btn-sand" to="/payments">Payments</Link>}
           {user ? (
             <button className="btn btn-ghost" onClick={onLogout}>
               Log out
