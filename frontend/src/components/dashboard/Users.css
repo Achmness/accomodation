@@ -19,12 +19,68 @@
   color: var(--muted);
 }
 
+.user-create-form .form-grid {
+  align-items: start;
+  gap: 1rem 1.2rem;
+  margin-bottom: 1.25rem;
+}
+
+.user-create-form .form-grid > label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.user-create-form .form-grid input,
+.user-create-form .form-grid select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.user-create-form .form-grid input:focus,
+.user-create-form .form-grid select:focus {
+  border-color: var(--color-accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
 .user-create-form .btn {
   margin-top: 1rem;
 }
 
 .user-row select {
   width: 120px;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.user-row select:focus {
+  border-color: var(--color-accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
 @media (max-width: 600px) {

@@ -52,9 +52,7 @@
   gap: 2rem;
   margin-top: 5rem;
   padding: 3rem max(1.5rem, calc((100vw - var(--max)) / 2));
-  background:
-    radial-gradient(circle at 12% 120%, rgba(255, 235, 151, 0.08) 0 18%, transparent 19%),
-    radial-gradient(circle at 60% 130%, rgba(255, 235, 151, 0.06) 0 22%, transparent 23%);
+  background: var(--color-primary-dark);
   font: 400 clamp(2.4rem, 7vw, 5rem) / 0.95 var(--serif);
 }
 

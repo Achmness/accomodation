@@ -27,8 +27,8 @@ function LocationMap({ points, className = "", highlightedId = null }) {
             radius={point.id === highlightedId ? 11 : 8}
             pathOptions={{
               className: `property-map-marker${point.id === highlightedId ? " is-highlighted" : ""}`,
-              color: "#583714",
-              fillColor: "#ffeb97",
+              color: "#3B2415",
+              fillColor: "#EAD9BC",
               fillOpacity: 1,
             }}
           >

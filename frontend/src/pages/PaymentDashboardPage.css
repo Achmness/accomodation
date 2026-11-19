@@ -16,8 +16,9 @@
   gap:1rem;
   padding:1rem;
   margin:.7rem 0;
-  border:1px solid #e2e7e3;
+  border:1px solid var(--line);
   border-radius:12px;
+  background:var(--color-card);
 }
 
 .installment-card>div:first-child {
@@ -31,19 +32,19 @@
 }
 
 .installment-card small {
-  color:#68726c;
+  color:var(--muted);
 }
 
 .status-paid {
-  border-left:4px solid #4c9461;
+  border-left:4px solid var(--color-success);
 }
 
 .status-pending {
-  border-left:4px solid #d89c36;
+  border-left:4px solid var(--color-warning);
 }
 
 .status-overdue {
-  border-left:4px solid #bd4c43;
+  border-left:4px solid var(--color-danger);
 }
 
 .installment-actions {
@@ -53,19 +54,27 @@
 }
 
 .installment-actions button {
-  border:1px solid #dce3dd;
+  border:1px solid var(--line);
   border-radius:8px;
   padding:.55rem .75rem;
-  background:#fff;
+  background:var(--color-card);
+  color:var(--ink);
   cursor:pointer;
 }
 
 .payment-history-row button {
-  border:1px solid #dce3dd;
+  border:1px solid var(--line);
   border-radius:8px;
   padding:.55rem .75rem;
-  background:#fff;
+  background:var(--color-card);
+  color:var(--ink);
   cursor:pointer;
+}
+
+.installment-actions button:hover,
+.payment-history-row button:hover {
+  background:var(--accent-tint);
+  border-color:var(--color-accent);
 }
 
 .payment-history-row {
@@ -75,7 +84,7 @@
   flex-wrap:wrap;
   gap:.7rem;
   padding:.8rem 0;
-  border-bottom:1px solid #e6e9e6;
+  border-bottom:1px solid var(--line);
 }
 
 @media(max-width:760px) {

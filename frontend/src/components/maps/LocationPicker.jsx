@@ -42,8 +42,8 @@ function LocationPicker({ lat, lng, onPick }) {
             center={center}
             radius={9}
             pathOptions={{
-              color: "#583714",
-              fillColor: "#ffeb97",
+              color: "#3B2415",
+              fillColor: "#EAD9BC",
               fillOpacity: 1,
             }}
           />

@@ -108,6 +108,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--paper);
+  box-shadow: var(--shadow-soft);
 }
 
 .detail-section-heading {
@@ -256,19 +257,20 @@
 }
 
 .room-status.available {
-  border-color: #7f9b37;
-  background: #edf5d9;
-  color: #435d12;
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .room-status.occupied {
   background: var(--brand);
-  color: var(--sand);
+  color: var(--on-primary);
 }
 
 .room-status.maintenance {
-  background: #f0dfb8;
-  color: var(--night);
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning);
 }
 
 .room-offer-price {
@@ -302,7 +304,7 @@
 .detail-photo span {
   padding: 0.5rem 0.8rem;
   border-radius: 999px;
-  background: rgba(36, 22, 10, 0.65);
+  background: rgba(43, 26, 15, 0.68);
 }
 
 .detail-info-card {
@@ -348,6 +350,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--paper);
+  box-shadow: var(--shadow-soft);
 }
 
 .box h2 {
@@ -462,7 +465,7 @@
   position: absolute;
   inset: 0;
   border: 0;
-  background: rgba(15, 11, 6, 0.72);
+  background: rgba(43, 26, 15, 0.72);
   cursor: default;
 }
 
@@ -475,11 +478,11 @@
   height: min(calc(100dvh - 1rem), 1050px);
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(88, 55, 20, 0.16);
+  border: 1px solid var(--line);
   border-radius: 14px;
   padding: 0;
   background: var(--cream);
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 24px 80px rgba(43, 26, 15, 0.3);
 }
 
 .property-modal-header {
@@ -501,9 +504,9 @@
 
 .property-modal-summary {
   padding: 0.45rem 0.7rem;
-  border: 1px solid rgba(88, 55, 20, 0.14);
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: #edf5d9;
+  background: var(--color-beige);
   color: var(--night);
 }
 
@@ -540,7 +543,7 @@
   display: flex;
   gap: 0.35rem;
   padding: 0 1.25rem;
-  border-bottom: 1px solid rgba(88, 55, 20, 0.14);
+  border-bottom: 1px solid var(--line);
   background: var(--paper);
 }
 
@@ -615,7 +618,7 @@
   max-height: calc(94vh - 150px);
   overflow: auto;
   padding: 1.1rem;
-  border: 1px solid rgba(88, 55, 20, 0.15);
+  border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--paper);
 }
@@ -685,7 +688,7 @@
 
 .property-modal-panel[data-property-panel="info"] > form {
   border: 0;
-  border-top: 1px solid rgba(88, 55, 20, 0.14);
+  border-top: 1px solid var(--line);
   border-radius: 0;
   background: var(--paper);
 }
@@ -749,19 +752,19 @@
 }
 
 .property-modal-panel[data-property-panel="info"] > #facilities {
-  border-bottom: 1px solid rgba(88, 55, 20, 0.12);
+  border-bottom: 1px solid var(--line);
 }
 
 .property-modal-panel[data-property-panel="info"] > #rules {
-  border-bottom: 1px solid rgba(88, 55, 20, 0.12);
+  border-bottom: 1px solid var(--line);
 }
 
 .property-modal-panel[data-property-panel="info"] > #owner {
-  border-bottom: 1px solid rgba(88, 55, 20, 0.12);
+  border-bottom: 1px solid var(--line);
 }
 
 .property-modal-panel[data-property-panel="info"] > .property-info-location {
-  border-bottom: 1px solid rgba(88, 55, 20, 0.12);
+  border-bottom: 1px solid var(--line);
 }
 
 .property-modal-panel[data-property-panel="info"] > #owner {
@@ -769,16 +772,16 @@
 }
 
 .property-modal-panel .detail-list li {
-  border-color: rgba(88, 55, 20, 0.12);
+  border-color: var(--line);
 }
 
 .property-modal-panel .owner-card {
-  border-color: rgba(88, 55, 20, 0.12);
+  border-color: var(--line);
 }
 
 .property-modal-panel .room-offer {
   border: 0;
-  border-bottom: 1px solid rgba(88, 55, 20, 0.14);
+  border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
 }
@@ -804,7 +807,7 @@
 }
 
 .property-modal-error {
-  color: #8c2f1b;
+  color: var(--color-danger);
 }
 
 @media (max-width: 800px) {
@@ -877,7 +880,7 @@
   margin: 0;
   overflow: hidden;
   border-radius: 1rem;
-  background: #fffdf5;
+  background: var(--color-card);
 }
 
 .detail-gallery-item img {
@@ -896,7 +899,7 @@
 
 .detail-gallery-item figcaption {
   padding: 0.65rem 0.8rem;
-  color: #615747;
+  color: var(--color-text-muted);
   text-transform: capitalize;
 }
 
@@ -908,14 +911,14 @@
 
 .rental-rate-list button {
   padding:.6rem .8rem;
-  border:1px solid #dfe5e0;
-  background:#fff;
+  border:1px solid var(--line);
+  background:var(--color-card);
   border-radius:9px;
   cursor:pointer;
 }
 
 .rental-estimate {
   padding:.7rem;
-  background:#f5f8f5;
+  background:var(--color-bg-soft);
   border-radius:8px;
 }

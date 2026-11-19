@@ -11,11 +11,12 @@
   flex-direction: column;
   justify-content: space-between;
   padding: 3rem;
-  color: var(--sand);
-  background:
-    linear-gradient(rgba(88, 55, 20, 0.5), rgba(36, 22, 10, 0.85)),
-    url("/static/images/auth.jpg") center / cover,
-    linear-gradient(160deg, #a8864a, #583714 60%, #24160a);
+  color: var(--on-primary);
+  background-color: rgba(43, 26, 15, 0.55);
+  background-image: url("/static/images/auth.jpg");
+  background-position: center;
+  background-size: cover;
+  background-blend-mode: multiply;
 }
 
 .auth-side h2 {
@@ -77,20 +78,20 @@
 .choice label {
   display: block;
   padding: 0.8rem 1rem;
-  border: 1px solid var(--tan);
+  border: 1px solid var(--line);
   border-radius: 12px;
   cursor: pointer;
   font-size: 0.9rem;
 }
 
 .choice label:has(input:checked) {
-  background: var(--sand);
-  border-color: var(--brand);
+  background: var(--color-beige);
+  border-color: var(--color-primary);
 }
 
 .choice small {
   display: block;
-  color: var(--muted);
+  color: var(--color-text-soft);
   font-size: 0.75rem;
 }
 

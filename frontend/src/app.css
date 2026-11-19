@@ -1,22 +1,61 @@
 /* Global design tokens, reset, base typography, buttons, forms and shared primitives. */
 
 :root {
-  --brand: #583714;
-  --brand-dark: #3b2409;
-  --night: #24160a;
-  --ink: #3b2409;
-  --muted: #7d5f33;
-  --cream: #fbf5d6;
-  --paper: #fff9de;
-  --sand: #ffeb97;
-  --tan: #a8864a;
-  --line: #e6d28a;
-  --white: #ffffff;
+  /* Staybnb Real Estate brand palette */
+  --color-primary: #3b2415;
+  --color-secondary: #8b6238;
+  --color-accent: #c49a63;
+  --color-bg: #ffffff;
+  --color-bg-soft: #f8f4ed;
+  --color-card: #ffffff;
+  --color-text: #3b2415;
+  --color-text-muted: #786b60;
+  --color-border: #e9dfd2;
+  --color-beige: #ead9bc;
+
+  /* Supporting shades derived from the palette */
+  --color-primary-dark: #2b1a0f;
+  --color-accent-soft: #dcc3a0;
+  --color-beige-strong: #e0cbaa;
+  --color-soft: #f2ece1;
+  --color-text-soft: #5a4a3d;
+  --on-primary: #ead9bc;
+  --on-primary-muted: rgba(234, 217, 188, 0.72);
+  --on-primary-faint: rgba(234, 217, 188, 0.14);
+  --accent-tint: rgba(196, 154, 99, 0.16);
+  --accent-ring: rgba(196, 154, 99, 0.24);
+  --shadow-soft: 0 6px 20px rgba(59, 36, 21, 0.07);
+
+  /* Status colors kept distinct for payments, notices and reviews */
+  --color-success: #4f7a52;
+  --color-success-bg: #edf3ec;
+  --color-success-border: #cfe0d1;
+  --color-warning: #8a5f22;
+  --color-warning-bg: #fbf3e4;
+  --color-warning-border: #ecdcc0;
+  --color-danger: #a6493d;
+  --color-danger-bg: #f9edea;
+  --color-danger-border: #e8cfc9;
+
+  /* Legacy aliases: all component styles resolve through the palette */
+  --brand: var(--color-primary);
+  --brand-dark: var(--color-primary-dark);
+  --night: var(--color-primary);
+  --ink: var(--color-text);
+  --muted: var(--color-text-muted);
+  --cream: var(--color-bg-soft);
+  --paper: var(--color-card);
+  --sand: var(--color-beige);
+  --tan: var(--color-accent);
+  --line: var(--color-border);
+  --white: var(--color-card);
+  --soft: var(--color-soft);
+
   --radius: 18px;
   --max: 1240px;
   --serif: "Instrument Serif", Georgia, "Times New Roman", serif;
   --sans: "DM Sans", "Helvetica Neue", Arial, sans-serif;
-  --shadow: 0 8px 28px rgba(59, 36, 9, 0.14);
+  --shadow: 0 8px 28px rgba(59, 36, 21, 0.12);
   --ease: 0.2s ease;
 }
 
@@ -77,7 +116,7 @@ textarea {
 }
 
 body {
-  background: var(--cream);
+  background: var(--color-bg);
   color: var(--ink);
   font: 400 1rem/1.6 var(--sans);
 }
@@ -196,13 +235,13 @@ section {
 }
 
 .btn-dark {
-  background: var(--btn-bg, var(--night));
-  color: var(--btn-fg, var(--sand));
+  background: var(--btn-bg, var(--color-primary));
+  color: var(--btn-fg, var(--on-primary));
 }
 
 .btn-dark:hover {
-  background: var(--brand);
-  color: var(--sand);
+  background: var(--btn-hover-bg, var(--color-primary-dark));
+  color: var(--btn-fg, var(--on-primary));
 }
 
 .btn-sand {
@@ -211,7 +250,7 @@ section {
 }
 
 .btn-sand:hover {
-  background: var(--white);
+  background: var(--color-beige-strong);
 }
 
 .btn-line {
@@ -220,7 +259,7 @@ section {
 }
 
 .btn-line:hover {
-  background: rgba(255, 235, 151, 0.25);
+  background: var(--accent-tint);
 }
 
 .btn-ghost {
@@ -228,11 +267,11 @@ section {
 }
 
 .btn-ghost:hover {
-  background: rgba(255, 235, 151, 0.3);
+  background: var(--accent-tint);
 }
 
 .btn-danger {
-  background: #8c2f1b;
+  background: var(--color-danger);
   color: #fff;
 }
 
@@ -255,7 +294,7 @@ section {
 .field input {
   width: 100%;
   padding: 0.75rem 1rem;
-  border: 1px solid var(--tan);
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--white);
   color: var(--ink);
@@ -264,7 +303,7 @@ section {
 .field select {
   width: 100%;
   padding: 0.75rem 1rem;
-  border: 1px solid var(--tan);
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--white);
   color: var(--ink);
@@ -273,29 +312,29 @@ section {
 .field textarea {
   width: 100%;
   padding: 0.75rem 1rem;
-  border: 1px solid var(--tan);
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--white);
   color: var(--ink);
 }
 
 .field input:disabled {
-  background: var(--soft, #f3ecc4);
+  background: var(--soft);
   opacity: 0.75;
 }
 
 .field select:disabled {
-  background: var(--soft, #f3ecc4);
+  background: var(--soft);
   opacity: 0.75;
 }
 
 .field textarea:disabled {
-  background: var(--soft, #f3ecc4);
+  background: var(--soft);
   opacity: 0.75;
 }
 
 .field input[readonly] {
-  background: var(--soft, #f3ecc4);
+  background: var(--soft);
   opacity: 0.75;
 }
 
@@ -314,6 +353,19 @@ section {
   width: auto;
 }
 
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  border-color: var(--color-accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.field input::placeholder,
+.field textarea::placeholder {
+  color: var(--color-text-muted);
+}
+
 .flashes {
   width: min(var(--max), 100% - 3rem);
   margin: 1rem auto 0;
@@ -325,18 +377,21 @@ section {
   padding: 0.8rem 1.1rem;
   margin-bottom: 0.5rem;
   border-radius: 12px;
-  background: var(--sand);
-  border: 1px solid var(--tan);
+  background: var(--color-beige);
+  border: 1px solid var(--color-accent);
+  color: var(--color-primary);
 }
 
 .flash-error {
-  background: #f5d6c8;
-  border-color: #8c2f1b;
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger);
 }
 
 .flash-ok {
-  background: #e4eeb8;
-  border-color: #6b7a1e;
+  background: var(--color-success-bg);
+  border-color: var(--color-success-border);
+  color: var(--color-success);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -357,19 +412,19 @@ section {
 }
 
 .card-img.g0 {
-  background-image: linear-gradient(135deg, #ffeb97, #a8864a);
+  background: var(--color-beige);
 }
 
 .card-img.g1 {
-  background-image: linear-gradient(135deg, #a8864a, #583714);
+  background: var(--color-accent);
 }
 
 .card-img.g2 {
-  background-image: linear-gradient(135deg, #ffeb97, #583714);
+  background: var(--color-secondary);
 }
 
 .card-img.g3 {
-  background-image: linear-gradient(135deg, #583714, #a8864a);
+  background: var(--color-primary);
 }
 
 .tag {
@@ -387,7 +442,7 @@ section {
   min-height: 420px;
   border-radius: var(--radius);
   overflow: hidden;
-  background: #3b2409;
+  background: var(--color-primary);
 }
 
 .map-frame--folium {
@@ -444,6 +499,7 @@ section {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--white);
+  box-shadow: var(--shadow-soft);
 }
 
 .chip {
@@ -533,17 +589,17 @@ a {
 }
 
 .payment-status.paid {
-  color:#278042;
+  color: var(--color-success);
 }
 
 .payment-status.pending {
-  color:#a56b00;
+  color: var(--color-warning);
 }
 
 .payment-status.failed {
-  color:#b6342d;
+  color: var(--color-danger);
 }
 
 .payment-status.expired {
-  color:#b6342d;
+  color: var(--color-danger);
 }

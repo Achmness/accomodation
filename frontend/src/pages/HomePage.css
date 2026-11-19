@@ -13,10 +13,11 @@
 .hero-media {
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(180deg, rgba(36, 22, 10, 0.1), rgba(36, 22, 10, 0.78)),
-    url("/static/images/hero.jpg") center / cover,
-    linear-gradient(160deg, #a8864a, #583714 55%, #24160a);
+  background-color: rgba(43, 26, 15, 0.42);
+  background-image: url("/static/images/hero.jpg");
+  background-position: center;
+  background-size: cover;
+  background-blend-mode: multiply;
 }
 
 .hero-copy {
@@ -66,11 +67,13 @@
 }
 
 .half:nth-child(1) {
-  background-image: url("/static/images/about-1.jpg"), linear-gradient(160deg, #ffeb97, #a8864a);
+  background-color: var(--color-beige);
+  background-image: url("/static/images/about-1.jpg");
 }
 
 .half:nth-child(2) {
-  background-image: url("/static/images/about-2.jpg"), linear-gradient(160deg, #a8864a, #583714);
+  background-color: var(--color-accent);
+  background-image: url("/static/images/about-2.jpg");
 }
 
 .about h2 {
@@ -114,7 +117,7 @@
 }
 
 .stat--dark small {
-  color: rgba(255, 235, 151, 0.75);
+  color: rgba(234, 217, 188, 0.75);
 }
 
 @media (max-width: 900px) {
@@ -171,6 +174,8 @@
   padding: 1.2rem;
   border-radius: 4px;
   color: var(--sand);
+  background-color: rgba(43, 26, 15, 0.42);
+  background-blend-mode: multiply;
   background-size: cover;
   background-position: center;
 }
@@ -184,27 +189,23 @@
 }
 
 .cat--1 {
-  background-image:
-    linear-gradient(0deg, rgba(36, 22, 10, 0.7), transparent 60%), url("/static/images/cat-1.jpg"),
-    linear-gradient(160deg, #a8864a, #583714);
+  background-color: rgba(43, 26, 15, 0.42);
+  background-image: url("/static/images/cat-1.jpg");
 }
 
 .cat--2 {
-  background-image:
-    linear-gradient(0deg, rgba(36, 22, 10, 0.7), transparent 60%), url("/static/images/cat-2.jpg"),
-    linear-gradient(160deg, #583714, #24160a);
+  background-color: rgba(43, 26, 15, 0.42);
+  background-image: url("/static/images/cat-2.jpg");
 }
 
 .cat--3 {
-  background-image:
-    linear-gradient(0deg, rgba(36, 22, 10, 0.7), transparent 60%), url("/static/images/cat-3.jpg"),
-    linear-gradient(160deg, #ffeb97, #a8864a);
+  background-color: rgba(43, 26, 15, 0.42);
+  background-image: url("/static/images/cat-3.jpg");
 }
 
 .cat--4 {
-  background-image:
-    linear-gradient(0deg, rgba(36, 22, 10, 0.7), transparent 60%), url("/static/images/cat-4.jpg"),
-    linear-gradient(160deg, #a8864a, #3b2409);
+  background-color: rgba(43, 26, 15, 0.42);
+  background-image: url("/static/images/cat-4.jpg");
 }
 
 .showcase {
@@ -233,22 +234,26 @@
 
 .slices div:nth-child(1) {
   flex: 0 0 34%;
-  background-image: url("/static/images/show-1.jpg"), linear-gradient(135deg, #ffeb97, #a8864a);
+  background-color: var(--color-beige);
+  background-image: url("/static/images/show-1.jpg");
 }
 
 .slices div:nth-child(2) {
   flex: 0 0 15%;
-  background-image: url("/static/images/show-2.jpg"), linear-gradient(135deg, #a8864a, #583714);
+  background-color: var(--color-accent);
+  background-image: url("/static/images/show-2.jpg");
 }
 
 .slices div:nth-child(3) {
   flex: 0 0 8%;
-  background-image: url("/static/images/show-3.jpg"), linear-gradient(135deg, #583714, #a8864a);
+  background-color: var(--color-secondary);
+  background-image: url("/static/images/show-3.jpg");
 }
 
 .slices div:nth-child(4) {
   flex: 0 0 4%;
-  background-image: url("/static/images/show-4.jpg"), linear-gradient(135deg, #a8864a, #ffeb97);
+  background-color: var(--color-beige);
+  background-image: url("/static/images/show-4.jpg");
 }
 
 .caption {
@@ -362,10 +367,7 @@
 .vpattern {
   min-height: 340px;
   border-radius: var(--radius);
-  background:
-    radial-gradient(circle at 100% 0, var(--tan) 0 34%, transparent 35%),
-    radial-gradient(circle at 0 100%, var(--sand) 0 34%, transparent 35%),
-    radial-gradient(circle at 100% 100%, var(--brand) 0 30%, transparent 31%), var(--night);
+  background: var(--color-accent);
 }
 
 @media (max-width: 900px) {
@@ -399,9 +401,11 @@
 .cta-media {
   position: absolute;
   inset: 0;
-  background:
-    url("/static/images/cta.jpg") center / cover,
-    linear-gradient(120deg, #a8864a, #ffeb97);
+  background-color: rgba(43, 26, 15, 0.38);
+  background-image: url("/static/images/cta.jpg");
+  background-position: center;
+  background-size: cover;
+  background-blend-mode: multiply;
 }
 
 .cta-panel {
