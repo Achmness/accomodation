@@ -301,7 +301,7 @@ function PropertyEditor({
           </label>
         )}
       </div>
-      <button className="btn btn-dark" disabled={saving}>
+      <button className="btn btn-accent" disabled={saving}>
         {saving ? "Saving…" : "Save property"}
       </button>
     </form>

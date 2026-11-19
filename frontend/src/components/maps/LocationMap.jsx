@@ -28,7 +28,7 @@ function LocationMap({ points, className = "", highlightedId = null }) {
             pathOptions={{
               className: `property-map-marker${point.id === highlightedId ? " is-highlighted" : ""}`,
               color: "#3B2415",
-              fillColor: "#EAD9BC",
+              fillColor: "#EDE2D3",
               fillOpacity: 1,
             }}
           >

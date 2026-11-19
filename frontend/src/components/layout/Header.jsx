@@ -51,7 +51,7 @@ function Header({ user, onLogout }) {
               name="sort"
               value={params.get("sort") || "newest"}
             />
-            <button className="btn btn-dark" type="submit">
+            <button className="btn btn-accent" type="submit">
               Search
             </button>
           </form>
@@ -92,7 +92,7 @@ function Header({ user, onLogout }) {
               <Link className="btn btn-ghost" to="/login">
                 Log in
               </Link>
-              <Link className="btn btn-dark" to="/register">
+              <Link className="btn btn-accent" to="/register">
                 Sign up
               </Link>
             </>

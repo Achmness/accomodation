@@ -360,7 +360,7 @@ function DetailPage({ user }) {
                     <textarea id="note" name="note" rows="3" />
                   </div>
                   <button
-                    className="btn btn-dark"
+                    className="btn btn-accent"
                     type="submit"
                     disabled={submitting}
                   >
@@ -379,7 +379,7 @@ function DetailPage({ user }) {
                   {!user && (
                     <div className="cta-actions">
                       <Link
-                        className="btn btn-dark"
+                        className="btn btn-accent"
                         to={`/login?next=${encodeURIComponent(`/properties/${property.id}`)}`}
                       >
                         Log in
@@ -423,7 +423,7 @@ function DetailPage({ user }) {
                   <textarea id="imsg" name="message" rows="3" required />
                 </div>
                 <button
-                  className="btn btn-line"
+                  className="btn btn-accent"
                   type="submit"
                   disabled={submitting}
                 >

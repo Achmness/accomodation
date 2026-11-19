@@ -209,7 +209,7 @@
   padding: 1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--color-beige);
 }
 
 .browse-filters label {

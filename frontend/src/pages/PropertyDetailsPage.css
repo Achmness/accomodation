@@ -49,6 +49,7 @@
   font-size: 1.4rem;
   font-weight: 700;
   text-align: right;
+  color: var(--color-accent-dark);
 }
 
 .detail-heading-price small {
@@ -277,6 +278,7 @@
   white-space: nowrap;
   font-weight: 700;
   text-align: right;
+  color: var(--color-accent-dark);
 }
 
 .room-offer-price small {

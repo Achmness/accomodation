@@ -259,13 +259,13 @@
 }
 
 .pill:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 249, 241, 0.25);
 }
 
 .pill:disabled {
   opacity: 0.35;
   cursor: default;
-  background: rgba(0, 0, 0, 0.1);
+  background: rgba(43, 26, 15, 0.1);
 }
 
 .perm-chips {

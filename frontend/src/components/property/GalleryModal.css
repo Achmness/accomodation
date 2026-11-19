@@ -54,6 +54,15 @@
   cursor:pointer;
 }
 
+.review-form .btn-dark {
+  background:var(--color-accent-dark);
+  color:var(--on-primary);
+}
+
+.review-form .btn-dark:hover {
+  background:var(--color-primary-dark);
+}
+
 .gallery-tabs button {
   border:1px solid var(--line);
   background:var(--color-card);
@@ -130,21 +139,21 @@
 }
 
 .gallery-tabs button.active {
-  background:var(--color-primary);
-  color:var(--color-beige);
-  border-color:var(--color-primary);
+  background:var(--color-accent-dark);
+  color:var(--on-primary);
+  border-color:var(--color-accent-dark);
 }
 
 .gallery-categories button.active {
-  background:var(--color-primary);
-  color:var(--color-beige);
-  border-color:var(--color-primary);
+  background:var(--color-accent-dark);
+  color:var(--on-primary);
+  border-color:var(--color-accent-dark);
 }
 
 .review-summary-filters button.selected {
-  background:var(--color-primary);
-  color:var(--color-beige);
-  border-color:var(--color-primary);
+  background:var(--color-accent-dark);
+  color:var(--on-primary);
+  border-color:var(--color-accent-dark);
 }
 
 .gallery-body {

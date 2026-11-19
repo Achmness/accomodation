@@ -84,6 +84,7 @@
   flex: 0 0 auto;
   font-weight: 700;
   text-align: right;
+  color: var(--color-accent-dark);
 }
 
 .property-price small {

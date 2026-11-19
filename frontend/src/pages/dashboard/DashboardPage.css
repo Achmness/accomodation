@@ -1,6 +1,6 @@
 /* Dashboard shell, role themes, property management cards and rooms. */
 
-/* All four roles share the white/beige/brown palette; the theme hooks stay
+/* All four roles share the warm cream/ivory/brown palette; the theme hooks stay
    available so role-specific tweaks can be added without new stylesheets. */
 .role-admin,
 .role-owner,
@@ -15,6 +15,15 @@
   min-height: 100vh;
   background: var(--color-bg-soft);
   color: var(--ink);
+}
+
+.dashboard-content .request-row .btn-dark {
+  background: var(--color-accent-dark);
+  color: var(--on-primary);
+}
+
+.dashboard-content .request-row .btn-dark:hover {
+  background: var(--color-primary-dark);
 }
 
 .side {
@@ -32,7 +41,7 @@
 .role-badge {
   align-self: flex-start;
   padding: 0.25rem 0.8rem;
-  border: 1px solid rgba(234, 217, 188, 0.4);
+  border: 1px solid rgba(255, 249, 241, 0.4);
   border-radius: 999px;
   font-size: 0.72rem;
 }
@@ -459,12 +468,12 @@ form.inline select {
   padding: 0.45rem 0.65rem;
   border: 0;
   border-radius: 10px;
-  background: rgba(196, 154, 99, 0.08);
+  background: rgba(185, 111, 69, 0.08);
   transition: background 160ms ease;
 }
 
 .room-row:hover {
-  background: rgba(196, 154, 99, 0.15);
+  background: rgba(185, 111, 69, 0.15);
 }
 
 .room-row span {
@@ -490,7 +499,7 @@ form.inline select {
   padding: 0.85rem;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: rgba(196, 154, 99, 0.07);
+  background: rgba(185, 111, 69, 0.07);
 }
 
 .add-room-form input {

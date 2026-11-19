@@ -130,7 +130,7 @@ function DashboardPage({ user, onLogout }) {
           </h2>
         </div>
         {user.role !== "staff" && (
-          <button className="btn btn-dark" onClick={() => setEditing("new")}>
+          <button className="btn btn-accent" onClick={() => setEditing("new")}>
             + Add property
           </button>
         )}

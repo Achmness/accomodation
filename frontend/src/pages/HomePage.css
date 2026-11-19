@@ -4,7 +4,7 @@
   position: relative;
   display: flex;
   align-items: flex-end;
-  min-height: min(92vh, 820px);
+  min-height: min(96vh, 820px);
   padding: 0;
   overflow: hidden;
   color: var(--cream);
@@ -13,11 +13,21 @@
 .hero-media {
   position: absolute;
   inset: 0;
-  background-color: rgba(43, 26, 15, 0.42);
-  background-image: url("/static/images/hero.jpg");
-  background-position: center;
-  background-size: cover;
-  background-blend-mode: multiply;
+  overflow: hidden;
+}
+
+.hero-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+}
+
+.hero-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(43, 26, 15, 0.42);
 }
 
 .hero-copy {
@@ -72,7 +82,7 @@
 }
 
 .half:nth-child(2) {
-  background-color: var(--color-accent);
+  background-color: var(--color-secondary);
   background-image: url("/static/images/about-2.jpg");
 }
 
@@ -117,7 +127,7 @@
 }
 
 .stat--dark small {
-  color: rgba(234, 217, 188, 0.75);
+  color: var(--on-primary-muted);
 }
 
 @media (max-width: 900px) {
@@ -367,7 +377,7 @@
 .vpattern {
   min-height: 340px;
   border-radius: var(--radius);
-  background: var(--color-accent);
+  background: var(--color-secondary);
 }
 
 @media (max-width: 900px) {

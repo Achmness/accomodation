@@ -2,6 +2,16 @@
 
 .card {
   display: block;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--color-card);
+  transition: border-color var(--ease), box-shadow var(--ease);
+}
+
+.card:hover {
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow);
 }
 
 .card:hover .card-img {
@@ -18,6 +28,11 @@
 
 .card-row h3 {
   font-size: 1.1rem;
+}
+
+.card-row > span {
+  color: var(--color-accent-dark);
+  font-weight: 700;
 }
 
 .card p {

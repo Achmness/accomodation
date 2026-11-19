@@ -131,7 +131,7 @@ function AuthPage({ mode, onAuthenticated }) {
                 />
               </div>
             )}
-            <button className="btn btn-dark" disabled={busy}>
+            <button className="btn btn-accent" disabled={busy}>
               {busy
                 ? "Please wait…"
                 : mode === "login"

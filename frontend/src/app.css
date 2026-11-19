@@ -4,32 +4,33 @@
   /* Staybnb Real Estate brand palette */
   --color-primary: #3b2415;
   --color-secondary: #8b6238;
-  --color-accent: #c49a63;
-  --color-bg: #ffffff;
-  --color-bg-soft: #f8f4ed;
-  --color-card: #ffffff;
+  --color-accent: #b96f45;
+  --color-accent-dark: #a65f3b;
+  --color-bg: #f4eee5;
+  --color-bg-soft: #efe5d9;
+  --color-card: #fff9f1;
   --color-text: #3b2415;
   --color-text-muted: #786b60;
-  --color-border: #e9dfd2;
-  --color-beige: #ead9bc;
+  --color-border: #ddcdbb;
+  --color-beige: #ede2d3;
 
   /* Supporting shades derived from the palette */
   --color-primary-dark: #2b1a0f;
-  --color-accent-soft: #dcc3a0;
-  --color-beige-strong: #e0cbaa;
-  --color-soft: #f2ece1;
+  --color-accent-soft: #d9a17e;
+  --color-beige-strong: #e2d1bd;
+  --color-soft: #ede2d3;
   --color-text-soft: #5a4a3d;
-  --on-primary: #ead9bc;
-  --on-primary-muted: rgba(234, 217, 188, 0.72);
-  --on-primary-faint: rgba(234, 217, 188, 0.14);
-  --accent-tint: rgba(196, 154, 99, 0.16);
-  --accent-ring: rgba(196, 154, 99, 0.24);
+  --on-primary: #fff9f1;
+  --on-primary-muted: rgba(255, 249, 241, 0.76);
+  --on-primary-faint: rgba(255, 249, 241, 0.14);
+  --accent-tint: rgba(185, 111, 69, 0.12);
+  --accent-ring: rgba(185, 111, 69, 0.24);
   --shadow-soft: 0 6px 20px rgba(59, 36, 21, 0.07);
 
   /* Status colors kept distinct for payments, notices and reviews */
   --color-success: #4f7a52;
   --color-success-bg: #edf3ec;
-  --color-success-border: #cfe0d1;
+  --color-success-border: #cfdccb;
   --color-warning: #8a5f22;
   --color-warning-bg: #fbf3e4;
   --color-warning-border: #ecdcc0;
@@ -43,7 +44,7 @@
   --night: var(--color-primary);
   --ink: var(--color-text);
   --muted: var(--color-text-muted);
-  --cream: var(--color-bg-soft);
+  --cream: var(--color-bg);
   --paper: var(--color-card);
   --sand: var(--color-beige);
   --tan: var(--color-accent);
@@ -244,6 +245,16 @@ section {
   color: var(--btn-fg, var(--on-primary));
 }
 
+.btn-accent {
+  background: var(--color-accent-dark);
+  color: var(--on-primary);
+}
+
+.btn-accent:hover {
+  background: var(--color-primary-dark);
+  color: var(--on-primary);
+}
+
 .btn-sand {
   background: var(--sand);
   color: var(--night);
@@ -272,7 +283,7 @@ section {
 
 .btn-danger {
   background: var(--color-danger);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .btn-sm {

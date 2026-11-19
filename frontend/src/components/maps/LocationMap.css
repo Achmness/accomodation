@@ -12,7 +12,7 @@
   fill: var(--color-accent-soft);
   stroke: var(--color-accent);
   stroke-width: 3;
-  filter: drop-shadow(0 0 7px rgba(234, 217, 188, 0.95));
+  filter: drop-shadow(0 0 7px rgba(237, 226, 211, 0.95));
 }
 
 .leaflet-popup-content a {
@@ -20,6 +20,19 @@
   margin-top: 0.35rem;
   color: var(--brand);
   font-weight: 700;
+}
+
+.location-map .leaflet-control-zoom a,
+.pin-picker .leaflet-control-zoom a,
+.location-map .leaflet-control-attribution,
+.pin-picker .leaflet-control-attribution,
+.location-map .leaflet-popup-content-wrapper,
+.location-map .leaflet-popup-tip,
+.pin-picker .leaflet-popup-content-wrapper,
+.pin-picker .leaflet-popup-tip {
+  border-color: var(--color-border);
+  background: var(--color-card);
+  color: var(--color-text);
 }
 
 .location-map {

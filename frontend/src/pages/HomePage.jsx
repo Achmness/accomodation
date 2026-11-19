@@ -21,7 +21,9 @@ function HomePage() {
   return (
     <>
       <section className="hero">
-        <div className="hero-media" />
+        <div className="hero-media" aria-hidden="true">
+          <img src="/static/images/hero-22.jpg" alt="" />
+        </div>
         <div className="container hero-copy">
           <h1>Discover a place to stay with more clarity</h1>
           <p>
@@ -29,7 +31,7 @@ function HomePage() {
             attention, from its exact location on the map to its rooms, rent and
             neighbourhood.
           </p>
-          <Link className="btn btn-sand" to="/properties">
+          <Link className="btn btn-accent" to="/properties">
             Explore properties
           </Link>
         </div>
@@ -87,7 +89,7 @@ function HomePage() {
           )}
         </div>
         <div className="center">
-          <Link className="btn btn-dark" to="/properties">
+          <Link className="btn btn-accent" to="/properties">
             See more properties
           </Link>
         </div>
@@ -103,7 +105,7 @@ function HomePage() {
                 property categories
               </h2>
             </div>
-            <Link className="btn btn-dark" to="/properties">
+            <Link className="btn btn-accent" to="/properties">
               View all
             </Link>
           </div>
@@ -234,7 +236,7 @@ function HomePage() {
             and we'll take it from there.
           </p>
           <div className="cta-actions">
-            <Link className="btn btn-sand" to="/register">
+            <Link className="btn btn-accent" to="/register">
               Speak with an advisor
             </Link>
             <a className="btn btn-ghost" href="mailto:help@staybnb.example">
