@@ -1,3 +1,4 @@
+import "./GalleryModal.css";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../services/api.js";
 import LocationMap from "../maps/LocationMap.jsx";

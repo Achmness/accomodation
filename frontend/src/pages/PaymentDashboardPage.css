@@ -1,0 +1,94 @@
+/* Seeker payment schedules, installments and history. */
+
+.tenant-payments {
+  max-width:1100px;
+}
+
+.payment-booking {
+  margin:1.2rem 0;
+  padding:1.2rem;
+}
+
+.installment-card {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:1rem;
+  padding:1rem;
+  margin:.7rem 0;
+  border:1px solid #e2e7e3;
+  border-radius:12px;
+}
+
+.installment-card>div:first-child {
+  display:grid;
+  gap:.25rem;
+}
+
+.installment-card span {
+  font-size:1.1rem;
+  font-weight:700;
+}
+
+.installment-card small {
+  color:#68726c;
+}
+
+.status-paid {
+  border-left:4px solid #4c9461;
+}
+
+.status-pending {
+  border-left:4px solid #d89c36;
+}
+
+.status-overdue {
+  border-left:4px solid #bd4c43;
+}
+
+.installment-actions {
+  display:flex;
+  gap:.5rem;
+  align-items:center;
+}
+
+.installment-actions button {
+  border:1px solid #dce3dd;
+  border-radius:8px;
+  padding:.55rem .75rem;
+  background:#fff;
+  cursor:pointer;
+}
+
+.payment-history-row button {
+  border:1px solid #dce3dd;
+  border-radius:8px;
+  padding:.55rem .75rem;
+  background:#fff;
+  cursor:pointer;
+}
+
+.payment-history-row {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.7rem;
+  padding:.8rem 0;
+  border-bottom:1px solid #e6e9e6;
+}
+
+@media(max-width:760px) {
+  .installment-card {
+    align-items:flex-start;
+    flex-direction:column;
+  }
+  .installment-actions {
+    width:100%;
+    flex-wrap:wrap;
+  }
+  .payment-history-row {
+    align-items:flex-start;
+    flex-direction:column;
+  }
+}

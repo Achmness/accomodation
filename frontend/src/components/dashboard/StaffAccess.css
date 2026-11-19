@@ -1,0 +1,61 @@
+/* Staff assignment rows inside the dashboard. */
+
+.staff-access {
+  padding: 1rem 1.15rem;
+  border-top: 1px solid var(--line);
+}
+
+.staff-access h3 {
+  margin: 0 0 0.7rem;
+  font: 600 1rem/1.3 var(--sans);
+}
+
+.staff-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+
+.staff-row > span {
+  flex: 1;
+}
+
+.staff-row label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.staff-row label input {
+  width: auto;
+  min-height: unset;
+}
+
+@media (max-width: 600px) {
+  .staff-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .staff-row > span {
+    flex-basis: 100%;
+  }
+}
+
+.staff-access {
+  padding: 1.2rem 1.5rem;
+}
+
+.staff-access h3 {
+  margin-bottom: 0.85rem;
+}
+
+@media (max-width: 700px) {
+  .staff-access {
+    padding: 1rem 1.1rem;
+  }
+}

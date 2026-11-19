@@ -1,0 +1,35 @@
+/* Admin account list and creation form. */
+
+.user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.83rem;
+}
+
+.user-row > div {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.user-row small {
+  color: var(--muted);
+}
+
+.user-create-form .btn {
+  margin-top: 1rem;
+}
+
+.user-row select {
+  width: 120px;
+}
+
+@media (max-width: 600px) {
+  .user-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}

@@ -1,138 +1,5 @@
-/* ==========================================================================
-   DASHBOARDS  ·  admin (dark control room), owner (portfolio), property
-   management (operations board). Role class on <body>: role-admin / role-owner / role-staff
-   ========================================================================== */
+/* Dashboard overview tiles, accommodation cards and occupancy legend. */
 
-/* 1. Role themes */
-.role-admin {
-  --cream: #1c1209;
-  --paper: #2a1a0c;
-  --white: #2a1a0c;
-  --line: #4a3418;
-  --ink: #ffeb97;
-  --muted: rgba(255, 235, 151, 0.65);
-  --btn-bg: #ffeb97;
-  --btn-fg: #24160a;
-  --hi-bg: #ffeb97;
-  --hi-fg: #24160a;
-}
-.role-owner,
-.role-staff {
-  --hi-bg: #24160a;
-  --hi-fg: #ffeb97;
-}
-.role-staff {
-  --cream: #f6edc0;
-}
-
-/* 2. Shell */
-.dash {
-  display: grid;
-  grid-template-columns: 264px 1fr;
-  min-height: 100vh;
-}
-.side {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1.6rem;
-  height: 100vh;
-  padding: 1.6rem;
-  background: var(--night);
-  color: var(--sand);
-}
-.role-admin .side {
-  background: #120b05;
-  border-right: 1px solid var(--line);
-}
-.role-badge {
-  align-self: flex-start;
-  padding: 0.25rem 0.8rem;
-  border: 1px solid rgba(255, 235, 151, 0.4);
-  border-radius: 999px;
-  font-size: 0.72rem;
-}
-.side nav {
-  display: grid;
-  gap: 0.2rem;
-}
-.side nav a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.7rem 1rem;
-  border-radius: 12px;
-  font-size: 0.9rem;
-  color: rgba(255, 235, 151, 0.72);
-}
-.side nav a:hover,
-.side nav a.on {
-  background: rgba(255, 235, 151, 0.13);
-  color: var(--sand);
-}
-.side nav em {
-  min-width: 22px;
-  padding: 0 0.4rem;
-  border-radius: 99px;
-  background: var(--sand);
-  color: var(--night);
-  font-size: 0.72rem;
-  font-style: normal;
-  text-align: center;
-}
-.side-foot {
-  margin-top: auto;
-  display: grid;
-  gap: 0.8rem;
-  font-size: 0.85rem;
-}
-.side-foot small {
-  display: block;
-  opacity: 0.6;
-}
-.side .btn-line {
-  color: var(--sand);
-}
-.main {
-  min-width: 0;
-  padding: 2.5rem;
-}
-.main .flashes {
-  width: 100%;
-  margin: 0 0 1.5rem;
-}
-
-/* 3. Headings and action rows */
-.top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 2rem;
-}
-.h-lg {
-  font-size: clamp(2.2rem, 4vw, 3.4rem);
-}
-.h-md {
-  font-size: 2rem;
-}
-.h-sm {
-  margin: 0 0 1rem;
-  font-size: 1.5rem;
-}
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-.main .btn-line {
-  color: var(--ink);
-}
-
-/* 4. Stat tiles (big serif numbers) */
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
@@ -143,75 +10,82 @@
   border-radius: var(--radius);
   background: var(--line);
 }
+
 .tiles--flat {
   margin-bottom: 1rem;
 }
+
 .tile {
   padding: 1.3rem;
   background: var(--cream);
 }
+
 .tile small {
   display: block;
   color: var(--muted);
   font-size: 0.8rem;
   text-transform: capitalize;
 }
+
 .tile b {
   display: block;
   margin-top: 1.4rem;
   font: 400 3rem/1 var(--serif);
 }
+
 .tile.hi {
   background: var(--hi-bg);
   color: var(--hi-fg);
 }
+
 .tile.hi small {
   color: inherit;
   opacity: 0.75;
 }
+
 .tile.free {
   background: var(--sand);
   color: var(--night);
 }
+
 .tile.free small {
   color: var(--night);
 }
+
 .tile.taken {
   background: var(--brand);
   color: var(--sand);
 }
+
 .tile.taken small {
   color: var(--sand);
 }
+
 .tile.fix {
   background: repeating-linear-gradient(45deg, #c9a561 0 8px, #d8b878 8px 16px);
   color: var(--night);
 }
+
 .tile.fix small {
   color: var(--night);
 }
 
-/* 5. Panels, tables, chips */
-.panel {
-  margin-bottom: 1.5rem;
-  padding: 1.5rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--white);
-}
 .cols {
   display: grid;
   grid-template-columns: 1fr 1.3fr;
   gap: 1.5rem;
 }
+
 .scroll {
   overflow-x: auto;
 }
+
 .table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.9rem;
 }
+
 .table th {
   padding: 0.6rem 0.8rem;
   border-bottom: 1px solid var(--line);
@@ -220,64 +94,40 @@
   font-weight: 500;
   color: var(--muted);
 }
+
 .table td {
   padding: 0.8rem;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
+
 .table .msg {
   max-width: 320px;
 }
+
 .row-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
 }
+
 .row-actions form {
   display: contents;
 }
-.chip {
-  display: inline-block;
-  padding: 0.15rem 0.7rem;
-  border-radius: 99px;
-  background: var(--sand);
-  color: var(--night);
-  font-size: 0.74rem;
-  font-weight: 500;
-}
-.chip--off {
-  background: transparent;
-  border: 1px dashed var(--tan);
-  color: var(--muted);
-}
-code {
-  padding: 0.1rem 0.4rem;
-  border-radius: 6px;
-  background: rgba(168, 134, 74, 0.2);
-  font-size: 0.85em;
-}
-form.inline {
-  display: inline;
-}
-form.inline select {
-  padding: 0.35rem 0.7rem;
-  border: 1px solid var(--tan);
-  border-radius: 99px;
-  background: var(--white);
-}
 
-/* 6. Accommodation cards and occupancy bar */
 .acc-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 1.2rem;
   margin-bottom: 1.5rem;
 }
+
 .acc {
   display: grid;
   gap: 0.8rem;
   margin: 0;
 }
+
 .acc-top {
   display: flex;
   justify-content: space-between;
@@ -285,15 +135,19 @@ form.inline select {
   gap: 1rem;
   flex-wrap: wrap;
 }
+
 .pin {
   font-size: 0.8rem;
 }
+
 .pin.ok {
   color: #5a7a1e;
 }
+
 .pin.no {
   color: #a8541f;
 }
+
 .seg {
   display: flex;
   height: 12px;
@@ -301,24 +155,30 @@ form.inline select {
   border: 1px solid var(--tan);
   border-radius: 99px;
 }
+
 .seg span {
   display: block;
 }
+
 .seg .a {
   background: var(--sand);
 }
+
 .seg .o {
   background: var(--brand);
 }
+
 .seg .m {
   background: repeating-linear-gradient(45deg, #a8864a 0 4px, #ffeb97 4px 8px);
 }
+
 .legend {
   display: flex;
   gap: 1rem;
   font-size: 0.75rem;
   color: var(--muted);
 }
+
 .legend li::before {
   content: "";
   display: inline-block;
@@ -328,23 +188,26 @@ form.inline select {
   border: 1px solid var(--tan);
   border-radius: 50%;
 }
+
 .legend .a::before {
   background: var(--sand);
 }
+
 .legend .o::before {
   background: var(--brand);
 }
+
 .legend .m::before {
   background: repeating-linear-gradient(45deg, #a8864a 0 2px, #ffeb97 2px 4px);
 }
 
-/* 7. Room board (property management) */
 .room-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 0.8rem;
   margin-bottom: 1.2rem;
 }
+
 .room {
   display: flex;
   flex-direction: column;
@@ -355,30 +218,37 @@ form.inline select {
   border: 1px solid var(--tan);
   border-radius: 14px;
 }
+
 .room strong {
   display: block;
   font: 400 1.4rem/1 var(--serif);
 }
+
 .room small {
   opacity: 0.75;
 }
+
 .room form {
   display: flex;
   gap: 0.25rem;
   flex-wrap: wrap;
 }
+
 .room.available {
   background: var(--sand);
   color: var(--night);
 }
+
 .room.occupied {
   background: var(--brand);
   color: var(--sand);
 }
+
 .room.maintenance {
   background: repeating-linear-gradient(45deg, #c9a561 0 8px, #d8b878 8px 16px);
   color: var(--night);
 }
+
 .pill {
   padding: 0.2rem 0.6rem;
   border: 1px solid currentColor;
@@ -387,19 +257,23 @@ form.inline select {
   font-size: 0.7rem;
   cursor: pointer;
 }
+
 .pill:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.25);
 }
+
 .pill:disabled {
   opacity: 0.35;
   cursor: default;
   background: rgba(0, 0, 0, 0.1);
 }
+
 .perm-chips {
   display: flex;
   gap: 0.4rem;
   flex-wrap: wrap;
 }
+
 .legend-note {
   display: flex;
   align-items: center;
@@ -407,94 +281,48 @@ form.inline select {
   font-size: 0.8rem;
   color: var(--muted);
 }
+
 .dot {
   width: 12px;
   height: 12px;
   border: 1px solid var(--tan);
   border-radius: 50%;
 }
+
 .dot.free {
   background: var(--sand);
 }
+
 .dot.taken {
   background: var(--brand);
 }
+
 .dot.fix {
   background: repeating-linear-gradient(45deg, #a8864a 0 3px, #ffeb97 3px 6px);
 }
+
 .board .tile b {
   font-size: 2.6rem;
 }
 
-/* 8. Forms inside dashboards */
-.form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1.2fr;
-  gap: 1.5rem;
-  align-items: start;
-}
-.form-actions {
-  grid-column: 1 / -1;
-}
-.two {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-}
-.inline-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: flex-end;
-}
-.inline-form .field {
-  margin: 0;
-  flex: 1;
-  min-width: 160px;
-}
-.map-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0.8rem 0;
-}
-.map-tools input {
-  flex: 1;
-  min-width: 180px;
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--tan);
-  border-radius: 99px;
-  background: var(--white);
-}
 .panel .map-frame {
   margin-bottom: 1rem;
   min-height: 380px;
 }
-.map-frame {
-  min-height: 420px;
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: #3b2409;
-}
-.map-frame--sm {
-  min-height: 300px;
-}
-.map-frame--tall {
-  min-height: 600px;
-}
 
-/* 9. Location atlas */
 .atlas {
   display: grid;
   grid-template-columns: 1.6fr 1fr;
   gap: 1.5rem;
   align-items: start;
 }
+
 .atlas-list {
   margin: 0;
   max-height: 600px;
   overflow: auto;
 }
+
 .atlas-row {
   display: flex;
   justify-content: space-between;
@@ -504,56 +332,40 @@ form.inline select {
   border-bottom: 1px solid var(--line);
 }
 
-/* 10. Responsive */
 @media (max-width: 960px) {
-  .dash {
+  .cols {
     grid-template-columns: 1fr;
   }
-  .side {
-    position: static;
-    height: auto;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  .side nav {
-    grid-auto-flow: column;
-    overflow-x: auto;
-  }
-  .side-foot {
-    margin: 0;
-  }
-  .main {
-    padding: 1.5rem;
-  }
-  .cols,
-  .form-grid,
   .atlas {
     grid-template-columns: 1fr;
   }
 }
 
-/* 11. Spacing fixes */
-.main > .h-sm {
-  margin: 2rem 0 1rem;
-}
 .board .h-sm {
   margin-top: 1.8rem;
 }
+
 .board .acc-top {
   margin-bottom: 0.4rem;
 }
-.two:has(> :only-child) {
-  grid-template-columns: 1fr;
-}
-.main > form + form {
-  margin-top: 1rem;
+
+.role-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2rem;
 }
 
-/* 12. Logo inside the sidebar */
-.logo {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.7rem;
-  font: 400 1.3rem/1 var(--serif);
+.role-counts div {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.role-counts strong {
+  font-size: 1.5rem;
+}
+
+.role-counts span {
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-transform: capitalize;
 }

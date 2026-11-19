@@ -1,0 +1,26 @@
+/* Property card used on the landing page. */
+
+.card {
+  display: block;
+}
+
+.card:hover .card-img {
+  transform: scale(0.985);
+}
+
+.card-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.8rem;
+  font-size: 0.88rem;
+}
+
+.card-row h3 {
+  font-size: 1.1rem;
+}
+
+.card p {
+  color: var(--muted);
+  font-size: 0.8rem;
+}

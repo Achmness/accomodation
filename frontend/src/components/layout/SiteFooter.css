@@ -1,44 +1,51 @@
-/* ==========================================================================
-   FOOTER  ·  tagline, link columns, giant logo, legal bar
-   ========================================================================== */
+/* Site footer. */
+
 .site-footer {
   background: var(--night);
   color: var(--sand);
   padding-top: 5rem;
   overflow: hidden;
 }
+
 .footer-top {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 3rem;
 }
+
 .footer-top h2 {
   font-size: clamp(1.8rem, 3vw, 2.6rem);
   margin-bottom: 1rem;
 }
+
 .footer-top p {
   max-width: 30ch;
   font-size: 0.85rem;
   opacity: 0.7;
 }
+
 .footer-cols {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 1.5rem;
 }
+
 .footer-cols h4 {
   margin-bottom: 0.8rem;
   font: 400 0.95rem var(--serif);
   opacity: 0.6;
 }
+
 .footer-cols a {
   display: block;
   padding: 0.15rem 0;
   font-size: 0.85rem;
 }
+
 .footer-cols a:hover {
   text-decoration: underline;
 }
+
 .footer-brand {
   display: flex;
   align-items: center;
@@ -50,9 +57,11 @@
     radial-gradient(circle at 60% 130%, rgba(255, 235, 151, 0.06) 0 22%, transparent 23%);
   font: 400 clamp(2.4rem, 7vw, 5rem) / 0.95 var(--serif);
 }
+
 .footer-brand .mark {
   height: clamp(48px, 9vw, 96px);
 }
+
 .footer-bottom {
   display: flex;
   justify-content: space-between;
@@ -62,6 +71,7 @@
   font-size: 0.75rem;
   opacity: 0.6;
 }
+
 @media (max-width: 800px) {
   .footer-top {
     grid-template-columns: 1fr;

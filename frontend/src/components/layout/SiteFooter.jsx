@@ -1,3 +1,4 @@
+import "./SiteFooter.css";
 import { Link } from "react-router-dom";
 import LogoMark from "./LogoMark.jsx";
 

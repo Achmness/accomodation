@@ -1,3 +1,4 @@
+import "./System.css";
 import { useEffect, useState } from "react";
 import Notice from "../common/Notice.jsx";
 

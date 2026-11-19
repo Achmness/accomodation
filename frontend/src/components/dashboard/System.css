@@ -1,0 +1,59 @@
+/* Admin system information panel. */
+
+.dashboard-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.8rem;
+  margin: 1.5rem 0 2.5rem;
+}
+
+.dashboard-stats > div {
+  display: grid;
+  min-height: 100px;
+  gap: 0.5rem;
+  align-content: space-between;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.dashboard-stats small {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.dashboard-stats strong {
+  font: 400 2.5rem/1 var(--serif);
+}
+
+.table-card {
+  margin: 1rem 0 1.5rem;
+  padding: 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.table-card h2 {
+  margin: 0 0 0.9rem;
+  font: 600 1.25rem/1.3 var(--sans);
+}
+
+@media (max-width: 900px) {
+  .dashboard-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .dashboard-stats {
+    gap: 0.45rem;
+  }
+  .dashboard-stats > div {
+    min-height: 82px;
+    padding: 0.7rem;
+  }
+  .dashboard-stats strong {
+    font-size: 2rem;
+  }
+}

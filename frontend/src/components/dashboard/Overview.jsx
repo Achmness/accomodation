@@ -1,3 +1,4 @@
+import "./Overview.css";
 import LocationMap from "../maps/LocationMap.jsx";
 
 function Overview({ user, dashboard, setTab }) {

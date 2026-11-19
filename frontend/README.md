@@ -62,8 +62,8 @@ role-specific account or system management.
 src/
 ├── App.jsx                       Routes, session bootstrap, and logout
 ├── main.jsx                      React root, router, and global style imports
-├── app.css                       Additional React-specific styles
-├── components/
+├── app.css                       Global tokens, reset, and shared primitives
+├── components/                   Each .jsx file imports its co-located .css
 │   ├── auth/                     Shared login and registration form
 │   ├── common/                   Shared UI such as notices
 │   ├── dashboard/                Dashboard panels and actions
@@ -72,7 +72,7 @@ src/
 │   └── property/                 Property cards and editor
 ├── hooks/
 │   └── useLoad.js                Shared asynchronous page loading state
-├── pages/
+├── pages/                        Each page .jsx imports its co-located .css
 │   ├── dashboard/                Dashboard page
 │   ├── HomePage.jsx
 │   ├── PropertiesPage.jsx
@@ -85,9 +85,12 @@ src/
     └── app.js                    Shared property types, formatting, and role helper
 ```
 
-The stylesheet files in `static/css/` are imported by `src/main.jsx` alongside
-`src/app.css` and Leaflet's stylesheet. Keep those files available when building
-the frontend.
+Each component and page stylesheet lives next to its JSX file and is imported by
+that file (for example `components/layout/Header.jsx` imports
+`components/layout/Header.css`). `src/app.css` contains only global design
+tokens, reset/base typography, buttons, forms, and shared primitives.
+`src/main.jsx` imports Leaflet's stylesheet and `src/app.css` last so global
+rules keep their cascade.
 
 ## API and authentication
 

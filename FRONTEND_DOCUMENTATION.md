@@ -68,9 +68,9 @@ The frontend code does not configure or directly connect to SQLite/PostgreSQL. I
 | `src/components/dashboard/System.jsx` | Admin system counts/database display; invokes the supplied loader on mount. |
 | `src/components/dashboard/PaymentManagement.jsx` | Owner/staff payment list, aggregates, pending cash confirmation, upcoming installments, and receipt links. |
 
-### Stylesheets outside `frontend/src`
+### Stylesheet organization
 
-`src/main.jsx` imports shared styles from `static/css/`: `global.css`, `header.css`, `navigation.css`, `footer.css`, `hero.css`, `about.css`, `projects.css`, `showcase.css`, `insights.css`, `skills.css`, `contact.css`, `listing.css`, `auth.css`, and `dashboard.css`. These files provide the older/shared site, listing, authentication, and dashboard styles. `node_modules/leaflet/dist/leaflet.css` supplies map styles. `src/app.css` supplies feature-specific app styles and overrides. The current build warns about CSS URLs such as `../images/hero.jpg`; a check of `static/images/` found only `search.png` and `README.txt`, so the referenced hero/about/showcase/category/CTA/auth JPG assets are absent from that folder. Vite leaves those URLs unresolved for runtime; ensure the app's static/media serving does not rely on those missing files.
+Component and page styles are co-located with their JSX files and imported by them (for example `src/components/layout/Header.jsx` imports `Header.css`, and `src/pages/HomePage.jsx` imports `HomePage.css`). `src/app.css` contains only global design tokens, reset/base typography, buttons, forms, and shared primitives such as `.panel`, `.tag`, `.card-img`, and `.map-frame`. `src/main.jsx` imports `node_modules/leaflet/dist/leaflet.css` and then `src/app.css` after `App.jsx`, keeping global rules last in the cascade. The old root `static/css/` directory no longer exists. The build still warns about `/static/images/hero.jpg` and similar optional photos; a check of `static/images/` found only `search.png` and `README.txt`, so those JPG assets are absent and the CSS gradient fallbacks are used.
 
 The repository also has assets and Django files outside `frontend/`; those are not React modules. The frontend relies on Django for API behavior, and Vite only proxies requests.
 
@@ -337,7 +337,7 @@ npm run preview
 | Payments/receipts | `PaymentDashboardPage.jsx`, `PaymentManagement.jsx`, dashboard tab in `DashboardPage.jsx`, `Header.jsx`, `app.css` | Payment state transitions, PayMongo/webhook validation, scoped owner/staff permission, receipt download. |
 | Authentication/navigation | `App.jsx`, `AuthPage.jsx`, `Header.jsx`, `services/api.js` | Session/cookie/CSRF behavior, auth response schema, role names, route permissions. |
 | Map/pin | `LocationMap.jsx`, `LocationPicker.jsx`, `PropertyEditor.jsx`, `PropertyDetailsPage.jsx` | Latitude/longitude fields and validation. |
-| Global styling/layout | `main.jsx`, `src/app.css`, relevant `static/css/*.css` | No database contract; inspect asset serving and Vite/Django static configuration. |
+| Global styling/layout | `main.jsx`, `src/app.css`, co-located component/page CSS | No database contract; inspect asset serving and Vite/Django static configuration. |
 
 ## 13. Current property detail render correction
 

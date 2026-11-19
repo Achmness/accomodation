@@ -1,0 +1,46 @@
+/* Leaflet map wrapper and property markers. */
+
+.property-map-marker {
+  fill: #ffeb97;
+  color: #583714;
+  stroke: #583714;
+  stroke-width: 2;
+  transition: fill var(--ease), stroke var(--ease), stroke-width var(--ease), filter var(--ease);
+}
+
+.property-map-marker.is-highlighted {
+  fill: #fff0a8;
+  stroke: #fff4c2;
+  stroke-width: 3;
+  filter: drop-shadow(0 0 7px rgba(255, 235, 151, 0.95));
+}
+
+.leaflet-popup-content a {
+  display: inline-block;
+  margin-top: 0.35rem;
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.location-map {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.location-map .leaflet-container {
+  width: 100%;
+  height: 100%;
+  min-height: 340px;
+  font-family: var(--sans);
+}
+
+.location-map.detail-map {
+  height: 340px;
+  min-height: 340px;
+}
+
+.location-map.detail-map .leaflet-container {
+  min-height: 0;
+}

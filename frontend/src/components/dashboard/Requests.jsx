@@ -1,3 +1,5 @@
+import "./Requests.css";
+
 function Requests({ dashboard, onChange }) {
   return (
     <div className="dashboard-content">

@@ -1,3 +1,4 @@
+import "./HomePage.css";
 import { Link } from "react-router-dom";
 import { api } from "../services/api.js";
 import useLoad from "../hooks/useLoad.js";

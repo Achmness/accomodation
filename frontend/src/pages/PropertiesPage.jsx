@@ -1,3 +1,4 @@
+import "./PropertiesPage.css";
 import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { api } from "../services/api.js";

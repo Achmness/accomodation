@@ -1,0 +1,19 @@
+/* Booking request and inquiry rows. */
+
+.request-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.request-actions .btn {
+  min-height: 34px;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.72rem;
+}
+
+@media (max-width: 600px) {
+  .request-actions {
+    flex-wrap: wrap;
+  }
+}

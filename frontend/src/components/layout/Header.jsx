@@ -1,3 +1,4 @@
+import "./Header.css";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { staffRole, TYPES } from "../../utils/app.js";
 import LogoMark from "./LogoMark.jsx";

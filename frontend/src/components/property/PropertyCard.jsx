@@ -1,3 +1,4 @@
+import "./PropertyCard.css";
 import { Link } from "react-router-dom";
 import { formatPrice } from "../../utils/app.js";
 

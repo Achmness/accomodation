@@ -1,0 +1,16 @@
+/* Inline notice and error messages. */
+
+.notice {
+  margin: 1rem 0;
+  padding: 0.8rem 1rem;
+  border-left: 3px solid #6d7840;
+  background: #eef0d5;
+  color: #38401f;
+  font-size: 0.9rem;
+}
+
+.notice-error {
+  border-color: #aa4b34;
+  background: #fff0e8;
+  color: #783723;
+}

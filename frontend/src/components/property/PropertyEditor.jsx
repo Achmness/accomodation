@@ -1,3 +1,4 @@
+import "./PropertyEditor.css";
 import { useState } from "react";
 import LocationPicker from "../maps/LocationPicker.jsx";
 import { TYPES } from "../../utils/app.js";

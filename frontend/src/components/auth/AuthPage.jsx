@@ -1,3 +1,4 @@
+import "./AuthPage.css";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { api, refreshCsrf } from "../../services/api.js";

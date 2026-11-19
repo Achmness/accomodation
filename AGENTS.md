@@ -90,9 +90,8 @@ Never add a SQLite fallback: `staybnb/settings.py` deliberately raises
 │   ├── src/services/api.js CSRF-aware fetch wrapper
 │   ├── src/hooks/useLoad.js async GET/loading hook
 │   ├── src/utils/app.js    TYPES, formatPrice, staffRole
-│   ├── src/app.css         app-specific styles
+│   ├── src/app.css         global tokens, reset, base and shared primitives
 │   └── vite.config.js      dev proxy
-├── static/css/             site-wide stylesheets imported by main.jsx
 ├── static/images/, static/uploads/
 ├── instance/media/         uploaded photos (MEDIA_ROOT, gitignored)
 ├── DATABASE_IMPLEMENTATION.md
@@ -188,11 +187,14 @@ the intended constraints and indexes, and
 
 ## 5. Frontend conventions
 
-- `src/main.jsx` imports all site-wide CSS from `../static/css/*.css` plus
-  `src/app.css` and Leaflet's stylesheet. Those root `static/css` files are
-  required build inputs: do not delete or move them. Put site-wide styles in
-  `static/css/`, app-specific styles in `src/app.css`, and reuse existing
-  class names before inventing new ones.
+- CSS is co-located with the component or page that owns it. Each JSX file
+  imports its own stylesheet next to it (for example `Header.jsx` imports
+  `Header.css`, `HomePage.jsx` imports `HomePage.css`). `src/app.css` holds only
+  global design tokens, reset/base rules, buttons, forms, and genuinely shared
+  primitives such as `.panel`, `.tag`, `.card-img`, and `.map-frame`; do not
+  move page-specific styles back into it. `src/main.jsx` imports Leaflet's
+  stylesheet and `src/app.css` last so app-wide rules keep their cascade.
+  Reuse existing class names before inventing new ones.
 - Routes live in `src/App.jsx`: `/`, `/properties`, `/properties/:id`,
   `/payments`, `/login`, `/register`, `/dashboard`, plus a catch-all. The
   dashboard is guarded by `staffRole(user)`; unwrapped routes wait for the

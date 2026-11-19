@@ -1,0 +1,20 @@
+/* Leaflet click-to-pin picker. */
+
+.pin-picker {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.pin-picker .leaflet-container {
+  width: 100%;
+  height: 260px;
+}
+
+.pin-picker > small {
+  display: block;
+  padding: 0.5rem 0.65rem;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 0.72rem;
+}

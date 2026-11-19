@@ -1,3 +1,5 @@
+import "./Notice.css";
+
 function Notice({ children, error = false }) {
   if (!children) return null;
   return (

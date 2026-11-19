@@ -1,0 +1,14 @@
+/* Rental pricing editor inside the dashboard. */
+
+.pricing-row {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:.5rem 0;
+}
+
+.rental-pricing-editor {
+  border-top:1px solid #e4e8e4;
+  padding-top:1rem;
+  margin-top:1rem;
+}

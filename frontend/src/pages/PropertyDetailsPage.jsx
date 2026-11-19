@@ -6,6 +6,7 @@ import Notice from "../components/common/Notice.jsx";
 import LocationMap from "../components/maps/LocationMap.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 import { formatPrice } from "../utils/app.js";
+import "./PropertyDetailsPage.css";
 import GalleryModal from "../components/property/GalleryModal.jsx";
 
 function DetailPage({ user }) {

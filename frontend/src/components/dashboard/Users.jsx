@@ -1,3 +1,5 @@
+import "./Users.css";
+import { useState } from "react";
 import Notice from "../common/Notice.jsx";
 
 function Users({ users, onChange }) {
