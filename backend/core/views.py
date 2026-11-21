@@ -22,6 +22,15 @@ from .models import RentalPricing
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MAX_UPLOAD_SIZE = 4 * 1024 * 1024
+SERVICE_AREA_CITY = "Minglanilla"
+# A conservative coordinate envelope around Minglanilla. City validation is
+# authoritative in this app; the envelope rejects pins clearly outside it.
+SERVICE_AREA_BOUNDS = {
+    "lat_min": 10.16,
+    "lat_max": 10.32,
+    "lng_min": 123.66,
+    "lng_max": 123.84,
+}
 
 
 def json_body(request):
@@ -134,7 +143,7 @@ def get_authorized_accommodation(user, aid, need=None):
     return accommodation, perms, None
 
 
-def property_fields(body, perms, creating=False):
+def property_fields(body, perms, creating=False, current=None):
     fields = {}
     if perms.get("details"):
         if "name" in body:
@@ -147,7 +156,19 @@ def property_fields(body, perms, creating=False):
         for key, limit in (("description", 2000), ("facilities", 3000), ("rules", 3000),
                            ("address", 200), ("city", 80)):
             if key in body:
-                fields[key] = str(body[key]).strip()[:limit]
+                value = str(body[key]).strip()[:limit]
+                if key == "city":
+                    unchanged_existing_city = (
+                        current and value.casefold() == current.city.casefold()
+                    )
+                    if (
+                        value.casefold() != SERVICE_AREA_CITY.casefold()
+                        and not unchanged_existing_city
+                    ):
+                        return None, "Staybnb currently accepts properties in Minglanilla, Cebu only."
+                    if value.casefold() == SERVICE_AREA_CITY.casefold():
+                        value = SERVICE_AREA_CITY
+                fields[key] = value
         if "price" in body:
             try:
                 fields["price"] = max(0, int(body["price"]))
@@ -172,6 +193,32 @@ def property_fields(body, perms, creating=False):
     if perms.get("admin") and "featured" in body:
         fields["featured"] = bool(body["featured"])
     return fields, None
+
+
+def validate_service_area(fields, current=None, creating=False):
+    city = fields.get("city", current.city if current else "")
+    if creating and not city:
+        fields["city"] = SERVICE_AREA_CITY
+        city = SERVICE_AREA_CITY
+    city_changed = current is None or city.casefold() != current.city.casefold()
+    location_changed = creating or city_changed or any(
+        key in fields and fields[key] != getattr(current, key, None)
+        for key in ("lat", "lng")
+    )
+    if city.casefold() != SERVICE_AREA_CITY.casefold() and (city_changed or location_changed):
+        return "Staybnb currently accepts properties in Minglanilla, Cebu only."
+
+    if creating or location_changed:
+        lat = fields.get("lat", current.lat if current else None)
+        lng = fields.get("lng", current.lng if current else None)
+        if (lat is None) != (lng is None):
+            return "Enter both map coordinates, or leave both blank."
+        if lat is not None and not (
+            SERVICE_AREA_BOUNDS["lat_min"] <= lat <= SERVICE_AREA_BOUNDS["lat_max"]
+            and SERVICE_AREA_BOUNDS["lng_min"] <= lng <= SERVICE_AREA_BOUNDS["lng_max"]
+        ):
+            return "The map pin must be within the Minglanilla service area."
+    return None
 
 
 def validate_property_images(request):
@@ -262,12 +309,12 @@ def register(request):
 
 @require_http_methods(["GET"])
 def home_data(request):
-    active = accommodation_queryset().filter(status="active")
+    active = accommodation_queryset().filter(status="active", city__iexact=SERVICE_AREA_CITY)
     counts = {
         "listings": active.count(),
-        "rooms": Room.objects.filter(accommodation__status="active").count(),
+        "rooms": Room.objects.filter(accommodation__status="active", accommodation__city__iexact=SERVICE_AREA_CITY).count(),
         "available": Room.objects.filter(
-            accommodation__status="active", status="available"
+            accommodation__status="active", accommodation__city__iexact=SERVICE_AREA_CITY, status="available"
         ).count(),
     }
     categories = {
@@ -275,7 +322,10 @@ def home_data(request):
         for item in active.values("type").annotate(count=Count("id"))
     }
     featured = active.order_by("-featured", "-id")[:6]
-    markers = active.exclude(lat__isnull=True).exclude(lng__isnull=True)
+    markers = active.filter(
+        lat__gte=SERVICE_AREA_BOUNDS["lat_min"], lat__lte=SERVICE_AREA_BOUNDS["lat_max"],
+        lng__gte=SERVICE_AREA_BOUNDS["lng_min"], lng__lte=SERVICE_AREA_BOUNDS["lng_max"],
+    )
     return JsonResponse({
         "stats": {**counts, "owners": User.objects.filter(role="owner", is_active=True).count()},
         "categories": categories,
@@ -287,7 +337,7 @@ def home_data(request):
 
 @require_http_methods(["GET"])
 def properties(request):
-    qs = accommodation_queryset().filter(status="active")
+    qs = accommodation_queryset().filter(status="active", city__iexact=SERVICE_AREA_CITY)
     query = request.GET.get("q", "").strip()[:80]
     property_type = request.GET.get("type", "")
     sort = request.GET.get("sort", "newest")
@@ -322,14 +372,14 @@ def property_detail(request, aid):
         accommodation = accommodation_queryset().get(pk=aid)
     except Accommodation.DoesNotExist:
         return error("Property not found.", 404)
-    if accommodation.status != "active" and not permissions_for(request.user, accommodation):
+    if (accommodation.status != "active" or accommodation.city.casefold() != SERVICE_AREA_CITY.casefold()) and not permissions_for(request.user, accommodation):
         return error("Property not found.", 404)
     return JsonResponse({"property": accommodation_data(accommodation, include_rooms=True)})
 
 
 @require_http_methods(["POST"])
 def create_inquiry(request, aid):
-    if not Accommodation.objects.filter(pk=aid, status="active").exists():
+    if not Accommodation.objects.filter(pk=aid, status="active", city__iexact=SERVICE_AREA_CITY).exists():
         return error("Property not found.", 404)
     body = json_body(request)
     if body is None:
@@ -356,7 +406,7 @@ def create_booking(request, aid):
     if request.user.role != "seeker":
         return error("Only accommodation-seeker accounts can request bookings.", 403)
     try:
-        accommodation = Accommodation.objects.get(pk=aid, status="active")
+        accommodation = Accommodation.objects.get(pk=aid, status="active", city__iexact=SERVICE_AREA_CITY)
     except Accommodation.DoesNotExist:
         return error("Property not found.", 404)
     body = json_body(request)
@@ -498,6 +548,9 @@ def dashboard_accommodations(request):
                                                        "admin": request.user.role == "admin"}, creating=True)
     if validation_error:
         return error(validation_error)
+    validation_error = validate_service_area(fields, creating=True)
+    if validation_error:
+        return error(validation_error)
     uploads, category, caption, upload_error = validate_property_images(request)
     if upload_error:
         return error(upload_error)
@@ -531,10 +584,14 @@ def manage_accommodation(request, aid):
     if body is None:
         return error("Invalid JSON request.")
     fields, validation_error = property_fields(
-        body, {**perms, "admin": request.user.role == "admin"}
+        body, {**perms, "admin": request.user.role == "admin"}, current=accommodation
     )
     if validation_error:
         return error(validation_error)
+    if any(key in fields for key in ("city", "lat", "lng")):
+        validation_error = validate_service_area(fields, current=accommodation)
+        if validation_error:
+            return error(validation_error)
     uploads = []
     if request.FILES and not perms["details"]:
         return error("You do not have permission to change property photos.", 403)

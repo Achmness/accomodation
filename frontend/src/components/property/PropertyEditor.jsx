@@ -10,7 +10,7 @@ const emptyProperty = {
   facilities: "",
   rules: "",
   address: "",
-  city: "",
+  city: "Minglanilla",
   price: "",
   lat: "",
   lng: "",
@@ -134,8 +134,9 @@ function PropertyEditor({
               City
               <input
                 value={values.city || ""}
-                onChange={(event) => set("city", event.target.value)}
+                readOnly
               />
+              <small>Staybnb currently serves Minglanilla, Cebu only.</small>
             </label>
             <label className="wide-field">
               Description

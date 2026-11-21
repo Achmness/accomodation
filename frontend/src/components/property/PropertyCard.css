@@ -1,53 +1,152 @@
 /* Property card used on the landing page. */
 
 .card {
-  display: block;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--color-card);
-  transition: border-color var(--ease), box-shadow var(--ease);
+  transition:
+    border-color var(--ease),
+    box-shadow var(--ease),
+    transform var(--ease);
 }
 
-.card:hover {
-  border-color: var(--color-accent);
+.card:hover,
+.card:focus-visible {
+  border-color: var(--color-accent-soft);
   box-shadow: var(--shadow);
+  transform: translateY(-3px);
 }
 
-.card:hover .card-img {
-  transform: scale(0.985);
-}
-
-.card .card-img.g0,
-.card .card-img.g1,
-.card .card-img.g2,
-.card .card-img.g3 {
+.card > .card-img {
+  flex: none;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
   background-color: var(--color-bg-soft);
   border-radius: 1rem;
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
-.card .card-img > .property-photo-media {
+.card > .card-img > .property-photo-media {
   height: 100%;
 }
 
+.property-photo-placeholder {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  align-content: center;
+  justify-items: center;
+  gap: 0.55rem;
+  background: var(--color-bg-soft);
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+}
+
+.property-photo-placeholder svg {
+  width: 2rem;
+  height: 2rem;
+  fill: var(--color-secondary);
+}
+
+.card-img .tag {
+  top: 0.8rem;
+  right: auto;
+  left: 0.8rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-card);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
 .card-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   justify-content: space-between;
-  gap: 1rem;
-  margin-top: 0.8rem;
-  font-size: 0.88rem;
+  align-items: start;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.9rem 1rem 0.45rem;
 }
 
 .card-row h3 {
-  font-size: 1.1rem;
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  font: 600 1.05rem/1.35 var(--sans);
+  color: var(--color-text);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.card-row > span {
+.card-price {
+  display: grid;
+  justify-items: end;
+  gap: 0.1rem;
+  white-space: nowrap;
   color: var(--color-accent-dark);
+  font-size: 0.98rem;
   font-weight: 700;
 }
 
-.card p {
-  color: var(--muted);
+.card-price small {
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  font-weight: 400;
+}
+
+.card-location {
+  display: flex;
+  min-width: 0;
+  min-height: 2.8rem;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.1rem 1rem 0.9rem;
+  color: var(--color-text-muted);
   font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.card-location svg {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  margin-top: 0.05rem;
+  fill: var(--color-secondary);
+}
+
+.card-location span {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@media (max-width: 600px) {
+  .card-row {
+    gap: 0.5rem;
+    padding-inline: 0.9rem;
+  }
+
+  .card-row h3 {
+    font-size: 1rem;
+  }
+
+  .card-price {
+    font-size: 0.92rem;
+  }
+
+  .card-location {
+    padding-inline: 0.9rem;
+  }
 }

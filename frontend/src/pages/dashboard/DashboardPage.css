@@ -26,6 +26,20 @@
   background: var(--color-primary-dark);
 }
 
+.refresh-btn {
+    width: 190px;
+    height: 56px;
+
+    object-fit: contain;
+    display: block;
+}
+
+.actions .refresh-btn {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+}
+
 .side {
   position: sticky;
   top: 0;

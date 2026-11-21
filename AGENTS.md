@@ -303,3 +303,21 @@ POST   /api/webhooks/paymongo/
    when commands, endpoints, schema, or env vars change.
 7. Keep the diff focused: no drive-by refactors, reformatting, or dependency
    upgrades unless requested.
+
+## 10. Mandatory Project Documentation
+
+Before performing any coding, editing, or UI-related task:
+
+1. Read the root `AGENTS.md` and follow all applicable project instructions.
+2. Read `DESIGN.md` before making any frontend or UI changes.
+3. Treat `DESIGN.md` as the primary source of truth for the website's visual design.
+4. Follow its color palette, typography, spacing, layout rules, component styles, and design restrictions.
+5. Do not introduce new design patterns or override existing design decisions unless explicitly requested.
+6. Inspect existing components and styles before modifying them.
+7. If a requested change conflicts with `DESIGN.md`, explain the conflict before proceeding.
+
+### Documentation Priority
+- `AGENTS.md`: Coding rules, project structure, development workflow, and implementation guidelines.
+- `DESIGN.md`: Visual design rules, UI standards, color palette, typography, and component styling.
+
+These documents must be consulted before every relevant task, not only when starting a new feature.

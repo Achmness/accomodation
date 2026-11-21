@@ -6,6 +6,8 @@ import {
   useMapEvents,
 } from "react-leaflet";
 
+const MINGLANILLA_CENTER = [10.268, 123.79];
+
 function MapClickPicker({ onPick }) {
   useMapEvents({
     click(event) {
@@ -23,13 +25,13 @@ function LocationPicker({ lat, lng, onPick }) {
     lng != null &&
     Number.isFinite(Number(lat)) &&
     Number.isFinite(Number(lng));
-  const center = hasPin ? [Number(lat), Number(lng)] : [10.3157, 123.8854];
+  const center = hasPin ? [Number(lat), Number(lng)] : MINGLANILLA_CENTER;
   return (
     <div className="pin-picker">
       <MapContainer
         key={center.join(",")}
         center={center}
-        zoom={hasPin ? 15 : 11}
+        zoom={hasPin ? 15 : 13}
         scrollWheelZoom
       >
         <TileLayer
@@ -51,7 +53,7 @@ function LocationPicker({ lat, lng, onPick }) {
       </MapContainer>
       <small>
         Click the map to place or move the property pin. You can also enter
-        coordinates above.
+        coordinates above. Property pins must remain within Minglanilla, Cebu.
       </small>
     </div>
   );
