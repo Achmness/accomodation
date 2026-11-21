@@ -422,6 +422,12 @@ section {
   transition: transform var(--ease);
 }
 
+.property-photo-media {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+}
+
 .card-img.g0 {
   background: var(--color-beige);
 }

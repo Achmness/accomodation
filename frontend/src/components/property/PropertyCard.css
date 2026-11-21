@@ -18,6 +18,18 @@
   transform: scale(0.985);
 }
 
+.card .card-img.g0,
+.card .card-img.g1,
+.card .card-img.g2,
+.card .card-img.g3 {
+  background-color: var(--color-bg-soft);
+  border-radius: 1rem;
+}
+
+.card .card-img > .property-photo-media {
+  height: 100%;
+}
+
 .card-row {
   display: flex;
   justify-content: space-between;

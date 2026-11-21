@@ -46,13 +46,15 @@ function BrowsePage() {
                     <Link
                       className={`property-result-image card-img g${property.id % 4}`}
                       to={`/properties/${property.id}`}
-                      style={
-                        property.image
-                          ? { backgroundImage: `url("${property.image}")` }
-                          : undefined
-                      }
                       aria-label={`View ${property.name}`}
                     >
+                      {property.image && (
+                        <img
+                          className="property-photo-media"
+                          src={property.image}
+                          alt=""
+                        />
+                      )}
                       {property.featured && (
                         <span className="tag">Featured</span>
                       )}

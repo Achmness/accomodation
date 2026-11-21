@@ -164,7 +164,7 @@ function DetailPage({ user }) {
                   <div className="detail-gallery">
                     {galleryImages.slice(0, 5).map((photo) => (
                       <button type="button" className="detail-gallery-item" key={photo.id} onClick={() => { setGalleryTab("Photos"); setGalleryOpen(true); }}>
-                        <img src={photo.url} alt={photo.caption || `${property.name} ${photo.category} photo`} />
+                        <img className="property-photo-media" src={photo.url} alt={photo.caption || `${property.name} ${photo.category} photo`} />
                         <span>{photo.caption || photo.category.replaceAll("_", " ")}</span>
                       </button>
                     ))}
@@ -173,7 +173,7 @@ function DetailPage({ user }) {
                 ) : (
                   <div className={`detail-photo card-img g${property.id % 4}`}>
                     {property.image ? (
-                      <img src={property.image} alt={`Photo of ${property.name}`} />
+                      <img className="property-photo-media" src={property.image} alt={`Photo of ${property.name}`} />
                     ) : <span>Property photo not available</span>}
                   </div>
                 )}

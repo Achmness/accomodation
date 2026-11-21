@@ -58,6 +58,15 @@
   aspect-ratio: 1.15 / 1;
 }
 
+.browse .property-result-image.card-img {
+  background-color: var(--color-bg-soft);
+  border-radius: 1rem;
+}
+
+.property-result-image > .property-photo-media {
+  height: 100%;
+}
+
 .property-result-content {
   display: flex;
   min-width: 0;

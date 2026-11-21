@@ -180,11 +180,8 @@
   cursor:zoom-in;
 }
 
-.gallery-image img {
-  width:100%;
+.gallery-image .property-photo-media {
   height:100%;
-  object-fit:cover;
-  display:block;
 }
 
 .gallery-image span {

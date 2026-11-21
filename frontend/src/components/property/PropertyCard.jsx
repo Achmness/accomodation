@@ -5,14 +5,10 @@ import { formatPrice } from "../../utils/app.js";
 function PropertyCard({ property }) {
   return (
     <Link className="card" to={`/properties/${property.id}`}>
-      <div
-        className={`card-img g${property.id % 4}`}
-        style={
-          property.image
-            ? { backgroundImage: `url("${property.image}")` }
-            : undefined
-        }
-      >
+      <div className={`card-img g${property.id % 4}`}>
+        {property.image && (
+          <img className="property-photo-media" src={property.image} alt="" />
+        )}
         {property.featured && <span className="tag">Featured</span>}
       </div>
       <div className="card-row">
