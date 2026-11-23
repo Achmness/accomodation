@@ -49,7 +49,7 @@ export default function App() {
       {!standalone && <Header user={user} onLogout={logout} />}
       <Routes>
         <Route path="/" element={<HomePage />} />
-        <Route path="/properties" element={<PropertiesPage />} />
+        <Route path="/properties" element={<PropertiesPage user={user} />} />
         <Route path="/payments" element={authLoaded ? <PaymentDashboardPage user={user} /> : <main className="page-loading">Loading…</main>} />
         <Route
           path="/properties/:id"

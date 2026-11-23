@@ -44,8 +44,8 @@ The frontend code does not configure or directly connect to SQLite/PostgreSQL. I
 | `src/hooks/useLoad.js` | Reusable async GET/loading/error state hook used by the home, listing, and detail pages. |
 | `src/utils/app.js` | Shared property type choices, PHP formatting helper, and `staffRole()` check. |
 | `src/pages/HomePage.jsx` | Landing page, server-provided metrics/featured properties/categories/map points, and `PropertyCard` list. |
-| `src/pages/PropertiesPage.jsx` | Search result page; reads filters from URL search parameters and renders property cards/results and map. |
-| `src/pages/PropertyDetailsPage.jsx` | Loads one property, displays location/photos/prices/facilities/rules/rooms/owner, booking and inquiry forms, and opens `GalleryModal`. |
+| `src/pages/PropertiesPage.jsx` | Search result page; reads filters from URL search parameters and renders three-section property cards (image, information, pricing) and map. Each card control fetches the full property payload and opens `GalleryModal` on a specific tab without navigating. |
+| `src/pages/PropertyDetailsPage.jsx` | Loads one property, displays location/photos/prices/facilities/rules/rooms/owner, booking and inquiry forms, and opens `GalleryModal` in full or photos-only mode. |
 | `src/pages/LoginPage.jsx` | Thin wrapper rendering shared `AuthPage` in login mode. |
 | `src/pages/RegisterPage.jsx` | Thin wrapper rendering shared `AuthPage` in registration mode. |
 | `src/pages/PaymentDashboardPage.jsx` | Seeker payment schedule/history, cash and PayMongo checkout actions, receipt links, and checkout cancellation request. |
@@ -60,7 +60,7 @@ The frontend code does not configure or directly connect to SQLite/PostgreSQL. I
 | `src/components/property/PropertyCard.jsx` | Compact property link card with image, featured marker, location, and monthly price. |
 | `src/components/property/PropertyEditor.jsx` | Controlled property add/edit form, location picker, permissions-based field display, and selected multiple image upload metadata. |
 | `src/components/property/RentalPricingEditor.jsx` | Rental rate list and add/deactivate controls for daily, weekly, and monthly property/room pricing. |
-| `src/components/property/GalleryModal.jsx` | Property/room image gallery, category and tab navigation, image viewer, review summary/list/submit/edit/delete interactions, sharing, and browser-local favorite. Contains `ReviewsPanel`. |
+| `src/components/property/GalleryModal.jsx` | Shared property-details and photo-gallery modal with optional photos-only mode, category and tab navigation, image viewer, review summary/list/submit/edit/delete interactions, sharing, and browser-local favorite. Contains `ReviewsPanel`. |
 | `src/components/dashboard/Overview.jsx` | Role-specific summary tiles, property map/list, recent requests, and admin user summary. |
 | `src/components/dashboard/Requests.jsx` | Booking request approve/decline and inquiry mark-answered controls. Calls parent `onChange`. |
 | `src/components/dashboard/StaffAccess.jsx` | Per-property staff assignment and toggles for detail, location, and cash-payment permissions. |
@@ -118,7 +118,7 @@ Uploads use `FormData`, allowing the browser to create the multipart boundary. C
 
 `HomePage` GETs `/api/home/` and expects `stats`, `featured`, `categories`, and `markers`. It renders the marketing sections, four property categories from `TYPES`, featured `PropertyCard`s, a `LocationMap`, and footer. Calls-to-action are `Link`s to properties, registration, and email.
 
-`PropertiesPage` serializes `useSearchParams()` to make its GET `/api/properties/?...` depend on current query parameters. It renders results with a property detail link, price/location/description/availability, and map; a hovered result ID is available to highlight the matching map marker. The `Header` supplies search (`q`) and live filters (`type`, `max_price`, `sort`); changing a filter updates the URL, causing the list hook to reload. The exact accepted filters and backend sorting are controlled by Django, not the React component.
+`PropertiesPage` serializes `useSearchParams()` to make its GET `/api/properties/?...` depend on current query parameters. It renders three-section result cards beside the map: image, information, and pricing. Information is ordered type, name, rating/review count, location, room type, and amenities/advantages; pricing shows monthly rent, available rooms, and a View property button. Every control opens the shared `GalleryModal` on its matching tab (image and View property → Photos; type/name/location/room/amenities → Info; rating → Reviews; price → Prices) after fetching the full detail payload. Missing ratings, rooms, or facilities render empty-state text from the summary fields `rating`, `review_count`, and `room_types`. A hovered result ID highlights the matching map marker. The `Header` supplies search (`q`) and live filters (`type`, `max_price`, `sort`); changing a filter updates the URL, causing the list hook to reload. The exact accepted filters and backend sorting are controlled by Django, not the React component.
 
 `PropertyCard` links its entire card to `/properties/{id}`. Listing imagery uses the property `image` field as a CSS background when present, otherwise a CSS class fallback.
 
@@ -132,7 +132,9 @@ The shared `submit(event, endpoint)` prevents native form submission, extracts `
 
 ### Image gallery and reviews
 
-`GalleryModal` receives `property`, `user`, `onClose`, optional `startTab`, and optional `onChangeImage` (the current detail-page caller does not pass `onChangeImage`). It combines accommodation images with room images and adds each room label for display. Category mapping groups room, bathroom, building/exterior/facility/common-area, and dining/kitchen values. Only categories with images are displayed, plus `All Photos`.
+`GalleryModal` receives `property`, `user`, `onClose`, optional `startTab`, optional `photosOnly`, and optional `onChangeImage` (the current callers do not pass `onChangeImage`). It combines accommodation images with room images and adds each room label for display. Category mapping groups room, bathroom, building/exterior/facility/common-area, and dining/kitchen values. Only categories with images are displayed, plus `All Photos`.
+
+The full modal opens from listing-card controls (image and View property → Photos; type, name, location, room type, amenities → Info; rating → Reviews; rent → Prices), each of which fetches `/api/properties/{id}/` first because the list payload is summary-only. It also opens from rental-rate rows on the detail page. `photosOnly` hides the Prices/Reviews/Info/Map tabs and their content while keeping the header, photo categories, image grid, and image viewer; photo previews and View all photos use this mode.
 
 Tabs are Prices, Photos, Reviews, Info, and Map. Photos show category counts and a responsive image grid; selecting a tile opens a viewer with previous/next buttons. Escape closes the viewer/modal and arrow keys navigate images. The modal locks body scrolling while mounted. Share uses `navigator.share()` or clipboard fallback. Favorite state is saved in `localStorage` under a property-specific key; it is browser-local and not a server favorite.
 
@@ -173,7 +175,7 @@ The following table documents API paths called by the frontend. URL routing and 
 | POST | `/api/auth/logout/` | `App` | End current session. |
 | POST | `/api/auth/login/`, `/api/auth/register/` | `AuthPage` | Authenticate or create account. |
 | GET | `/api/home/` | `HomePage` | Landing metrics, featured properties, categories, map markers. |
-| GET | `/api/properties/` with query string | `PropertiesPage` | Search/filter/sort listings. |
+| GET | `/api/properties/` with query string | `PropertiesPage` | Search/filter/sort listings. Summary payload includes `rating`, `review_count`, and `room_types` alongside image, price, location, and room counts. |
 | GET | `/api/properties/{id}/` | `PropertyDetailsPage` | Property, rooms, images and pricing detail data. |
 | POST | `/api/properties/{id}/bookings/` | `PropertyDetailsPage` | Create booking request. |
 | POST | `/api/properties/{id}/inquiries/` | `PropertyDetailsPage` | Create inquiry. |
@@ -245,8 +247,18 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-  Detail[PropertyDetailsPage image button] --> Modal[GalleryModal local tab/filter/viewer state]
+  Browse[PropertiesPage card control] -->|GET detail payload| Modal[GalleryModal full tabs]
+  Browse -->|image / View property| PhotosTab[Photos tab]
+  Browse -->|type / name / location / room / amenities| InfoTab[Info tab]
+  Browse -->|rating| ReviewsTab[Reviews tab]
+  Browse -->|rent| PricesTab[Prices tab]
+  PhotosTab --> Modal
+  InfoTab --> Modal
+  ReviewsTab --> Modal
+  PricesTab --> Modal
+  Detail[PropertyDetailsPage photo preview / View all photos] --> PhotoMode[GalleryModal photosOnly]
   Modal -->|property response| Photos[Image/category grid]
+  PhotoMode --> Photos
   Modal -->|Reviews tab| ReviewPanel[ReviewsPanel]
   ReviewPanel -->|GET filtered page + summary| Django[Django API]
   ReviewPanel -->|POST eligible booking review / PATCH / DELETE| Django

@@ -7,7 +7,7 @@ from pathlib import Path
 from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import Count, Max, Q
+from django.db.models import Avg, Count, Max, Q
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.utils.dateparse import parse_date
@@ -103,7 +103,11 @@ def accommodation_data(accommodation, include_rooms=False):
         "available": sum(room.status == "available" for room in rooms),
         "occupied": sum(room.status == "occupied" for room in rooms),
         "maintenance": sum(room.status == "maintenance" for room in rooms),
+        "room_types": list(dict.fromkeys(room.label for room in rooms)),
     }
+    if hasattr(accommodation, "review_rating"):
+        data["rating"] = round(float(accommodation.review_rating), 1) if accommodation.review_rating is not None else None
+        data["review_count"] = accommodation.review_count
     if include_rooms:
         data["room_list"] = [room_data(room) for room in rooms]
         data["images"] = [property_image_data(item) for item in images]
@@ -358,7 +362,7 @@ def properties(request):
         "name": ("name",),
     }
     sort = sort if sort in ordering else "newest"
-    qs = qs.order_by(*ordering[sort])
+    qs = qs.annotate(review_rating=Avg("reviews__rating"), review_count=Count("reviews")).order_by(*ordering[sort])
     return JsonResponse({
         "results": [accommodation_data(item) for item in qs],
         "types": Accommodation.TYPES,

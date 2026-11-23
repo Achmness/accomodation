@@ -20,6 +20,7 @@ function DetailPage({ user }) {
   const [submitting, setSubmitting] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryTab, setGalleryTab] = useState("Photos");
+  const [galleryPhotosOnly, setGalleryPhotosOnly] = useState(false);
   const [rentalPeriod, setRentalPeriod] = useState("monthly");
   const [rentalDuration, setRentalDuration] = useState(1);
   const [selectedRoom, setSelectedRoom] = useState("");
@@ -163,12 +164,12 @@ function DetailPage({ user }) {
                 {galleryImages.length ? (
                   <div className="detail-gallery">
                     {galleryImages.slice(0, 5).map((photo) => (
-                      <button type="button" className="detail-gallery-item" key={photo.id} onClick={() => { setGalleryTab("Photos"); setGalleryOpen(true); }}>
+                      <button type="button" className="detail-gallery-item" key={photo.id} onClick={() => { setGalleryTab("Photos"); setGalleryPhotosOnly(true); setGalleryOpen(true); }}>
                         <img className="property-photo-media" src={photo.url} alt={photo.caption || `${property.name} ${photo.category} photo`} />
                         <span>{photo.caption || photo.category.replaceAll("_", " ")}</span>
                       </button>
                     ))}
-                    <button type="button" className="btn btn-dark" onClick={() => { setGalleryTab("Photos"); setGalleryOpen(true); }}>View all {galleryImages.length} photos</button>
+                    <button type="button" className="btn btn-dark" onClick={() => { setGalleryTab("Photos"); setGalleryPhotosOnly(true); setGalleryOpen(true); }}>View all {galleryImages.length} photos</button>
                   </div>
                 ) : (
                   <div className={`detail-photo card-img g${property.id % 4}`}>
@@ -189,7 +190,7 @@ function DetailPage({ user }) {
                   {formatPrice(property.price)}
                   <small> per month starting rate</small>
                 </p>
-                <div className="rental-rate-list">{(property.rental_pricing || []).map((price) => <button key={price.id} type="button" onClick={() => { setSelectedRoom(price.room_id || ""); setRentalPeriod(price.period); setGalleryTab("Prices"); setGalleryOpen(true); }}>{price.room_id ? property.room_list.find((r) => r.id === price.room_id)?.label : "Property"} · {price.period} · ₱{Number(price.price).toLocaleString()} · minimum {price.minimum_duration}</button>)}</div>
+                <div className="rental-rate-list">{(property.rental_pricing || []).map((price) => <button key={price.id} type="button" onClick={() => { setSelectedRoom(price.room_id || ""); setRentalPeriod(price.period); setGalleryTab("Prices"); setGalleryPhotosOnly(false); setGalleryOpen(true); }}>{price.room_id ? property.room_list.find((r) => r.id === price.room_id)?.label : "Property"} · {price.period} · ₱{Number(price.price).toLocaleString()} · minimum {price.minimum_duration}</button>)}</div>
                 <p className="muted">The owner sets available rental periods and minimum durations.</p>
               </section>
               <section className="detail-section" id="facilities">
@@ -434,7 +435,7 @@ function DetailPage({ user }) {
           </div>
         </div>
       </section>
-      {galleryOpen && <GalleryModal property={property} user={user} startTab={galleryTab} onClose={() => setGalleryOpen(false)} />}
+      {galleryOpen && <GalleryModal property={property} user={user} startTab={galleryTab} photosOnly={galleryPhotosOnly} onClose={() => setGalleryOpen(false)} />}
       <SiteFooter />
     </>
   );

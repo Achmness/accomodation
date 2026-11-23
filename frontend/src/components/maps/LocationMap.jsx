@@ -9,7 +9,7 @@ import {
 } from "react-leaflet";
 import { formatPrice } from "../../utils/app.js";
 
-const MINGLANILLA_CENTER = [10.268, 123.79];
+const MINGLANILLA_CENTER = [10.247, 123.80];
 
 function LocationMap({ points, className = "", highlightedId = null }) {
   const markers = (points || []).filter(
@@ -24,7 +24,7 @@ function LocationMap({ points, className = "", highlightedId = null }) {
   );
   return (
     <div className={`location-map ${className}`}>
-      <MapContainer center={MINGLANILLA_CENTER} zoom={12} scrollWheelZoom>
+      <MapContainer center={MINGLANILLA_CENTER} zoom={14} scrollWheelZoom>
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

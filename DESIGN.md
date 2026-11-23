@@ -273,13 +273,20 @@ elements; there is no custom dropdown component/menu system in the
 frontend.
 Property cards and dashboard cards
 PropertyCard is an image-forward link with a featured chip, title,
-price, and location. Browse results use a bordered horizontal card that
-becomes stacked on small screens.
+price, and location. Browse results use a bordered horizontal card with
+three sections: image, information, and pricing.
 - Place listing cards on warm-ivory surfaces.
 - Use warm beige borders and subtle brown-tinted shadows.
 - Keep property photographs visually dominant.
 - Use dark brown for titles, muted brown for metadata, and terracotta
   selectively for price or important actions.
+- Browse result information follows a fixed order: property type, name,
+  rating and review count, location, room type, then amenities or
+  advantages. Rating sits directly under the name; do not move it to
+  the bottom or mix the sequence.
+- Browse result pricing is separated from the information by a warm
+  divider, with the monthly rent emphasized in terracotta and room
+  availability beneath it.
 - Dashboard .panel, .manage-card, and .tile styles use
   warm-ivory panels against a warm-cream or sand-beige canvas.
 - Occupancy states continue to use semantic status colors.
@@ -290,7 +297,14 @@ the current JSX no longer renders those selectors. The active modal is
 GalleryModal: a near full-screen warm-ivory card with rounded corners,
 close/share/favorite actions, horizontally arranged tabs/categories,
 image grid, reviews, and an image viewer. Its backdrop is translucent
-brown. Image captions use a solid translucent brown backing.
+brown. Image captions use a solid translucent brown backing. It has two
+modes: the full tabbed property-details view (Prices, Photos, Reviews,
+Info, Map) and a photos-only view. View property on listing cards and
+rental-rate rows open the full view; listing-card information elements
+open the full view on their matching tab (Photos, Prices, Reviews, or
+Info). Photo previews and View all photos
+open the photos-only view, which keeps the header, categories, grid,
+and image viewer but omits the property-details tabs.
 Tables
 The admin overview uses a real HTML table (.table) for recent
 accounts. It has collapsed borders, muted small headers, and row
@@ -319,11 +333,23 @@ footer.
 - Image fallbacks and decorative panels use solid palette colors.
 Properties
 PropertiesPage.jsx shows the query-driven search results beside a
-sticky property map on desktop. Each result includes image, type, name,
-rent, location, description, availability, and a detail link. At 900px
-the map moves above the results; at 600px result cards stack and images
-become wide. The filter/search controls live in the header. No separate
-page-level filter sidebar is rendered.
+sticky property map on desktop. Each result is a three-section card:
+image on the left, information in the middle, and pricing/availability
+on the right. The information order is type, name, rating and review
+count, location, room type, and amenities/advantages. The pricing
+section shows the monthly rent, available room count, and a View
+property button. Missing ratings, rooms, or amenities use plain text
+empty states rather than invented values.
+
+Every card control opens the shared GalleryModal on the matching tab:
+the image and View property open Photos; type, name, location, room
+type, and amenities open Info; rating opens Reviews; rent opens Prices.
+The modal is fetched from the full detail payload and still allows
+switching among all five tabs. At 1200px the map moves above the
+results; at 760px result cards stack into one column, keeping the image
+visible and pricing in a price/availability row above a full-width View
+property button. The filter/search controls live in the header. No
+separate page-level filter sidebar is rendered.
 
 Visual rules for this page: - Use warm cream for the page canvas. -
 Use a sand-beige surface for the filter/search area where applicable. -
@@ -338,8 +364,10 @@ PropertyDetailsPage.jsx organizes location, photos, rates, facilities,
 rules, rooms, owner contact, booking request, and inquiry form into
 bordered panels. A two-column layout keeps the booking/inquiry panel
 beside the content on wide screens; it collapses for smaller viewports.
-The photo gallery modal is reached from the image preview. A seeker sees
-the booking form; signed-out users see login/register links.
+The full GalleryModal opens from View property on listing cards and
+from rental-rate rows on the detail page. Photo previews and View all
+photos open the same modal in photos-only mode. A seeker sees the
+booking form; signed-out users see login/register links.
 
 Use warm-ivory panels on a warm-cream canvas, with sand-beige section
 distinctions. Rates and payment status use the warm palette with

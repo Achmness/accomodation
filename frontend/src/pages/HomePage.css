@@ -215,22 +215,22 @@
 
 .cat--1 {
   background-color: rgba(43, 26, 15, 0.42);
-  background-image: url("/static/images/cat-1.jpg");
+  background-image: url("/static/images/boarding-1.jpg");
 }
 
 .cat--2 {
   background-color: rgba(43, 26, 15, 0.42);
-  background-image: url("/static/images/cat-2.jpg");
+  background-image: url("/static/images/apartment-1.jpg");
 }
 
 .cat--3 {
   background-color: rgba(43, 26, 15, 0.42);
-  background-image: url("/static/images/cat-3.jpg");
+  background-image: url("/static/images/house.jpg");
 }
 
 .cat--4 {
   background-color: rgba(43, 26, 15, 0.42);
-  background-image: url("/static/images/cat-4.jpg");
+  background-image: url("/static/images/dormitory.webp");
 }
 
 .showcase {

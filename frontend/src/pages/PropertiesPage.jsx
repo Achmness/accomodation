@@ -1,21 +1,41 @@
 import "./PropertiesPage.css";
 import { Link, useSearchParams } from "react-router-dom";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "../services/api.js";
 import useLoad from "../hooks/useLoad.js";
 import Notice from "../components/common/Notice.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 import LocationMap from "../components/maps/LocationMap.jsx";
+import GalleryModal from "../components/property/GalleryModal.jsx";
 import { formatPrice } from "../utils/app.js";
 
-function BrowsePage() {
+function BrowsePage({ user }) {
   const [params, setParams] = useSearchParams();
   const [hoveredPropertyId, setHoveredPropertyId] = useState(null);
+  const [activeProperty, setActiveProperty] = useState(null);
+  const [modalTab, setModalTab] = useState("Photos");
+  const [openingPropertyId, setOpeningPropertyId] = useState(null);
+  const [modalError, setModalError] = useState("");
+  const openingRequest = useRef(0);
   const query = params.toString();
   const { data, error, loading } = useLoad(
     () => api(`/api/properties/${query ? `?${query}` : ""}`),
     [query],
   );
+  const openProperty = async (property, tab = "Photos") => {
+    const requestId = ++openingRequest.current;
+    setOpeningPropertyId(property.id);
+    setModalTab(tab);
+    setModalError("");
+    try {
+      const detail = await api(`/api/properties/${property.id}/`);
+      if (requestId === openingRequest.current) setActiveProperty(detail.property);
+    } catch (openError) {
+      if (requestId === openingRequest.current) setModalError(openError.message);
+    } finally {
+      if (requestId === openingRequest.current) setOpeningPropertyId(null);
+    }
+  };
   if (error)
     return (
       <main className="browse">
@@ -31,71 +51,188 @@ function BrowsePage() {
       <section className="browse">
         <div className="browse-container">
           {error && <Notice error>{error}</Notice>}
+          {modalError && <Notice error>{modalError}</Notice>}
           {loading ? (
             <p className="empty browse-empty">Finding properties…</p>
           ) : (
             <div className="browse-results">
               <div className="browse-list" aria-label="Property results">
-                {data.results.map((property) => (
-                  <article
-                    className="property-result"
-                    key={property.id}
-                    onMouseEnter={() => setHoveredPropertyId(property.id)}
-                    onMouseLeave={() => setHoveredPropertyId(null)}
-                  >
-                    <Link
-                      className={`property-result-image card-img g${property.id % 4}`}
-                      to={`/properties/${property.id}`}
-                      aria-label={`View ${property.name}`}
+                {data.results.map((property) => {
+                  const isOpening = openingPropertyId === property.id;
+                  const location =
+                    [property.address, property.city]
+                      .filter(Boolean)
+                      .join(", ") || "Location not listed";
+                  const roomTypes = property.room_types || [];
+                  const roomLabel = roomTypes.length
+                    ? `${roomTypes.slice(0, 2).join(" · ")}${
+                        roomTypes.length > 2
+                          ? ` +${roomTypes.length - 2} more`
+                          : ""
+                      }`
+                    : "Room details not listed";
+                  const amenities = String(property.facilities || "")
+                    .split(/\r?\n/)
+                    .map((item) => item.trim())
+                    .filter(Boolean);
+                  const amenityLabel = amenities.length
+                    ? `${amenities.slice(0, 3).join(" · ")}${
+                        amenities.length > 3
+                          ? ` +${amenities.length - 3} more`
+                          : ""
+                      }`
+                    : "Amenities not listed";
+                  const rating = property.rating;
+                  const reviewCount = property.review_count || 0;
+                  const availability = property.rooms
+                    ? `${property.available} of ${property.rooms} ${
+                        property.rooms === 1 ? "room" : "rooms"
+                      } available`
+                    : "No rooms listed";
+                  return (
+                    <article
+                      className="property-result"
+                      key={property.id}
+                      onMouseEnter={() => setHoveredPropertyId(property.id)}
+                      onMouseLeave={() => setHoveredPropertyId(null)}
                     >
-                      {property.image && (
-                        <img
-                          className="property-photo-media"
-                          src={property.image}
-                          alt=""
-                        />
-                      )}
-                      {property.featured && (
-                        <span className="tag">Featured</span>
-                      )}
-                    </Link>
-                    <div className="property-result-content">
-                      <div className="property-result-title">
-                        <div>
-                          <span className="property-type">{property.type}</span>
-                          <h2>
-                            <Link to={`/properties/${property.id}`}>
-                              {property.name}
-                            </Link>
-                          </h2>
-                        </div>
-                        <p className="property-price">
-                          {formatPrice(property.price)}
-                          <small>/ month</small>
+                      <button
+                        type="button"
+                        className={`property-result-image card-img g${property.id % 4}`}
+                        onClick={() => openProperty(property, "Photos")}
+                        disabled={isOpening}
+                        aria-label={`Open photos for ${property.name}`}
+                      >
+                        {property.image ? (
+                          <img
+                            className="property-photo-media"
+                            src={property.image}
+                            alt={`Photo of ${property.name}`}
+                          />
+                        ) : (
+                          <span className="property-result-image-empty">
+                            Photo coming soon
+                          </span>
+                        )}
+                        {property.featured && (
+                          <span className="tag">Featured</span>
+                        )}
+                      </button>
+                      <div className="property-result-content">
+                        <button
+                          type="button"
+                          className="property-result-type"
+                          onClick={() => openProperty(property, "Info")}
+                          disabled={isOpening}
+                          aria-label={`${property.type}: open information for ${property.name}`}
+                        >
+                          {property.type}
+                        </button>
+                        <h2 className="property-result-title">
+                          <button
+                            type="button"
+                            className="property-result-name"
+                            onClick={() => openProperty(property, "Info")}
+                            disabled={isOpening}
+                            aria-label={`${property.name}: open property information`}
+                          >
+                            {property.name}
+                          </button>
+                        </h2>
+                        <button
+                          type="button"
+                          className="property-result-rating"
+                          onClick={() => openProperty(property, "Reviews")}
+                          disabled={isOpening}
+                          aria-label={
+                            rating == null
+                              ? `No ratings yet for ${property.name}`
+                              : `${Number(rating).toFixed(1)} out of 10 from ${reviewCount} ${
+                                  reviewCount === 1 ? "review" : "reviews"
+                                } for ${property.name}`
+                          }
+                        >
+                          {rating == null ? (
+                            <span className="property-result-rating-empty">
+                              No ratings yet
+                            </span>
+                          ) : (
+                            <>
+                              <span
+                                className="property-result-star"
+                                aria-hidden="true"
+                              >
+                                ★
+                              </span>
+                              <strong>{Number(rating).toFixed(1)}/10</strong>
+                              <span>
+                                ({reviewCount}{" "}
+                                {reviewCount === 1 ? "review" : "reviews"})
+                              </span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="property-result-meta property-result-location"
+                          onClick={() => openProperty(property, "Info")}
+                          disabled={isOpening}
+                          aria-label={`${location}: open property information`}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 22s8-7.2 8-13a8 8 0 1 0-16 0c0 5.8 8 13 8 13Zm0-10.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z" />
+                          </svg>
+                          <span>{location}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="property-result-meta property-result-room"
+                          onClick={() => openProperty(property, "Info")}
+                          disabled={isOpening}
+                          aria-label={`Room type: ${roomLabel}: open property information`}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M3 18v-5h18v5h-2v2h-2v-2H7v2H5v-2H3Zm2-7V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4H5Zm2 0h4V9H7v2Zm6 0h4V9h-4v2Z" />
+                          </svg>
+                          <span className="property-result-meta-label">
+                            Room type
+                          </span>
+                          <span>{roomLabel}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="property-result-meta property-result-amenities"
+                          onClick={() => openProperty(property, "Info")}
+                          disabled={isOpening}
+                          aria-label={`Amenities: ${amenityLabel}: open property information`}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.7 7.7-5.4 5.4a1 1 0 0 1-1.4 0l-2.6-2.6 1.4-1.4 1.9 1.9 4.7-4.7 1.4 1.4Z" />
+                          </svg>
+                          <span className="property-result-meta-label">
+                            Amenities
+                          </span>
+                          <span>{amenityLabel}</span>
+                        </button>
+                      </div>
+                      <div className="property-result-pricing">
+                        <button
+                          type="button"
+                          className="property-result-price"
+                          onClick={() => openProperty(property, "Prices")}
+                          disabled={isOpening}
+                          aria-label={`${formatPrice(property.price)} per month: open prices for ${property.name}`}
+                        >
+                          <strong>{formatPrice(property.price)}</strong>
+                          <small>per month</small>
+                        </button>
+                        <p className="property-result-availability">
+                          {availability}
                         </p>
                       </div>
-                      <p className="property-location">
-                        {[property.address, property.city]
-                          .filter(Boolean)
-                          .join(", ")}
-                      </p>
-                      <p className="property-description">
-                        {property.description ||
-                          "Contact the property team for more details."}
-                      </p>
-                      <p className="property-availability">
-                        <strong>{property.available}</strong> of{" "}
-                        {property.rooms} rooms available
-                      </p>
-                      <Link
-                        className="btn btn-line btn-sm"
-                        to={`/properties/${property.id}`}
-                      >
-                        View property
-                      </Link>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
                 {!data.results.length && (
                   <p className="empty browse-empty">
                     No properties match those filters. Try changing your search.
@@ -116,6 +253,15 @@ function BrowsePage() {
           )}
         </div>
       </section>
+      {activeProperty && (
+        <GalleryModal
+          key={`${activeProperty.id}-${modalTab}`}
+          property={activeProperty}
+          user={user}
+          startTab={modalTab}
+          onClose={() => setActiveProperty(null)}
+        />
+      )}
       <SiteFooter />
     </>
   );
