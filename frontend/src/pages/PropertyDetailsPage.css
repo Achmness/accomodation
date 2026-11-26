@@ -330,7 +330,9 @@
 }
 
 .detail-facts dd {
-  font-weight: 500;
+  color: var(--color-text);
+  font-size: 1.05rem;
+  font-weight: 700;
 }
 
 .detail-sidebar {

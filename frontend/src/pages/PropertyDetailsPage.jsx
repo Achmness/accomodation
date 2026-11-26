@@ -29,6 +29,8 @@ function DetailPage({ user }) {
   const [selectedRoom, setSelectedRoom] = useState("");
   const [guestCount, setGuestCount] = useState(1);
   const property = data?.property;
+  const isWholeListing = property?.type === "House" || property?.type === "Apartment";
+  const ownerName = property?.owner_name?.trim() || "Property owner";
   const monthlyPricingRows = (property?.rental_pricing || []).filter((price) => price.period === "monthly");
   const monthlyPricing = monthlyPricingRows.find((price) => price.room_id == null) || monthlyPricingRows[0];
   const monthlyRate = property?.type === "Dormitory"
@@ -302,14 +304,51 @@ function DetailPage({ user }) {
               <section className="detail-section" id="rooms">
                 <div className="detail-section-heading">
                   <div>
-                    <span className="eyebrow">Room details</span>
-                  <h2>{property.type === "House" ? "House listing" : property.type === "Apartment" ? "Apartment units" : "Room information"}</h2>
+                    <span className="eyebrow">
+                      {isWholeListing ? "Property details" : "Room details"}
+                    </span>
+                    <h2>
+                      {isWholeListing
+                        ? `${property.type} listing`
+                        : property.type === "Dormitory"
+                          ? "Room information"
+                          : "Room details"}
+                    </h2>
                   </div>
-                  <p>
-                    {property.available} of {property.rooms} rooms available
-                  </p>
+                  {!isWholeListing && (
+                    <p>
+                      {property.available} of {property.rooms} rooms available
+                    </p>
+                  )}
                 </div>
-                {property.type === "House" ? <dl className="detail-facts"><div><dt>Bedrooms</dt><dd>{property.bedrooms}</dd></div><div><dt>Bathrooms</dt><dd>{property.bathrooms}</dd></div><div><dt>Maximum occupants</dt><dd>{property.max_occupants}</dd></div><div><dt>Availability</dt><dd>{property.available ? "Available" : "Reserved"}</dd></div></dl> : <div className="room-list">
+                {property.type === "House" ? (
+                  <dl className="detail-facts">
+                    {Number(property.bedrooms) > 0 && (
+                      <div>
+                        <dt>Bedrooms</dt>
+                        <dd>{property.bedrooms}</dd>
+                      </div>
+                    )}
+                    {Number(property.bathrooms) > 0 && (
+                      <div>
+                        <dt>Bathrooms</dt>
+                        <dd>{property.bathrooms}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt>Maximum occupants</dt>
+                      <dd>{property.max_occupants || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt>Availability</dt>
+                      <dd>
+                        <span className={`room-status ${property.available ? "available" : "occupied"}`}>
+                          {property.available ? "Available" : "Reserved"}
+                        </span>
+                      </dd>
+                    </div>
+                  </dl>
+                ) : <div className="room-list">
                   {property.room_list.map((room) => (
                     <article className="room-offer" key={room.id}>
                       <div className="room-offer-icon" aria-hidden="true">
@@ -338,7 +377,18 @@ function DetailPage({ user }) {
                             : `Capacity: ${room.max_occupants} occupants`}
                         </small>
                         {room.description && <p>{room.description}</p>}
-                        {property.type === "Apartment" && <small>{room.bedrooms} bedrooms · {room.bathrooms} bathrooms</small>}
+                        {property.type === "Apartment" && (
+                          <small>
+                            {Number(room.bedrooms) > 0 || Number(room.bathrooms) > 0
+                              ? [
+                                  Number(room.bedrooms) > 0 && `${room.bedrooms} bedrooms`,
+                                  Number(room.bathrooms) > 0 && `${room.bathrooms} bathrooms`,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")
+                              : "Studio"}
+                          </small>
+                        )}
                       </div>
                       <button className="btn btn-accent btn-sm" type="button" disabled={room.status !== "available"} onClick={() => requestRoom(room)}>
                         Request this room
@@ -362,20 +412,16 @@ function DetailPage({ user }) {
                 </div>
                 <div className="owner-card">
                   <div className="owner-avatar" aria-hidden="true">
-                    {property.owner_name?.[0]?.toUpperCase()}
+                    {ownerName[0].toUpperCase()}
                   </div>
                   <div>
-                    <h3>{property.owner_name}</h3>
+                    <h3>{ownerName}</h3>
                     <p className="muted">Property owner</p>
                   </div>
                   <a className="btn btn-line btn-sm" href="#ask-question">
                     Contact owner
                   </a>
                 </div>
-                <p className="owner-privacy-note">
-                  Send a question through the contact form and the owner can
-                  respond to your inquiry.
-                </p>
               </section>
             </div>
             <aside className="detail-sidebar" id="contact">
