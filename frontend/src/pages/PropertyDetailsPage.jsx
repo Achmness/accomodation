@@ -34,13 +34,10 @@ function DetailPage({ user }) {
   const monthlyRate = property?.type === "Dormitory"
     ? Math.min(...(property?.room_list || []).filter((room) => Number(room.price) > 0).map((room) => Number(room.price)), Number.POSITIVE_INFINITY)
     : monthlyPricing?.price ?? property?.price;
-  const minimumMonthlyDuration = monthlyPricing?.minimum_duration ?? 1;
+  const minimumMonthlyDuration = 1;
   const activeRoom = selectedRoom ? Number(selectedRoom) : null;
   const selectedRoomData = property?.room_list?.find((room) => room.id === activeRoom);
-  const selectedPricing = (property?.rental_pricing || []).find(
-    (price) => price.room_id === activeRoom && price.period === "monthly",
-  );
-  const monthlyUnitPrice = selectedPricing?.price ?? selectedRoomData?.price ?? property?.price;
+  const monthlyUnitPrice = selectedRoomData?.price ?? property?.price;
   const estimatedTotal = monthlyUnitPrice == null
     ? null
     : Number(monthlyUnitPrice) * Number(rentalDuration) * (property?.type === "Dormitory" ? Number(guestCount) : 1);
@@ -58,10 +55,7 @@ function DetailPage({ user }) {
   };
   const updateSelectedRoom = (roomId) => {
     const roomIdNumber = roomId ? Number(roomId) : null;
-    const roomPricing = (property?.rental_pricing || []).find(
-      (price) => price.room_id === roomIdNumber && price.period === "monthly",
-    );
-    const minimumDuration = roomPricing?.minimum_duration ?? monthlyPricing?.minimum_duration ?? 1;
+    const minimumDuration = 1;
     setSelectedRoom(roomId ? String(roomId) : "");
     setRentalDuration((current) => Math.max(Number(current) || 1, minimumDuration));
   };
@@ -400,7 +394,7 @@ function DetailPage({ user }) {
                   </div>
                   <input type="hidden" name="rental_period" value="monthly" />
                   <div className="booking-fields">
-                    <div className="field"><label htmlFor="rental_duration">Rental duration (months)</label><input id="rental_duration" name="rental_duration" type="number" min={selectedPricing?.minimum_duration || minimumMonthlyDuration} max="24" value={rentalDuration} onChange={(e) => setRentalDuration(e.target.value)} required /></div>
+                    <div className="field"><label htmlFor="rental_duration">Rental duration (months)</label><input id="rental_duration" name="rental_duration" type="number" min="1" max="24" value={rentalDuration} onChange={(e) => setRentalDuration(e.target.value)} required /></div>
                     <div className="field"><label htmlFor="guest_count">{property.type === "Dormitory" ? "Slots / occupants" : "Occupants"}</label><input id="guest_count" name="guest_count" type="number" min="1" max={selectedRoomData?.max_occupants || (property.type === "House" ? property.max_occupants : 30)} value={guestCount} onChange={(event) => setGuestCount(event.target.value)} required /></div>
                   </div>
                   <div className="field">

@@ -2,6 +2,7 @@ import json
 import re
 import secrets
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout
@@ -529,9 +530,7 @@ def create_booking(request, aid):
         room = Room.objects.filter(pk=room_id, accommodation=accommodation).first()
         if not room:
             return error("That room is no longer available. Choose another room.")
-    period = str(body.get("rental_period", "monthly"))
-    if period not in ("daily", "weekly", "monthly"):
-        return error("Choose daily, weekly or monthly rental.")
+    period = "monthly"
     try:
         duration = int(body.get("rental_duration", 1))
         guests = int(body.get("guest_count", 1))
@@ -559,22 +558,31 @@ def create_booking(request, aid):
         active = Booking.objects.filter(accommodation=accommodation, room__isnull=True, status="approved").exists()
         if active:
             return error("This house is already reserved.")
-    pricing = RentalPricing.objects.filter(accommodation=accommodation, room=room, period=period, is_active=True).first()
-    if not pricing and period == "monthly":
-        legacy_price = room.price if room else accommodation.price
-        if legacy_price > 0:
-            pricing = RentalPricing.objects.create(accommodation=accommodation, room=room, period="monthly", price=legacy_price)
-    if not pricing:
-        return error("This property has no active price for the selected rental period.")
-    if duration < pricing.minimum_duration:
-        return error(f"Minimum rental duration is {pricing.minimum_duration} {period} period(s).")
+    unit_price = Decimal(room.price if room else accommodation.price)
+    if unit_price <= 0:
+        return error("This property or room has no monthly price.")
     try:
-        from decimal import Decimal
-        unit_price = Decimal(pricing.price)
         total = unit_price * duration * (guests if accommodation.type == "Dormitory" else 1)
         rental_end = rental_end_date(move_in, period, duration)
     except (ValueError, TypeError):
         return error("The rental details are invalid.")
+    with transaction.atomic():
+        pricing, _ = RentalPricing.objects.get_or_create(
+            accommodation=accommodation,
+            room=room,
+            period="monthly",
+            defaults={
+                "price": unit_price,
+                "minimum_duration": 1,
+                "first_installment_due": "before_move_in",
+            },
+        )
+        if not pricing.is_active or pricing.price != unit_price:
+            pricing.price = unit_price
+            pricing.minimum_duration = 1
+            pricing.first_installment_due = "before_move_in"
+            pricing.is_active = True
+            pricing.save(update_fields=("price", "minimum_duration", "first_installment_due", "is_active", "updated_at"))
     booking = Booking.objects.create(
         accommodation=accommodation,
         room=room,
@@ -588,7 +596,7 @@ def create_booking(request, aid):
         rental_unit_price_snapshot=unit_price,
         rental_total_amount=total,
         guest_count=guests,
-        first_installment_due=pricing.first_installment_due,
+        first_installment_due="before_move_in",
     )
     return JsonResponse({"ok": True, "id": booking.id, "rental_total_amount": str(total), "currency": "PHP",
                          "rental_end": rental_end.isoformat()}, status=201)

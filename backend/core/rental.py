@@ -1,6 +1,6 @@
 import calendar
 from datetime import date, timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -27,27 +27,15 @@ def rental_end_date(start, period, duration):
 def create_installment_schedule(booking):
     if booking.payment_schedules.exists():
         return list(booking.payment_schedules.all())
-    n = booking.rental_duration
-    total_cents = int((booking.rental_total_amount * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
-    base, remainder = divmod(total_cents, n)
-    rows = []
-    for index in range(n):
-        if index == 0 and booking.first_installment_due == "before_move_in":
-            due = booking.move_in - timedelta(days=1)
-        elif booking.rental_period == "daily":
-            due = booking.move_in + timedelta(days=index)
-        elif booking.rental_period == "weekly":
-            due = booking.move_in + timedelta(weeks=index)
-        else:
-            due = add_months(booking.move_in, index)
-        cents = base + (1 if index < remainder else 0)
-        rows.append(PaymentSchedule(
+    due = booking.move_in - timedelta(days=1)
+    return list(PaymentSchedule.objects.bulk_create([
+        PaymentSchedule(
             booking=booking,
-            installment_number=index + 1,
-            amount_due=Decimal(cents) / 100,
+            installment_number=1,
+            amount_due=booking.rental_total_amount,
             due_date=due,
-        ))
-    return PaymentSchedule.objects.bulk_create(rows)
+        )
+    ]))
 
 
 @transaction.atomic

@@ -5,7 +5,7 @@ import os
 import secrets
 import time
 from datetime import timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 import requests
 from django.db import IntegrityError, transaction
@@ -360,30 +360,97 @@ def rental_pricing(request, aid):
     if request.method == "GET":
         if property_obj.status != "active" and not permissions_for(request.user, property_obj):
             return Response({"error": "Property not found."}, status=404)
-        return Response({"pricing": [_pricing_payload(row) for row in RentalPricing.objects.filter(accommodation=property_obj, is_active=True).select_related("room")]})
+        rooms = property_obj.rooms.all()
+        pricing = []
+        for room in rooms:
+            row = RentalPricing.objects.filter(
+                accommodation=property_obj, room=room, period="monthly", is_active=True
+            ).first()
+            price = row.price if row else Decimal(room.price)
+            if room.price > 0:
+                pricing.append({
+                    "id": row.id if row else None,
+                    "accommodation_id": property_obj.id,
+                    "room_id": room.id,
+                    "period": "monthly",
+                    "price": str(price),
+                    "minimum_duration": 1,
+                    "first_installment_due": "before_move_in",
+                    "is_active": True,
+                })
+        return Response({"pricing": pricing})
     if not request.user.is_authenticated:
         return Response({"error": "Sign in to manage rental prices."}, status=401)
     if not _can_manage(request.user, property_obj, "details"):
         return Response({"error": "You do not have permission to manage rental prices."}, status=403)
     if request.method == "POST":
-        serializer = RentalPricingSerializer(data=request.data, context={"accommodation": property_obj})
-    else:
-        row = RentalPricing.objects.filter(pk=request.data.get("id"), accommodation=property_obj).first()
-        if not row:
-            return Response({"error": "Rental price not found."}, status=404)
-        if request.method == "DELETE":
+        room_id = request.data.get("room") or request.data.get("room_id")
+        if not room_id:
+            return Response({"error": "Select a room or unit."}, status=400)
+        room = Room.objects.filter(pk=room_id, accommodation=property_obj).first()
+        if not room:
+            return Response({"error": "Room not found for this accommodation."}, status=400)
+        try:
+            price = Decimal(str(request.data.get("price", "")))
+        except (InvalidOperation, ValueError, TypeError):
+            return Response({"error": "Enter a valid monthly price."}, status=400)
+        if price <= 0:
+            return Response({"error": "Monthly price must be greater than zero."}, status=400)
+        with transaction.atomic():
+            room.price = int(price)
+            room.save(update_fields=("price",))
+            saved, _ = RentalPricing.objects.update_or_create(
+                accommodation=property_obj,
+                room=room,
+                period="monthly",
+                defaults={
+                    "price": price,
+                    "minimum_duration": 1,
+                    "first_installment_due": "before_move_in",
+                    "is_active": True,
+                },
+            )
+        return Response(_pricing_payload(saved), status=201)
+    room = None
+    row = RentalPricing.objects.filter(pk=request.data.get("id"), accommodation=property_obj).first()
+    if not row:
+        room_id = request.data.get("room") or request.data.get("room_id")
+        room = Room.objects.filter(pk=room_id, accommodation=property_obj).first() if room_id else None
+        if room:
+            row = RentalPricing.objects.filter(
+                accommodation=property_obj, room=room, period="monthly"
+            ).first()
+    if not row and not room:
+        return Response({"error": "Rental price not found."}, status=404)
+    if request.method == "DELETE":
+        if row:
+            room = row.room
             row.is_active = False
             row.save(update_fields=("is_active", "updated_at"))
-            return Response(status=204)
-        serializer = RentalPricingSerializer(row, data=request.data, partial=request.method == "PATCH", context={"accommodation": property_obj})
-    if not serializer.is_valid():
-        return Response(serializer.errors, status=400)
+        if room:
+            room.price = 0
+            room.save(update_fields=("price",))
+        return Response(status=204)
+    if not row:
+        return Response({"error": "Rental price not found."}, status=404)
+    if "price" not in request.data:
+        return Response({"error": "Enter a monthly price."}, status=400)
     try:
-        with transaction.atomic():
-            saved = serializer.save(accommodation=property_obj)
-    except IntegrityError:
-        return Response({"error": "A price for that room and period already exists."}, status=409)
-    return Response(_pricing_payload(saved), status=201 if request.method == "POST" else 200)
+        price = Decimal(str(request.data.get("price")))
+    except (InvalidOperation, ValueError, TypeError):
+        return Response({"error": "Enter a valid monthly price."}, status=400)
+    if price <= 0:
+        return Response({"error": "Monthly price must be greater than zero."}, status=400)
+    with transaction.atomic():
+        row.room.price = int(price)
+        row.room.save(update_fields=("price",))
+        row.price = price
+        row.period = "monthly"
+        row.minimum_duration = 1
+        row.first_installment_due = "before_move_in"
+        row.is_active = True
+        row.save(update_fields=("price", "period", "minimum_duration", "first_installment_due", "is_active", "updated_at"))
+    return Response(_pricing_payload(row), status=200)
 
 
 def _payment_access(user, payment):

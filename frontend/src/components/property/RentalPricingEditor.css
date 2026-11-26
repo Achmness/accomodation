@@ -43,18 +43,18 @@
   color: var(--ink);
 }
 
-.pricing-form {
+.pricing-room-form {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(120px, 1fr) minmax(180px, 220px) auto;
   gap: 0.75rem;
-  align-items: start;
+  align-items: end;
   padding: 0.9rem;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: rgba(185, 111, 69, 0.06);
 }
 
-.pricing-form label {
+.pricing-room-form label {
   display: grid;
   min-width: 0;
   gap: 0.3rem;
@@ -65,8 +65,7 @@
   text-transform: uppercase;
 }
 
-.pricing-form input,
-.pricing-form select {
+.pricing-room-form input {
   min-height: 42px;
   padding: 0.5rem 0.7rem;
   border: 1px solid var(--line);
@@ -79,30 +78,18 @@
   text-transform: none;
 }
 
-.pricing-form input:focus,
-.pricing-form select:focus {
+.pricing-room-form input:focus {
   border-color: var(--color-accent);
   outline: 0;
   box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
-.pricing-form small {
-  color: var(--muted);
-  font-size: 0.7rem;
-  font-weight: 400;
-  letter-spacing: normal;
-  line-height: 1.35;
-  text-transform: none;
-}
-
-.pricing-form .btn {
-  grid-column: 1 / -1;
-  justify-self: start;
+.pricing-room-form .btn {
   min-height: 42px;
 }
 
 @media (max-width: 600px) {
-  .pricing-form {
+  .pricing-room-form {
     grid-template-columns: 1fr;
   }
 }

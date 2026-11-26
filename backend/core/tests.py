@@ -269,7 +269,9 @@ class StaybnbApiTests(TestCase):
         booking.refresh_from_db()
         self.assertEqual(booking.status, "pending")
 
-    def test_daily_price_snapshot_and_installments(self):
+    def test_monthly_room_price_creates_one_pre_move_in_payment(self):
+        self.room.price = 125
+        self.room.save(update_fields=["price"])
         RentalPricing.objects.create(accommodation=self.accommodation, room=self.room, period="daily", price=Decimal("125.50"), minimum_duration=2)
         self.client.force_login(self.seeker)
         start = date.today() + timedelta(days=14)
@@ -278,14 +280,16 @@ class StaybnbApiTests(TestCase):
         })
         self.assertEqual(response.status_code, 201, response.content)
         booking = Booking.objects.get(pk=response.json()["id"])
-        self.assertEqual(booking.rental_total_amount, Decimal("376.50"))
-        self.assertEqual(booking.rental_end, start + timedelta(days=3))
+        self.assertEqual(booking.rental_period, "monthly")
+        self.assertEqual(booking.rental_total_amount, Decimal("375"))
+        self.assertEqual(booking.rental_end, add_months(start, 3))
+        self.assertEqual(booking.first_installment_due, "before_move_in")
         booking.status = "approved"
         booking.save(update_fields=["status"])
         rows = create_installment_schedule(booking)
-        self.assertEqual(len(rows), 3)
+        self.assertEqual(len(rows), 1)
         self.assertEqual(sum((row.amount_due for row in rows), Decimal("0")), booking.rental_total_amount)
-        self.assertEqual([row.due_date for row in rows], [start + timedelta(days=i) for i in range(3)])
+        self.assertEqual(rows[0].due_date, start - timedelta(days=1))
 
     def test_calendar_month_clamping(self):
         self.assertEqual(add_months(date(2027, 1, 31), 1), date(2027, 2, 28))
@@ -412,15 +416,18 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(row["due_date"], date.today().isoformat())
         self.assertFalse(row["can_confirm"])
 
-    def test_rental_minimum_duration_is_enforced_by_backend(self):
-        RentalPricing.objects.create(accommodation=self.accommodation, room=self.room, period="weekly", price=Decimal("3000"), minimum_duration=2)
+    def test_monthly_booking_has_no_separate_minimum_duration(self):
+        self.room.price = 3000
+        self.room.save(update_fields=["price"])
         self.client.force_login(self.seeker)
         response = self.post_json(f"/api/properties/{self.accommodation.id}/bookings/", {
             "move_in": (date.today()+timedelta(days=10)).isoformat(), "room_id": self.room.id,
             "rental_period": "weekly", "rental_duration": 1,
         })
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(Booking.objects.count(), 0)
+        self.assertEqual(response.status_code, 201)
+        booking = Booking.objects.get(pk=response.json()["id"])
+        self.assertEqual(booking.rental_period, "monthly")
+        self.assertEqual(booking.rental_duration, 1)
 
     def test_only_completed_booking_can_create_one_verified_review(self):
         booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,

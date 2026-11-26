@@ -2,7 +2,6 @@ import "./Accommodations.css";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import PropertyEditor from "../property/PropertyEditor.jsx";
-import RentalPricingEditor from "../property/RentalPricingEditor.jsx";
 import StaffAccess from "./StaffAccess.jsx";
 import StatusBadge from "./StatusBadge.jsx";
 import { api } from "../../services/api.js";
@@ -131,7 +130,6 @@ function PropertyManager({
         {[
           ["rooms", property.type === "House" ? "House listing" : `${property.type === "Apartment" ? "Units" : "Rooms"} (${property.rooms})`],
           ["photos", `Photos (${property.images?.length || 0})`],
-          ...(canDetails ? [["pricing", "Rental pricing"]] : []),
           ["amenities", "Amenities & rules"],
           ...(canManage ? [["staff", "Staff access"]] : []),
         ].map(([key, label]) => (
@@ -498,12 +496,6 @@ function PropertyManager({
           ) : (
             <p className="empty">No property photos yet.</p>
           )}
-        </div>
-      )}
-
-      {panelTab === "pricing" && (
-        <div className="acc-panel-body">
-          <RentalPricingEditor property={property} />
         </div>
       )}
 
