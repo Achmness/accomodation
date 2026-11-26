@@ -520,17 +520,20 @@
 .acc-photo-upload select {
   width: 100%;
   min-width: 0;
+  height: 44px;
+  min-height: 44px;
   box-sizing: border-box;
 }
 
 .acc-photo-upload input[type="file"] {
   overflow: hidden;
+  padding: 0 0.35rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .acc-photo-upload input[type="file"]::file-selector-button {
-  min-height: 40px;
+  height: 40px;
   margin-right: 0.5rem;
   border: 0;
   border-right: 1px solid var(--line);
@@ -554,7 +557,8 @@
 }
 
 .acc-photo-upload .btn {
-  min-height: 42px;
+  height: 44px;
+  min-height: 44px;
   align-self: end;
   white-space: nowrap;
 }
@@ -584,6 +588,7 @@
 .acc-photo-fallback {
   color: var(--muted);
   font-size: 0.72rem;
+  line-height: 1;
 }
 
 .acc-photo-media img {
@@ -617,6 +622,7 @@
 }
 
 .acc-photo-meta select {
+  min-width: 0;
   max-width: 130px;
   min-height: 30px;
   padding: 0.2rem 0.45rem;
@@ -644,15 +650,21 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  margin-left: auto;
   gap: 0.3rem;
 }
 
 .acc-photo-footer {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+}
+
+.acc-photo-footer .acc-photo-meta {
+  min-height: 30px;
+}
+
+.acc-photo-footer .acc-photo-actions {
+  width: 100%;
 }
 
 .acc-photo-actions .btn {

@@ -433,7 +433,7 @@ function PropertyManager({
                 <figure className="acc-photo" key={photo.id}>
                   <div className="acc-photo-media">
                     <span className="acc-photo-fallback" aria-hidden="true">
-                      Photo unavailable
+                      No preview
                     </span>
                     {photo.url ? (
                       <img
@@ -473,31 +473,31 @@ function PropertyManager({
                       </div>
                       {canDetails && (
                         <div className="acc-photo-actions">
-                        {!photo.is_cover && (
+                          {!photo.is_cover && (
+                            <button
+                              type="button"
+                              className="btn btn-line btn-sm"
+                              onClick={() =>
+                                onPhotoUpdate(
+                                  property.id,
+                                  { image_id: photo.id, is_cover: true },
+                                  "PATCH",
+                                )
+                              }
+                            >
+                              Make cover
+                            </button>
+                          )}
                           <button
                             type="button"
-                            className="btn btn-line btn-sm"
+                            className="btn btn-ghost btn-sm"
                             onClick={() =>
-                              onPhotoUpdate(
-                                property.id,
-                                { image_id: photo.id, is_cover: true },
-                                "PATCH",
-                              )
+                              window.confirm("Remove this photo?") &&
+                              onPhotoUpdate(property.id, { image_id: photo.id }, "DELETE")
                             }
                           >
-                            Make cover
+                            Remove
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={() =>
-                            window.confirm("Remove this photo?") &&
-                            onPhotoUpdate(property.id, { image_id: photo.id }, "DELETE")
-                          }
-                        >
-                          Remove
-                        </button>
                         </div>
                       )}
                     </div>
