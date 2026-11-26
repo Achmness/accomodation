@@ -1,5 +1,5 @@
 import "./PropertyEditor.css";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import LocationPicker from "../maps/LocationPicker.jsx";
 import { TYPES } from "../../utils/app.js";
 
@@ -42,7 +42,9 @@ function PropertyEditor({
   saving,
 }) {
   const [values, setValues] = useState(
-    property ? { ...property } : { ...emptyProperty },
+    property
+      ? { ...property, status: property.status || "active" }
+      : { ...emptyProperty, status: "active" },
   );
   const [photos, setPhotos] = useState([]);
   const [photoCategory, setPhotoCategory] = useState("general");
@@ -52,6 +54,15 @@ function PropertyEditor({
   const canEditLocation = !property || property.permissions?.location;
   const canManage = !property || property.permissions?.manage;
   const set = (key, value) => setValues((old) => ({ ...old, [key]: value }));
+
+  useEffect(() => {
+    setValues(
+      property
+        ? { ...property, status: property.status || "active" }
+        : { ...emptyProperty, status: "active" },
+    );
+  }, [property]);
+
   const submit = (event) => {
     event.preventDefault();
     setLocationError("");
@@ -99,12 +110,14 @@ function PropertyEditor({
           "permissions",
           "image",
           "images",
+          "status",
         ].includes(key) ||
         (key === "owner_id" && property)
       )
         return;
       form.append(key, value ?? "");
     });
+    form.append("status", property ? (values.status || "active") : "active");
     form.append("photo_category", photoCategory);
     form.append("photo_caption", photoCaption);
     photos.forEach((photo) => form.append("images", photo));
@@ -345,7 +358,7 @@ function PropertyEditor({
             {locationError}
           </p>
         )}
-        {canManage && (
+        {property && canManage && (
           <label>
             Status
             <select
