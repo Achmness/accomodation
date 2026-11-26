@@ -209,21 +209,51 @@ function DetailPage({ user }) {
                 )}
               </section>
               <section className="detail-section" id="photos">
-                <div className="detail-section-heading">
+                <div className="detail-section-heading detail-section-heading--gallery">
                   <div>
                     <span className="eyebrow">Gallery</span>
                     <h2>Photos</h2>
                   </div>
+                  {galleryImages.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn-line btn-sm"
+                      onClick={() => {
+                        setGalleryTab("Photos");
+                        setGalleryPhotosOnly(true);
+                        setGalleryOpen(true);
+                      }}
+                    >
+                      View all {galleryImages.length} photos
+                    </button>
+                  )}
                 </div>
                 {galleryImages.length ? (
                   <div className="detail-gallery">
-                    {galleryImages.slice(0, 5).map((photo) => (
-                      <button type="button" className="detail-gallery-item" key={photo.id} onClick={() => { setGalleryTab("Photos"); setGalleryPhotosOnly(true); setGalleryOpen(true); }}>
-                        <img className="property-photo-media" src={photo.url} alt={photo.caption || `${property.name} ${photo.category} photo`} />
-                        <span>{photo.caption || photo.category.replaceAll("_", " ")}</span>
-                      </button>
-                    ))}
-                    <button type="button" className="btn btn-dark" onClick={() => { setGalleryTab("Photos"); setGalleryPhotosOnly(true); setGalleryOpen(true); }}>View all {galleryImages.length} photos</button>
+                    {galleryImages.slice(0, 5).map((photo) => {
+                      const openGallery = () => {
+                        setGalleryTab("Photos");
+                        setGalleryPhotosOnly(true);
+                        setGalleryOpen(true);
+                      };
+                      return (
+                        <button
+                          type="button"
+                          className="detail-gallery-item"
+                          key={photo.id}
+                          onClick={openGallery}
+                        >
+                          <img
+                            className="property-photo-media"
+                            src={photo.url}
+                            alt={photo.caption || `${property.name} ${photo.category} photo`}
+                          />
+                          <span>
+                            {photo.caption || photo.category.replaceAll("_", " ")}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className={`detail-photo card-img g${property.id % 4}`}>
@@ -243,7 +273,13 @@ function DetailPage({ user }) {
                 <p className="detail-price-large">
                   {monthlyRate == null || !Number.isFinite(Number(monthlyRate)) ? "Contact the owner for the current rate" : <>{property.type === "Dormitory" ? "From " : ""}{formatPrice(monthlyRate)}<small> / {property.type === "Dormitory" ? "person / month" : "month"}</small></>}
                 </p>
-                <p className="muted">Minimum rental duration: {minimumMonthlyDuration} {minimumMonthlyDuration === 1 ? "month" : "months"}. One fixed monthly rate applies to all rooms.</p>
+                <p className="muted">
+                  Minimum rental duration: {minimumMonthlyDuration}{" "}
+                  {minimumMonthlyDuration === 1 ? "month" : "months"}.{" "}
+                  {isWholeListing
+                    ? "Fixed monthly rate for the entire unit."
+                    : "One fixed monthly rate applies to all rooms."}
+                </p>
               </section>
               <section className="detail-section" id="facilities">
                 <div className="detail-section-heading">
