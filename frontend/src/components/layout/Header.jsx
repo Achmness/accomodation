@@ -21,11 +21,7 @@ function Header({ user, onLogout }) {
       <div className="container header-inner">
         <Link to="/" className="logo">
           <LogoMark />
-          <span>
-            Staybnb
-            <br />
-            Real Estate
-          </span>
+          <span>Staybnb</span>
         </Link>
         {isBrowse ? (
           <form

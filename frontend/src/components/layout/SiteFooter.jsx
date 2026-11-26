@@ -36,11 +36,7 @@ function SiteFooter() {
       </div>
       <div className="footer-brand" aria-hidden="true">
         <LogoMark />
-        <span>
-          Staybnb
-          <br />
-          Real Estate
-        </span>
+        <span>Staybnb</span>
       </div>
       <div className="container footer-bottom">
         <span>© 2026 Staybnb</span>

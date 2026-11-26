@@ -28,8 +28,10 @@ function DetailPage({ user }) {
   const [rentalDuration, setRentalDuration] = useState(1);
   const [selectedRoom, setSelectedRoom] = useState("");
   const [guestCount, setGuestCount] = useState(1);
+  const [activeSection, setActiveSection] = useState("rooms");
   const property = data?.property;
   const isWholeListing = property?.type === "House" || property?.type === "Apartment";
+  const isPropertyAvailable = property?.status === "active" && property.available > 0;
   const ownerName = property?.owner_name?.trim() || "Property owner";
   const monthlyPricingRows = (property?.rental_pricing || []).filter((price) => price.period === "monthly");
   const monthlyPricing = monthlyPricingRows.find((price) => price.room_id == null) || monthlyPricingRows[0];
@@ -90,6 +92,21 @@ function DetailPage({ user }) {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [focusBookingRoom, galleryOpen, selectedRoom]);
+  useEffect(() => {
+    if (!property || !("IntersectionObserver" in window)) return undefined;
+    const sections = document.querySelectorAll(".detail-main > section[id]");
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((first, second) => first.boundingClientRect.top - second.boundingClientRect.top);
+        if (visible[0]) setActiveSection(visible[0].target.id);
+      },
+      { rootMargin: "-100px 0px -65% 0px", threshold: 0 },
+    );
+    sections.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, [property?.id]);
   if (loading) return <main className="page-loading">Loading property…</main>;
   if (error)
     return (
@@ -148,27 +165,54 @@ function DetailPage({ user }) {
               <div>
                 <span className="property-type">
                   {property.type}
-                  {property.status !== "active" ? " · Inactive" : ""}
                 </span>
                 <h1>{property.name}</h1>
                 <p className="property-location">
-                  {[property.address, property.city].filter(Boolean).join(", ")}
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 21s7-6.1 7-12a7 7 0 1 0-14 0c0 5.9 7 12 7 12Z" />
+                    <circle cx="12" cy="9" r="2.25" />
+                  </svg>
+                  <span>{[property.address, property.city].filter(Boolean).join(", ")}</span>
                 </p>
+              </div>
+              <div className="detail-heading-actions">
+                <p className="detail-heading-price">
+                  {monthlyRate == null || !Number.isFinite(Number(monthlyRate))
+                    ? "Contact for rate"
+                    : formatPrice(monthlyRate)}
+                  {monthlyRate != null && Number.isFinite(Number(monthlyRate)) && (
+                    <small>
+                      / {property.type === "Dormitory" ? "person / month" : "month"}
+                    </small>
+                  )}
+                </p>
+                <span
+                  className={`property-availability ${isPropertyAvailable ? "is-available" : "is-unavailable"}`}
+                >
+                  {isPropertyAvailable ? "Available" : "Unavailable"}
+                </span>
+                <a className="btn btn-accent btn-sm" href="#owner">
+                  Contact owner
+                </a>
               </div>
             </div>
           </header>
           <nav className="detail-tabs" aria-label="Property information">
             {[
-              ["location", "Location"],
+              ["rooms", isWholeListing ? "Property information" : "Room information"],
               ["photos", "Photos"],
-              ["prices", "Prices"],
               ["facilities", "Facilities"],
               ["rules", "Rules"],
-              ["rooms", isWholeListing ? "Property information" : "Room information"],
               ["about", "About"],
-              ["owner", "Owner"],
+              ["location", "Location"],
             ].map(([id, label]) => (
-              <a key={id} href={`#${id}`}>
+              <a
+                key={id}
+                href={`#${id}`}
+                className={activeSection === id ? "is-active" : ""}
+                aria-current={activeSection === id ? "location" : undefined}
+                onClick={() => setActiveSection(id)}
+              >
                 {label}
               </a>
             ))}
@@ -263,24 +307,7 @@ function DetailPage({ user }) {
                   </div>
                 )}
               </section>
-              <section className="detail-section" id="prices">
-                <div className="detail-section-heading">
-                  <div>
-                <span className="eyebrow">Rental rates</span>
-                    <h2>Prices</h2>
-                  </div>
-                </div>
-                <p className="detail-price-large">
-                  {monthlyRate == null || !Number.isFinite(Number(monthlyRate)) ? "Contact the owner for the current rate" : <>{property.type === "Dormitory" ? "From " : ""}{formatPrice(monthlyRate)}<small> / {property.type === "Dormitory" ? "person / month" : "month"}</small></>}
-                </p>
-                <p className="muted">
-                  Minimum rental duration: {minimumMonthlyDuration}{" "}
-                  {minimumMonthlyDuration === 1 ? "month" : "months"}.{" "}
-                  {isWholeListing
-                    ? "Fixed monthly rate for the entire unit."
-                    : "One fixed monthly rate applies to all rooms."}
-                </p>
-              </section>
+
               <section className="detail-section" id="facilities">
                 <div className="detail-section-heading">
                   <div>

@@ -25,15 +25,26 @@
 }
 
 .detail-heading-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 1.5rem;
+  gap: 2rem;
 }
 
 .detail-heading .property-type {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   margin-bottom: 0.5rem;
+  padding: 0.28rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--color-bg-soft);
+  color: var(--color-primary);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .detail-heading h1 {
@@ -41,11 +52,59 @@
 }
 
 .detail-heading .property-location {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
   margin-top: 0.55rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.property-location svg {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.detail-heading-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.detail-heading-actions .btn {
+  white-space: nowrap;
+}
+
+.property-availability {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg-soft);
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.property-availability.is-available {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .detail-heading-price {
   flex: 0 0 auto;
+  margin: 0;
   font-size: 1.4rem;
   font-weight: 700;
   text-align: right;
@@ -53,7 +112,8 @@
 }
 
 .detail-heading-price small {
-  display: block;
+  display: inline;
+  margin-left: 0.25rem;
   color: var(--muted);
   font-size: 0.78rem;
   font-weight: 400;
@@ -64,8 +124,10 @@
   top: 84px;
   z-index: 20;
   display: flex;
+  min-width: 0;
   gap: 1.5rem;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   border-bottom: 1px solid var(--line);
   background: var(--cream);
   scrollbar-width: thin;
@@ -87,6 +149,11 @@
 .detail-tabs a:focus-visible {
   border-bottom-color: var(--brand);
   color: var(--brand);
+}
+
+.detail-tabs a.is-active {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-primary);
 }
 
 .detail-layout {
@@ -448,9 +515,13 @@
     width: min(100% - 1rem, 1320px);
   }
   .detail-heading-row {
-    align-items: flex-start;
-    flex-direction: column;
+    grid-template-columns: 1fr;
+    align-items: start;
     gap: 0.6rem;
+  }
+  .detail-heading-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
   }
   .detail-heading-price {
     text-align: left;
