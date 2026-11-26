@@ -147,38 +147,44 @@
 }
 
 .detail-description {
-  margin-top: 1.2rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--line);
+  margin: 0;
   white-space: pre-line;
 }
 
 .detail-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
   list-style: none;
 }
 
 .detail-list li {
-  position: relative;
-  padding: 0.7rem 0.85rem 0.7rem 2rem;
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.875rem;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--white);
+  border-radius: 999px;
+  background: var(--color-bg-soft);
+  overflow-wrap: anywhere;
 }
 
 .detail-list li::before {
-  position: absolute;
-  left: 0.8rem;
-  color: var(--brand);
+  flex: 0 0 auto;
+  color: var(--color-accent);
   content: "✓";
   font-weight: 700;
 }
 
 .detail-list--rules li::before {
   content: "•";
-  font-size: 1.2rem;
+  font-size: 1rem;
+}
+
+.detail-empty {
+  margin: 0;
+  padding: 0.25rem 0;
 }
 
 .owner-card {

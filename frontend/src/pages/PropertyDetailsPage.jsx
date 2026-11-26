@@ -164,7 +164,8 @@ function DetailPage({ user }) {
               ["prices", "Prices"],
               ["facilities", "Facilities"],
               ["rules", "Rules"],
-              ["rooms", "Room information"],
+              ["rooms", isWholeListing ? "Property information" : "Room information"],
+              ["about", "About"],
               ["owner", "Owner"],
             ].map(([id, label]) => (
               <a key={id} href={`#${id}`}>
@@ -258,28 +259,21 @@ function DetailPage({ user }) {
                     ))}
                   </ul>
                 ) : (
-                  <p className="muted">
+                  <p className="muted detail-empty">
                     Facilities have not been provided yet.
                   </p>
                 )}
-                <p className="detail-description">
-                  {property.description ||
-                    "No additional property description has been provided."}
+              </section>
+              <section className="detail-section" id="about">
+                <div className="detail-section-heading">
+                  <div>
+                    <span className="eyebrow">Get to know the listing</span>
+                    <h2>About this property</h2>
+                  </div>
+                </div>
+                <p className={property.description ? "detail-description" : "muted detail-empty"}>
+                  {property.description || "No additional property description has been provided."}
                 </p>
-                <dl className="detail-facts">
-                  <div>
-                    <dt>Property type</dt>
-                    <dd>{property.type}</dd>
-                  </div>
-                  <div>
-                    <dt>Address</dt>
-                    <dd>
-                      {[property.address, property.city]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </dd>
-                  </div>
-                </dl>
               </section>
               <section className="detail-section" id="rules">
                 <div className="detail-section-heading">
@@ -295,7 +289,7 @@ function DetailPage({ user }) {
                     ))}
                   </ul>
                 ) : (
-                  <p className="muted">
+                  <p className="muted detail-empty">
                     House rules have not been provided yet. Please ask the owner
                     if you have questions.
                   </p>
