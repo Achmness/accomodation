@@ -384,7 +384,7 @@ function PropertyManager({
         <div className="acc-panel-body">
           {canDetails ? (
             <form className="acc-photo-upload" onSubmit={submitPhotos}>
-              <label>
+              <label className="acc-photo-files">
                 Property photos
                 <input
                   name="images"
@@ -393,7 +393,6 @@ function PropertyManager({
                   multiple
                   required
                 />
-                <small>JPG, PNG or WEBP. Each photo up to 4 MB.</small>
               </label>
               <label>
                 Category
@@ -414,12 +413,15 @@ function PropertyManager({
                   maxLength="160"
                   value={photoCaption}
                   onChange={(event) => setPhotoCaption(event.target.value)}
-                  placeholder="Optional caption for the selected photos"
+                  placeholder="Optional caption..."
                 />
               </label>
               <button className="btn btn-accent" disabled={busy}>
                 Upload photos
               </button>
+              <small className="acc-photo-upload-help">
+                JPG, PNG or WEBP. Each photo up to 4 MB.
+              </small>
             </form>
           ) : (
             <p className="muted">You do not have permission to change this property's photos.</p>
@@ -429,39 +431,48 @@ function PropertyManager({
             <div className="acc-photo-grid">
               {property.images.map((photo) => (
                 <figure className="acc-photo" key={photo.id}>
-                  <img
-                    src={photo.url}
-                    alt={photo.caption || `${photo.category} photo of ${property.name}`}
-                    loading="lazy"
-                  />
+                  <div className="acc-photo-media">
+                    <span className="acc-photo-fallback" aria-hidden="true">
+                      Photo unavailable
+                    </span>
+                    {photo.url ? (
+                      <img
+                        src={photo.url}
+                        alt={photo.caption || `${photo.category} photo of ${property.name}`}
+                        loading="lazy"
+                        onError={(event) => event.currentTarget.classList.add("is-broken")}
+                      />
+                    ) : null}
+                  </div>
                   <figcaption>
-                    <div className="acc-photo-meta">
-                      {photo.is_cover && <span className="acc-cover-tag">Cover</span>}
-                      {canDetails ? (
-                        <select
-                          value={photo.category}
-                          aria-label="Photo category"
-                          onChange={(event) =>
-                            onPhotoUpdate(
-                              property.id,
-                              { image_id: photo.id, category: event.target.value },
-                              "PATCH",
-                            )
-                          }
-                        >
-                          {PHOTO_CATEGORIES.map(([value, label]) => (
-                            <option key={value} value={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span>{photo.category}</span>
-                      )}
-                    </div>
                     {photo.caption && <p>{photo.caption}</p>}
-                    {canDetails && (
-                      <div className="acc-photo-actions">
+                    <div className="acc-photo-footer">
+                      <div className="acc-photo-meta">
+                        {photo.is_cover && <span className="acc-cover-tag">Cover</span>}
+                        {canDetails ? (
+                          <select
+                            value={photo.category}
+                            aria-label="Photo category"
+                            onChange={(event) =>
+                              onPhotoUpdate(
+                                property.id,
+                                { image_id: photo.id, category: event.target.value },
+                                "PATCH",
+                              )
+                            }
+                          >
+                            {PHOTO_CATEGORIES.map(([value, label]) => (
+                              <option key={value} value={value}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span>{photo.category}</span>
+                        )}
+                      </div>
+                      {canDetails && (
+                        <div className="acc-photo-actions">
                         {!photo.is_cover && (
                           <button
                             type="button"
@@ -487,8 +498,9 @@ function PropertyManager({
                         >
                           Remove
                         </button>
-                      </div>
-                    )}
+                        </div>
+                      )}
+                    </div>
                   </figcaption>
                 </figure>
               ))}
