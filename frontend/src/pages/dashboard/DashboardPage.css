@@ -235,16 +235,23 @@ form.inline select {
 
 @media (max-width: 960px) {
   .dash {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .side {
     position: static;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
     height: auto;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
   }
   .side nav {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     grid-auto-flow: column;
     overflow-x: auto;
   }
@@ -594,5 +601,278 @@ form.inline select {
 @media(max-width:760px) {
   .room-photo-upload {
     grid-column:1/-1;
+  }
+}
+
+/* Owner sidebar buttons, shared status badges, modals and admin atlas. */
+
+.side nav button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.7rem 1rem;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--on-primary-muted);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease;
+}
+
+.side nav button:hover {
+  background: var(--on-primary-faint);
+  color: var(--on-primary);
+}
+
+.side nav button.on {
+  background: var(--on-primary-faint);
+  color: var(--on-primary);
+  box-shadow: inset 3px 0 0 var(--color-accent-soft);
+}
+
+.side-nav-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.side-nav-label svg {
+  flex: 0 0 auto;
+  opacity: 0.85;
+}
+
+.side nav button.on .side-nav-label svg {
+  color: var(--color-accent-soft);
+  opacity: 1;
+}
+
+.side nav button em {
+  min-width: 22px;
+  padding: 0 0.4rem;
+  border-radius: 99px;
+  background: var(--color-accent);
+  color: var(--on-primary);
+  font-size: 0.72rem;
+  font-style: normal;
+  text-align: center;
+}
+
+.dash-subtitle {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.18rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.status-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-paid,
+.status-approved,
+.status-active,
+.status-available,
+.status-answered {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.status-pending,
+.status-maintenance,
+.status-new {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.status-overdue,
+.status-failed,
+.status-declined,
+.status-cancelled,
+.status-expired,
+.status-inactive {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.status-occupied,
+.status-refunded,
+.status-neutral,
+.status-admin,
+.status-owner,
+.status-staff,
+.status-seeker {
+  border-color: var(--line);
+  background: var(--color-bg-soft);
+  color: var(--color-text-soft);
+}
+
+.dash-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 2rem 1rem;
+  overflow-y: auto;
+  background: rgba(43, 26, 15, 0.55);
+}
+
+.dash-modal-card {
+  width: min(760px, 100%);
+  margin: auto;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: 0 30px 80px rgba(43, 26, 15, 0.35);
+}
+
+.dash-modal-card--wide {
+  width: min(1080px, 100%);
+}
+
+.dash-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 1.4rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--color-bg-soft);
+}
+
+.dash-modal-head .eyebrow {
+  margin-bottom: 0.4rem;
+}
+
+.dash-modal-head h2 {
+  margin: 0;
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+}
+
+.dash-modal-head p {
+  margin-top: 0.3rem;
+  font-size: 0.85rem;
+}
+
+.dash-modal-close {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dash-modal-close:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent-dark);
+}
+
+.dash-modal-body {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem 1.4rem 1.4rem;
+}
+
+.dash-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.dash-modal-card .editor-form {
+  margin: 0;
+  padding: 1.4rem;
+  border: 0;
+  box-shadow: none;
+}
+
+.atlas-panel .section-heading {
+  margin-bottom: 1rem;
+}
+
+.atlas-panel .map-frame {
+  margin-bottom: 1.25rem;
+}
+
+.atlas-panel .atlas-list {
+  display: grid;
+  max-height: 360px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+
+.atlas-panel .atlas-row small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+@media (max-width: 960px) {
+  .side nav button {
+    width: auto;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 760px) {
+  .dash-modal {
+    padding: 1rem 0.6rem;
+  }
+  .dash-modal-card {
+    border-radius: 16px;
+  }
+  .dash-modal-card .editor-form {
+    padding: 1rem;
+  }
+  .dash-modal-body {
+    padding: 1rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .dash-modal-head {
+    padding: 1rem;
+  }
+  .dash-modal-actions .btn {
+    flex: 1 1 calc(50% - 0.5rem);
   }
 }

@@ -1,5 +1,5 @@
 import "./PropertiesPage.css";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useRef, useState } from "react";
 import { api } from "../services/api.js";
 import useLoad from "../hooks/useLoad.js";
@@ -10,6 +10,7 @@ import GalleryModal from "../components/property/GalleryModal.jsx";
 import { formatPrice } from "../utils/app.js";
 
 function BrowsePage({ user }) {
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [hoveredPropertyId, setHoveredPropertyId] = useState(null);
   const [activeProperty, setActiveProperty] = useState(null);
@@ -35,6 +36,12 @@ function BrowsePage({ user }) {
     } finally {
       if (requestId === openingRequest.current) setOpeningPropertyId(null);
     }
+  };
+  const requestRoom = (room) => {
+    if (!activeProperty || (activeProperty.type === "House" ? activeProperty.available < 1 : !room || room.status !== "available")) return;
+    const propertyId = activeProperty.id;
+    setActiveProperty(null);
+    navigate(`/properties/${propertyId}`, { state: activeProperty.type === "House" ? { requestHouse: true } : { requestRoomId: room.id } });
   };
   if (error)
     return (
@@ -260,6 +267,7 @@ function BrowsePage({ user }) {
           user={user}
           startTab={modalTab}
           onClose={() => setActiveProperty(null)}
+          onRequestRoom={requestRoom}
         />
       )}
       <SiteFooter />

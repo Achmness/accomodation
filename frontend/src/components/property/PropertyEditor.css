@@ -180,6 +180,18 @@
   box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
+.editor-form .form-error {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--color-danger);
+  border-radius: 10px;
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .editor-form .form-grid input[type="file"] {
   padding: 0.45rem;
 }

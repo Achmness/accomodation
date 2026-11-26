@@ -64,6 +64,10 @@ class Accommodation(models.Model):
     address = models.CharField(max_length=200, blank=True, default="")
     city = models.CharField(max_length=80, blank=True, default="")
     price = models.PositiveIntegerField(default=0)
+    # House-level occupancy and layout; for room-based properties, room-level fields apply.
+    max_occupants = models.PositiveSmallIntegerField(default=1)
+    bedrooms = models.PositiveSmallIntegerField(default=0)
+    bathrooms = models.PositiveSmallIntegerField(default=0)
     lat = models.FloatField(null=True, blank=True)
     lng = models.FloatField(null=True, blank=True)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="active")
@@ -94,6 +98,7 @@ class Accommodation(models.Model):
                 condition=Q(lng__isnull=True) | Q(lng__gte=-180, lng__lte=180),
                 name="accom_lng_valid",
             ),
+            models.CheckConstraint(condition=Q(max_occupants__gte=1), name="accom_capacity_positive"),
         ]
 
     def __str__(self):
@@ -105,7 +110,11 @@ class Room(models.Model):
 
     accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="rooms", db_index=False)
     label = models.CharField(max_length=40)
+    description = models.CharField(max_length=1000, blank=True, default="")
     price = models.PositiveIntegerField(default=0)
+    max_occupants = models.PositiveSmallIntegerField(default=1)
+    bedrooms = models.PositiveSmallIntegerField(default=0)
+    bathrooms = models.PositiveSmallIntegerField(default=0)
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="available")
 
     class Meta:
@@ -116,6 +125,7 @@ class Room(models.Model):
                 condition=Q(status__in=("available", "occupied", "maintenance")),
                 name="room_status_valid",
             ),
+            models.CheckConstraint(condition=Q(max_occupants__gte=1), name="room_capacity_positive"),
         ]
 
 
@@ -211,7 +221,7 @@ class Inquiry(models.Model):
 
 
 class Booking(models.Model):
-    STATUS_CHOICES = [(status, status.title()) for status in ("pending", "approved", "declined")]
+    STATUS_CHOICES = [(status, status.title()) for status in ("pending", "approved", "declined", "cancelled", "completed", "terminated")]
     RENTAL_PERIOD_CHOICES = [(period, period.title()) for period in ("daily", "weekly", "monthly")]
     FIRST_DUE_CHOICES = [(value, value.replace("_", " ").title()) for value in ("before_move_in", "on_move_in")]
 
@@ -240,7 +250,7 @@ class Booking(models.Model):
         ]
         constraints = [
             models.CheckConstraint(
-                condition=Q(status__in=("pending", "approved", "declined")),
+                condition=Q(status__in=("pending", "approved", "declined", "cancelled", "completed", "terminated")),
                 name="booking_status_valid",
             ),
             models.CheckConstraint(condition=Q(rental_period__in=("daily", "weekly", "monthly")), name="booking_period_valid"),

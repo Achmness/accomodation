@@ -290,6 +290,21 @@ three sections: image, information, and pricing.
 - Dashboard .panel, .manage-card, and .tile styles use
   warm-ivory panels against a warm-cream or sand-beige canvas.
 - Occupancy states continue to use semantic status colors.
+- Owner accommodation cards (.acc-card) are vertical warm-ivory cards in
+  an auto-fill grid with a 300px minimum. Every card uses a fixed 16:10
+  .acc-card-media frame; the cover image fills it with
+  object-fit: cover and object-position: center, and a missing cover
+  renders the same-size placeholder instead of collapsing the card.
+  Title and location text are clamped to two lines with reserved
+  min-heights, and the body flexes so statistics and actions align
+  across a row and cards keep equal height. Status badges sit over the
+  media at the top-left.
+- Owner card actions are limited to View, Edit, Manage
+  rooms/units/listing, and Delete. Property photos live in the
+  management modal's Photos tab and location lives in the Edit form, so
+  the former Photos and Update location card buttons are intentionally
+  absent. Keep the four actions wrapped, left-aligned, and small
+  (.btn-sm sizing) rather than stretching them across the card.
 Modals and gallery
 The property page includes a property-details modal style
 (.property-modal selectors remain in PropertyDetailsPage.css), but
@@ -305,6 +320,21 @@ open the full view on their matching tab (Photos, Prices, Reviews, or
 Info). Photo previews and View all photos
 open the photos-only view, which keeps the header, categories, grid,
 and image viewer but omits the property-details tabs.
+
+Owner room management reuses the shared dashboard dialog (.dash-modal)
+instead of expanding a section inside the page. The dialog card
+(.acc-manager-card) caps at calc(100vh - 4rem) and the manager column
+uses flex with min-height: 0, so the header and tab strip stay fixed
+while .acc-manager-scroll scrolls its own body (overflow-y: auto,
+overscroll-behavior: contain). Opening it must not scroll or jump the
+underlying page: lock body scrolling, close on Escape, backdrop click,
+and the header close button, and restore focus/scroll on close. The
+header shows the property name, address, type, room count, and monthly
+rent; tabs remain Rooms, Photos, Rental pricing, Amenities & rules, and
+Staff access, with tabs scrolling horizontally rather than overflowing
+at narrow widths. On small screens the card shrinks to
+calc(100vh - 2rem) and keeps the same fixed-header/scroll-body
+behavior.
 Tables
 The admin overview uses a real HTML table (.table) for recent
 accounts. It has collapsed borders, muted small headers, and row
@@ -406,6 +436,30 @@ Use a warm-cream or soft-beige dashboard canvas, warm-ivory content
 panels, and a persistent dark-brown sidebar on desktop. Terracotta may
 highlight the main action or selected navigation item; semantic status
 colors remain reserved for statuses.
+
+Owner accommodation cards follow the fixed 16:10 media and equal-height
+rules above, with only View, Edit, Manage rooms/units/listing, and
+Delete actions. Manage opens the room manager in a scrollable dialog
+rather than inline. The Add Room form omits a manual Availability
+selector: new rooms start available, and the form asks for name/number,
+optional description, maximum occupants, monthly price (optional, with
+the property rent as fallback), plus Apartment bedrooms/bathrooms.
+Boarding House rooms default to one occupant and Dormitory rooms to
+four; the owner may raise capacity up to 30. The form uses a two-column
+grid that collapses to one column and must not introduce horizontal
+overflow inside the dialog. Rental pricing defaults to Monthly, one
+minimum period, and First due before move-in, and its copy states
+whether a rate applies to the whole property or one room, that
+whole-property rates cover entire-house bookings and the public
+listing, that room bookings use the room rate or room monthly price,
+that Dormitory totals multiply by occupants, and that Boarding
+House/Apartment totals apply once per booking.
+
+Property location editing keeps City read-only at Minglanilla and shows
+an inline role="alert" error when the city or a map pin fails the
+service-area check; the save request is blocked until it passes. The
+frontend envelope mirrors the backend's conservative
+SERVICE_AREA_BOUNDS, which is not an exact municipal-boundary polygon.
 Staff dashboard
 Staff use the same dashboard layout but see assigned properties and the
 controls enabled for their property permissions. The JSX may hide
@@ -462,6 +516,12 @@ than one centralized breakpoint scale.
   fills the viewport with reduced outer padding; installment/payment
   rows stack; dashboard forms and actions wrap; home value and CTA
   sections become single-column.
+- Owner accommodations: the card grid drops to one column as space
+  narrows, but each card keeps the 16:10 media frame and equal-height
+  body. The room manager dialog uses the viewport minus outer padding,
+  keeps its header/close control visible, scrolls only its body, and
+  its tabs scroll horizontally. The Add Room grid collapses to one
+  column, and no control may force horizontal page overflow at 320--390px.
 - Motion/accessibility: global :focus-visible outline is
   enabled. prefers-reduced-motion: reduce disables transitions and
   smooth scrolling in app.css.
@@ -498,6 +558,10 @@ responsive payment layout.
   src/pages/dashboard/DashboardPage.css             Dashboard shell/sidebar, role
 hooks, page grids, forms,
 accommodation/room cards.
+
+  src/components/dashboard/Accommodations.css      Owner property cards, fixed
+media/placeholder, manager dialog and
+scroll body, Add Room form, room rows.
 
   src/components/layout/Header.css                  Sticky header, navigation, search,
 filter controls, mobile menu.

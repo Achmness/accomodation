@@ -12,10 +12,23 @@ const emptyProperty = {
   address: "",
   city: "Minglanilla",
   price: "",
+  max_occupants: 1,
+  bedrooms: 0,
+  bathrooms: 0,
   lat: "",
   lng: "",
   status: "active",
   featured: false,
+};
+
+// Mirrors the backend service-area envelope. It rejects pins that are clearly
+// outside Minglanilla; it is not an exact municipal-boundary polygon.
+const SERVICE_AREA = {
+  city: "Minglanilla",
+  latMin: 10.16,
+  latMax: 10.32,
+  lngMin: 123.66,
+  lngMax: 123.84,
 };
 
 function PropertyEditor({
@@ -34,12 +47,44 @@ function PropertyEditor({
   const [photos, setPhotos] = useState([]);
   const [photoCategory, setPhotoCategory] = useState("general");
   const [photoCaption, setPhotoCaption] = useState("");
+  const [locationError, setLocationError] = useState("");
   const canEditDetails = !property || property.permissions?.details;
   const canEditLocation = !property || property.permissions?.location;
   const canManage = !property || property.permissions?.manage;
   const set = (key, value) => setValues((old) => ({ ...old, [key]: value }));
   const submit = (event) => {
     event.preventDefault();
+    setLocationError("");
+    const city = String(values.city || "").trim();
+    if (city && city.toLowerCase() !== SERVICE_AREA.city.toLowerCase()) {
+      setLocationError(
+        "Staybnb only serves Minglanilla, Cebu. Change the city to Minglanilla before saving.",
+      );
+      return;
+    }
+    const hasLat = values.lat !== "" && values.lat != null;
+    const hasLng = values.lng !== "" && values.lng != null;
+    if (hasLat !== hasLng) {
+      setLocationError("Enter both latitude and longitude, or leave both blank.");
+      return;
+    }
+    if (hasLat && hasLng) {
+      const lat = Number(values.lat);
+      const lng = Number(values.lng);
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        lat < SERVICE_AREA.latMin ||
+        lat > SERVICE_AREA.latMax ||
+        lng < SERVICE_AREA.lngMin ||
+        lng > SERVICE_AREA.lngMax
+      ) {
+        setLocationError(
+          "Choose a map pin inside Minglanilla, Cebu. The selected point is outside the service area.",
+        );
+        return;
+      }
+    }
     const form = new FormData();
     Object.entries(values).forEach(([key, value]) => {
       if (
@@ -123,6 +168,11 @@ function PropertyEditor({
                 onChange={(event) => set("price", event.target.value)}
               />
             </label>
+            {values.type === "House" && <>
+              <label>Maximum occupants<input type="number" min="1" max="30" value={values.max_occupants ?? 1} onChange={(event) => set("max_occupants", event.target.value)} required /></label>
+              <label>Bedrooms<input type="number" min="0" value={values.bedrooms ?? 0} onChange={(event) => set("bedrooms", event.target.value)} /></label>
+              <label>Bathrooms<input type="number" min="0" value={values.bathrooms ?? 0} onChange={(event) => set("bathrooms", event.target.value)} /></label>
+            </>}
             <label>
               Address
               <input
@@ -250,7 +300,10 @@ function PropertyEditor({
                 min="-90"
                 max="90"
                 value={values.lat ?? ""}
-                onChange={(event) => set("lat", event.target.value)}
+                onChange={(event) => {
+                  setLocationError("");
+                  set("lat", event.target.value);
+                }}
               />
             </label>
             <label>
@@ -261,7 +314,10 @@ function PropertyEditor({
                 min="-180"
                 max="180"
                 value={values.lng ?? ""}
-                onChange={(event) => set("lng", event.target.value)}
+                onChange={(event) => {
+                  setLocationError("");
+                  set("lng", event.target.value);
+                }}
               />
             </label>
           </>
@@ -273,11 +329,21 @@ function PropertyEditor({
               lat={values.lat}
               lng={values.lng}
               onPick={(lat, lng) => {
+                setLocationError("");
                 set("lat", lat.toFixed(6));
                 set("lng", lng.toFixed(6));
               }}
             />
+            <small>
+              Staybnb currently serves Minglanilla, Cebu only. Pins outside the
+              service area are rejected when you save.
+            </small>
           </div>
+        )}
+        {locationError && (
+          <p className="form-error wide-field" role="alert">
+            {locationError}
+          </p>
         )}
         {canManage && (
           <label>

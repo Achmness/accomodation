@@ -17,3 +17,358 @@
     flex-wrap: wrap;
   }
 }
+
+/* Owner request management: tabs, cards, detail modal and inquiries. */
+
+.req-panel {
+  min-width: 0;
+  margin-bottom: 1.25rem;
+}
+
+.req-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+
+.req-panel-head h2 {
+  margin: 0;
+}
+
+.req-panel-head p {
+  margin-top: 0.25rem;
+  font-size: 0.82rem;
+}
+
+.req-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.req-search,
+.req-sort {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.req-search input,
+.req-sort select {
+  min-height: 40px;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.83rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.req-search input {
+  min-width: 210px;
+}
+
+.req-search input:focus,
+.req-sort select:focus {
+  border-color: var(--color-accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.req-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.req-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.req-tabs button:hover {
+  background: var(--color-bg-soft);
+  color: var(--ink);
+}
+
+.req-tabs button.is-active {
+  border-color: var(--color-accent-soft);
+  background: var(--accent-tint);
+  color: var(--color-accent-dark);
+  font-weight: 700;
+}
+
+.req-tabs em {
+  min-width: 20px;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--color-bg-soft);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-style: normal;
+  text-align: center;
+}
+
+.req-tabs button.is-active em {
+  background: var(--color-accent);
+  color: var(--on-primary);
+}
+
+.req-list {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.req-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+
+.req-card:hover {
+  border-color: var(--color-accent-soft);
+}
+
+.req-card-main {
+  display: grid;
+  flex: 1;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.req-card-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.req-card-title strong {
+  min-width: 0;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.req-card-property {
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.req-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.2rem;
+}
+
+.req-facts div {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.req-facts dt {
+  color: var(--muted);
+  font-size: 0.67rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.req-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.req-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  max-width: 280px;
+}
+
+.req-card-actions .btn {
+  min-height: 34px;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.74rem;
+}
+
+.req-empty {
+  display: grid;
+  justify-items: start;
+  gap: 0.4rem;
+}
+
+.req-inquiries .req-panel-head {
+  flex-wrap: wrap;
+}
+
+.req-inquiries .req-tabs {
+  margin-bottom: 0;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.inquiry-card {
+  background: var(--color-bg-soft);
+}
+
+.inquiry-message {
+  color: var(--color-text-soft);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.req-detail-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.req-detail-status small {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.req-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--color-bg-soft);
+}
+
+.req-detail-grid div {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.req-detail-grid dt {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.req-detail-grid dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+
+.req-detail-grid dd a {
+  color: var(--color-accent-dark);
+  text-decoration: underline;
+}
+
+.req-detail-note {
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.req-detail-note span {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.req-detail-note p {
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 960px) {
+  .req-panel-head {
+    flex-direction: column;
+  }
+  .req-card {
+    flex-direction: column;
+  }
+  .req-card-actions {
+    justify-content: flex-start;
+    max-width: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .req-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .req-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .req-search input {
+    min-width: 0;
+    width: 100%;
+  }
+  .req-toolbar {
+    width: 100%;
+  }
+  .req-tabs {
+    max-width: 100%;
+  }
+  .req-search,
+  .req-sort {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .req-detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .req-card {
+    padding: 0.8rem;
+  }
+  .req-card-actions {
+    width: 100%;
+    min-width: 0;
+  }
+  .req-card-actions .btn {
+    flex: 1 1 calc(50% - 0.4rem);
+    min-width: 0;
+  }
+}

@@ -142,7 +142,17 @@ Tabs are Prices, Photos, Reviews, Info, and Map. Photos show category counts and
 
 ### Rental pricing editor
 
-`RentalPricingEditor({property})` loads `/api/properties/{property.id}/pricing/`, submits a new pricing row via POST, and deactivates by DELETE with the row ID. Its form accepts property/room, daily/weekly/monthly period, PHP price, minimum duration, and first installment due option. `DashboardPage` renders it below the property editor when the property permissions allow details or management. Server validation is authoritative.
+`RentalPricingEditor({property})` loads `/api/properties/{property.id}/pricing/`, submits a new pricing row via POST, and deactivates by DELETE with the row ID. Its form accepts a whole-property or room scope, daily/weekly/monthly period, PHP price, minimum duration, and first installment due option. The form defaults to Monthly, one minimum period, and First due before move-in. Rows display the scope, period, per-period price, minimum duration, and due timing. The copy explains that whole-property rates are used for entire-house bookings and the public listing, room bookings use the room rate or room monthly price, Dormitory totals multiply by occupants, and Boarding House/Apartment totals apply once per booking. `DashboardPage` renders it in the property management modal when the property permissions allow details or management. Server validation is authoritative.
+
+### Accommodation cards and room manager
+
+`Accommodations` renders a responsive portfolio grid. Each property card has a fixed 16:10 media frame with `object-fit: cover`, a same-size placeholder when no cover exists, clamped title/location text, and aligned statistics/actions so rows stay the same height. Card actions are View, Edit, Manage rooms/units/listing, and Delete. The former Photos and Update location card buttons were removed; property photos stay in the management modal's Photos tab, and location stays in Edit property.
+
+Clicking Manage rooms/units/listing opens `PropertyManager` inside the shared `.dash-modal` dialog instead of inserting a section above the list. The dialog shows the property name, address, type, room count, and monthly rent, with a fixed header and close button. Its body scrolls independently, locks page scrolling while open, closes on Escape or backdrop click, and keeps the existing Rooms, Photos, Rental pricing, Amenities & rules, and Staff access tabs. Room add/edit/delete, room-photo upload, and all existing API calls are unchanged.
+
+The Add Room form no longer includes a manual Availability selector. New rooms start available; the form collects room name/number, optional description, maximum occupants, monthly price, and Apartment bedrooms/bathrooms. Boarding House rooms default to one occupant, Dormitory rooms to four, and the price field is optional with the property monthly rent shown as the fallback. Labels, helper text, required/min/max validation, and a two-column grid that collapses to one column keep the form within the modal at mobile widths.
+
+`PropertyEditor` keeps the City field read-only at Minglanilla and mirrors the backend service-area envelope before submission. An out-of-area city or pin shows a role="alert" message and prevents the save request; Django repeats the check. The envelope is conservative, not an exact municipal polygon.
 
 ### Payment pages
 

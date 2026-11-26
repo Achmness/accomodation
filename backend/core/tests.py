@@ -9,6 +9,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 
 from django.test import Client, TestCase
+from django.utils import timezone
 
 from .models import Accommodation, Booking, Inquiry, Payment, PaymentReceipt, PaymentSchedule, PropertyImage, RentalPricing, Review, Room, StaffAssignment, StaffPermission, User
 from .rental import add_months, create_installment_schedule
@@ -29,7 +30,7 @@ class StaybnbApiTests(TestCase):
             owner=self.owner,
             name="Sample House",
             type="Boarding house",
-            city="Cebu City",
+            city="Minglanilla",
             price=5000,
             lat=10.3,
             lng=123.9,
@@ -120,6 +121,97 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Booking.objects.count(), 0)
 
+    def create_booking_request(self, accommodation, room=None, guests=1):
+        self.client.force_login(self.seeker)
+        payload = {
+            "move_in": (date.today() + timedelta(days=14)).isoformat(),
+            "guest_count": guests,
+            "rental_period": "monthly",
+            "rental_duration": 1,
+        }
+        if room:
+            payload["room_id"] = room.id
+        return self.post_json(f"/api/properties/{accommodation.id}/bookings/", payload)
+
+    def approve_booking(self, booking_id):
+        self.client.force_login(self.owner)
+        return self.post_json("/api/dashboard/requests/", {
+            "kind": "booking", "id": booking_id, "status": "approved",
+        })
+
+    def test_boarding_house_approval_reserves_whole_room_only(self):
+        self.accommodation.type = "Boarding house"
+        self.accommodation.save(update_fields=["type"])
+        self.room.max_occupants = 2
+        self.room.save(update_fields=["max_occupants"])
+        second_room = Room.objects.create(accommodation=self.accommodation, label="Room 2", price=4200, max_occupants=3)
+        request = self.create_booking_request(self.accommodation, self.room, guests=1)
+        self.assertEqual(request.status_code, 201, request.content)
+        self.assertEqual(self.approve_booking(request.json()["id"]).status_code, 200)
+        self.room.refresh_from_db()
+        second_room.refresh_from_db()
+        self.assertEqual(self.room.status, "occupied")
+        self.assertEqual(second_room.status, "available")
+        blocked = self.create_booking_request(self.accommodation, self.room, guests=1)
+        self.assertEqual(blocked.status_code, 400)
+
+    def test_dormitory_books_shared_slots_and_releases_them_on_cancellation(self):
+        self.accommodation.type = "Dormitory"
+        self.accommodation.save(update_fields=["type"])
+        self.room.max_occupants = 5
+        self.room.save(update_fields=["max_occupants"])
+        first = self.create_booking_request(self.accommodation, self.room, guests=2)
+        self.assertEqual(first.status_code, 201, first.content)
+        self.assertEqual(self.approve_booking(first.json()["id"]).status_code, 200)
+        self.room.refresh_from_db()
+        self.assertEqual(self.room.status, "available")
+        second = self.create_booking_request(self.accommodation, self.room, guests=3)
+        self.assertEqual(second.status_code, 201, second.content)
+        self.assertEqual(self.approve_booking(second.json()["id"]).status_code, 200)
+        self.room.refresh_from_db()
+        self.assertEqual(self.room.status, "occupied")
+        full = self.create_booking_request(self.accommodation, self.room, guests=1)
+        self.assertEqual(full.status_code, 400)
+        self.client.force_login(self.owner)
+        cancelled = self.post_json("/api/dashboard/requests/", {
+            "kind": "booking", "id": first.json()["id"], "status": "cancelled",
+        })
+        self.assertEqual(cancelled.status_code, 200, cancelled.content)
+        self.room.refresh_from_db()
+        self.assertEqual(self.room.status, "available")
+
+    def test_house_booking_uses_property_capacity_and_releases_on_cancel(self):
+        house = Accommodation.objects.create(owner=self.owner, name="House A", type="House", city="Minglanilla", price=12000, max_occupants=4)
+        too_many = self.create_booking_request(house, guests=5)
+        self.assertEqual(too_many.status_code, 400)
+        request = self.create_booking_request(house, guests=4)
+        self.assertEqual(request.status_code, 201, request.content)
+        self.assertEqual(self.approve_booking(request.json()["id"]).status_code, 200)
+        self.assertEqual(self.create_booking_request(house, guests=1).status_code, 400)
+        self.client.force_login(self.owner)
+        cancelled = self.post_json("/api/dashboard/requests/", {
+            "kind": "booking", "id": request.json()["id"], "status": "cancelled",
+        })
+        self.assertEqual(cancelled.status_code, 200, cancelled.content)
+        detail = self.client.get(f"/api/properties/{house.id}/").json()["property"]
+        self.assertEqual(detail["available"], 1)
+
+    def test_apartment_units_are_independently_reserved(self):
+        self.accommodation.type = "Apartment"
+        self.accommodation.save(update_fields=["type"])
+        self.room.label = "Unit 101"
+        self.room.max_occupants = 4
+        self.room.save(update_fields=["label", "max_occupants"])
+        second = Room.objects.create(accommodation=self.accommodation, label="Unit 102", price=6000, max_occupants=3)
+        request = self.create_booking_request(self.accommodation, self.room, guests=2)
+        self.assertEqual(request.status_code, 201, request.content)
+        self.assertEqual(self.approve_booking(request.json()["id"]).status_code, 200)
+        self.room.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(self.room.status, "occupied")
+        self.assertEqual(second.status, "available")
+        self.assertEqual(self.create_booking_request(self.accommodation, self.room, guests=1).status_code, 400)
+
     def test_owner_can_review_and_approve_booking_request(self):
         self.client.force_login(self.seeker)
         response = self.post_json(
@@ -208,6 +300,117 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(len(all_images.json()["images"]), 2)
         room_images = self.client.get(f"/api/properties/{self.accommodation.id}/images/?category=room")
         self.assertEqual([image["caption"] for image in room_images.json()["images"]], ["Bedroom"])
+
+    def test_room_update_changes_label_price_status_and_monthly_pricing(self):
+        RentalPricing.objects.create(accommodation=self.accommodation, room=self.room,
+                                     period="monthly", price=Decimal("5000"))
+        self.client.force_login(self.owner)
+        response = self.post_json(
+            f"/api/dashboard/accommodations/{self.accommodation.id}/rooms/",
+            {"room_id": self.room.id, "label": "Suite A", "price": 7500, "status": "maintenance"},
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.room.refresh_from_db()
+        self.assertEqual(self.room.label, "Suite A")
+        self.assertEqual(self.room.price, 7500)
+        self.assertEqual(self.room.status, "maintenance")
+        pricing = RentalPricing.objects.get(accommodation=self.accommodation, room=self.room, period="monthly")
+        self.assertEqual(pricing.price, Decimal("7500.00"))
+
+    def test_booking_can_only_be_cancelled_while_pending(self):
+        booking = Booking.objects.create(
+            accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today() + timedelta(days=14),
+        )
+        self.client.force_login(self.owner)
+        cancelled = self.post_json(
+            "/api/dashboard/requests/",
+            {"kind": "booking", "id": booking.id, "status": "cancelled"},
+        )
+        self.assertEqual(cancelled.status_code, 200, cancelled.content)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, "cancelled")
+        again = self.post_json(
+            "/api/dashboard/requests/",
+            {"kind": "booking", "id": booking.id, "status": "approved"},
+        )
+        self.assertEqual(again.status_code, 409)
+
+    def test_request_payload_includes_room_type_and_request_date(self):
+        booking = Booking.objects.create(
+            accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today() + timedelta(days=14), guest_count=2,
+        )
+        self.client.force_login(self.owner)
+        response = self.client.get("/api/dashboard/requests/")
+        self.assertEqual(response.status_code, 200)
+        item = next(row for row in response.json()["bookings"] if row["id"] == booking.id)
+        self.assertEqual(item["room_type"], "Room 1")
+        self.assertEqual(item["guest_count"], 2)
+        self.assertTrue(item["created_at"])
+        self.assertEqual(response.json()["status_counts"]["pending"], 1)
+
+    def test_owner_cannot_see_or_change_another_owners_records(self):
+        other_owner = User.objects.create_user(
+            "other@example.test", "Other Owner", "password-123", role="owner"
+        )
+        other_property = Accommodation.objects.create(owner=other_owner, name="Other House")
+        other_room = Room.objects.create(accommodation=other_property, label="Other Room", price=1000)
+        other_booking = Booking.objects.create(
+            accommodation=other_property, room=other_room, seeker=self.seeker,
+            move_in=date.today() + timedelta(days=7), rental_total_amount=Decimal("1000"),
+            status="approved",
+        )
+        schedule = PaymentSchedule.objects.create(
+            booking=other_booking, installment_number=1,
+            amount_due=Decimal("1000"), due_date=date.today(),
+        )
+        Payment.objects.create(
+            booking=other_booking, schedule=schedule, tenant=self.seeker,
+            amount=Decimal("1000"), method="cash", status="paid",
+            reference_number="OTHER-OWNER-PAID", paid_at=timezone.now(),
+        )
+        self.client.force_login(self.owner)
+        listings = self.client.get("/api/dashboard/accommodations/").json()["results"]
+        self.assertEqual([item["id"] for item in listings], [self.accommodation.id])
+        denied = self.post_json(
+            f"/api/dashboard/accommodations/{other_property.id}/",
+            {"name": "Hijacked"},
+        )
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(self.client.delete(
+            f"/api/dashboard/accommodations/{other_property.id}/"
+        ).status_code, 403)
+        requests = self.client.get("/api/dashboard/requests/").json()
+        self.assertNotIn(other_booking.id, [item["id"] for item in requests["bookings"]])
+        payments = self.client.get("/api/dashboard/payments/").json()
+        self.assertNotIn("OTHER-OWNER-PAID", [item["reference_number"] for item in payments["payments"]])
+
+    def test_payment_dashboard_reports_monthly_revenue_and_balances(self):
+        booking = Booking.objects.create(
+            accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today(), rental_total_amount=Decimal("500"), status="approved",
+        )
+        schedule = PaymentSchedule.objects.create(
+            booking=booking, installment_number=1, amount_due=Decimal("500"), due_date=date.today(),
+        )
+        Payment.objects.create(
+            booking=booking, schedule=schedule, tenant=self.seeker, amount=Decimal("500"),
+            method="cash", status="paid", reference_number="PAID-MONTH-1", paid_at=timezone.now(),
+        )
+        self.client.force_login(self.owner)
+        response = self.client.get("/api/dashboard/payments/")
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["totals"]["collected"], "500.00")
+        self.assertEqual(data["totals"]["monthly_revenue"], "500.00")
+        self.assertEqual(data["counts"]["paid"], 1)
+        row = next(item for item in data["payments"] if item["reference_number"] == "PAID-MONTH-1")
+        self.assertEqual(row["amount_due"], "500.00")
+        self.assertEqual(row["amount_paid"], "500.00")
+        self.assertEqual(row["balance"], "0.00")
+        self.assertEqual(row["due_date"], date.today().isoformat())
+        self.assertFalse(row["can_confirm"])
 
     def test_rental_minimum_duration_is_enforced_by_backend(self):
         RentalPricing.objects.create(accommodation=self.accommodation, room=self.room, period="weekly", price=Decimal("3000"), minimum_duration=2)

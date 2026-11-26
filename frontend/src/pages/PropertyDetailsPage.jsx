@@ -1,5 +1,5 @@
-import { Link, useParams } from "react-router-dom";
-import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../services/api.js";
 import useLoad from "../hooks/useLoad.js";
 import Notice from "../components/common/Notice.jsx";
@@ -11,6 +11,8 @@ import GalleryModal from "../components/property/GalleryModal.jsx";
 
 function DetailPage({ user }) {
   const { id: propertyId } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { data, error, loading } = useLoad(
     () => api(`/api/properties/${propertyId}/`),
     [propertyId],
@@ -21,18 +23,77 @@ function DetailPage({ user }) {
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryTab, setGalleryTab] = useState("Photos");
   const [galleryPhotosOnly, setGalleryPhotosOnly] = useState(false);
-  const [rentalPeriod, setRentalPeriod] = useState("monthly");
+  const [focusBookingRoom, setFocusBookingRoom] = useState(false);
+  const bookingRequestRef = useRef(null);
   const [rentalDuration, setRentalDuration] = useState(1);
   const [selectedRoom, setSelectedRoom] = useState("");
+  const [guestCount, setGuestCount] = useState(1);
   const property = data?.property;
+  const monthlyPricingRows = (property?.rental_pricing || []).filter((price) => price.period === "monthly");
+  const monthlyPricing = monthlyPricingRows.find((price) => price.room_id == null) || monthlyPricingRows[0];
+  const monthlyRate = property?.type === "Dormitory"
+    ? Math.min(...(property?.room_list || []).filter((room) => Number(room.price) > 0).map((room) => Number(room.price)), Number.POSITIVE_INFINITY)
+    : monthlyPricing?.price ?? property?.price;
+  const minimumMonthlyDuration = monthlyPricing?.minimum_duration ?? 1;
   const activeRoom = selectedRoom ? Number(selectedRoom) : null;
-  const availablePrices = (property?.rental_pricing || []).filter((p) => p.room_id === activeRoom);
-  const selectedPricing = availablePrices.find((p) => p.period === rentalPeriod);
-  const estimatedTotal = selectedPricing ? Number(selectedPricing.price) * Number(rentalDuration) : null;
+  const selectedRoomData = property?.room_list?.find((room) => room.id === activeRoom);
+  const selectedPricing = (property?.rental_pricing || []).find(
+    (price) => price.room_id === activeRoom && price.period === "monthly",
+  );
+  const monthlyUnitPrice = selectedPricing?.price ?? selectedRoomData?.price ?? property?.price;
+  const estimatedTotal = monthlyUnitPrice == null
+    ? null
+    : Number(monthlyUnitPrice) * Number(rentalDuration) * (property?.type === "Dormitory" ? Number(guestCount) : 1);
   const galleryImages = useMemo(() => [...(property?.images || []).filter((image) => !image.room_id), ...(property?.room_list || []).flatMap((room) => (room.images || []).map((image) => ({ ...image, room_label: room.label })))], [property]);
+  const requestRoom = (room) => {
+    if (property?.type === "House") {
+      if (property.available < 1) return;
+      setSelectedRoom("");
+    } else {
+      if (!room || room.status !== "available") return;
+      updateSelectedRoom(String(room.id));
+    }
+    setFocusBookingRoom(true);
+    setGalleryOpen(false);
+  };
+  const updateSelectedRoom = (roomId) => {
+    const roomIdNumber = roomId ? Number(roomId) : null;
+    const roomPricing = (property?.rental_pricing || []).find(
+      (price) => price.room_id === roomIdNumber && price.period === "monthly",
+    );
+    const minimumDuration = roomPricing?.minimum_duration ?? monthlyPricing?.minimum_duration ?? 1;
+    setSelectedRoom(roomId ? String(roomId) : "");
+    setRentalDuration((current) => Math.max(Number(current) || 1, minimumDuration));
+  };
   useEffect(() => {
-    if (availablePrices.length && !availablePrices.some((price) => price.period === rentalPeriod)) setRentalPeriod(availablePrices[0].period);
-  }, [activeRoom, property?.rental_pricing, rentalPeriod]);
+    const requestedRoomId = location.state?.requestRoomId;
+    if (location.state?.requestHouse && property?.type === "House") {
+      requestRoom(null);
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+      return;
+    }
+    if (!property || requestedRoomId == null) return;
+    const room = property.room_list?.find((item) => item.id === Number(requestedRoomId));
+    if (room?.status === "available") {
+      requestRoom(room);
+    } else {
+      setFailed(true);
+      setNotice("That room is no longer available. Please choose another room.");
+    }
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [property, location.pathname, location.search, location.state, navigate]);
+  useEffect(() => {
+    if (!focusBookingRoom || galleryOpen || !selectedRoom) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      const bookingForm = bookingRequestRef.current;
+      if (bookingForm) {
+        bookingForm.scrollIntoView({ behavior: "smooth", block: "center" });
+        bookingForm.querySelector("#room_id")?.focus({ preventScroll: true });
+      }
+      setFocusBookingRoom(false);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusBookingRoom, galleryOpen, selectedRoom]);
   if (loading) return <main className="page-loading">Loading property…</main>;
   if (error)
     return (
@@ -98,10 +159,6 @@ function DetailPage({ user }) {
                   {[property.address, property.city].filter(Boolean).join(", ")}
                 </p>
               </div>
-              <p className="detail-heading-price">
-                {formatPrice(property.price)}
-                <small>per month</small>
-              </p>
             </div>
           </header>
           <nav className="detail-tabs" aria-label="Property information">
@@ -187,11 +244,9 @@ function DetailPage({ user }) {
                   </div>
                 </div>
                 <p className="detail-price-large">
-                  {formatPrice(property.price)}
-                  <small> per month starting rate</small>
+                  {monthlyRate == null || !Number.isFinite(Number(monthlyRate)) ? "Contact the owner for the current rate" : <>{property.type === "Dormitory" ? "From " : ""}{formatPrice(monthlyRate)}<small> / {property.type === "Dormitory" ? "person / month" : "month"}</small></>}
                 </p>
-                <div className="rental-rate-list">{(property.rental_pricing || []).map((price) => <button key={price.id} type="button" onClick={() => { setSelectedRoom(price.room_id || ""); setRentalPeriod(price.period); setGalleryTab("Prices"); setGalleryPhotosOnly(false); setGalleryOpen(true); }}>{price.room_id ? property.room_list.find((r) => r.id === price.room_id)?.label : "Property"} · {price.period} · ₱{Number(price.price).toLocaleString()} · minimum {price.minimum_duration}</button>)}</div>
-                <p className="muted">The owner sets available rental periods and minimum durations.</p>
+                <p className="muted">Minimum rental duration: {minimumMonthlyDuration} {minimumMonthlyDuration === 1 ? "month" : "months"}. One fixed monthly rate applies to all rooms.</p>
               </section>
               <section className="detail-section" id="facilities">
                 <div className="detail-section-heading">
@@ -254,13 +309,13 @@ function DetailPage({ user }) {
                 <div className="detail-section-heading">
                   <div>
                     <span className="eyebrow">Room details</span>
-                    <h2>Room information</h2>
+                  <h2>{property.type === "House" ? "House listing" : property.type === "Apartment" ? "Apartment units" : "Room information"}</h2>
                   </div>
                   <p>
                     {property.available} of {property.rooms} rooms available
                   </p>
                 </div>
-                <div className="room-list">
+                {property.type === "House" ? <dl className="detail-facts"><div><dt>Bedrooms</dt><dd>{property.bedrooms}</dd></div><div><dt>Bathrooms</dt><dd>{property.bathrooms}</dd></div><div><dt>Maximum occupants</dt><dd>{property.max_occupants}</dd></div><div><dt>Availability</dt><dd>{property.available ? "Available" : "Reserved"}</dd></div></dl> : <div className="room-list">
                   {property.room_list.map((room) => (
                     <article className="room-offer" key={room.id}>
                       <div className="room-offer-icon" aria-hidden="true">
@@ -268,19 +323,32 @@ function DetailPage({ user }) {
                       </div>
                       <div className="room-offer-info">
                         <h3>{room.label}</h3>
+                        {property.type !== "House" && (
+                          <strong className="room-monthly-price">
+                            {formatPrice(room.price)}
+                            {property.type === "Dormitory" ? " / person / month" : " / month"}
+                          </strong>
+                        )}
                         <span className={`room-status ${room.status}`}>
-                          {room.status}
+                          {room.status === "maintenance"
+                            ? "Under Maintenance"
+                            : room.status === "available"
+                              ? "Available"
+                              : property.type === "Dormitory" || property.type === "Boarding house"
+                                ? "Fully Occupied"
+                                : "Reserved"}
                         </span>
+                        <small>
+                          {property.type === "Dormitory" || property.type === "Boarding house"
+                            ? `${room.occupied_slots} / ${room.max_occupants} occupants · ${room.slots_remaining} slot(s) remaining`
+                            : `Capacity: ${room.max_occupants} occupants`}
+                        </small>
+                        {room.description && <p>{room.description}</p>}
+                        {property.type === "Apartment" && <small>{room.bedrooms} bedrooms · {room.bathrooms} bathrooms</small>}
                       </div>
-                      <p className="room-offer-price">
-                      {formatPrice(room.price)}
-                        <small>/ month</small>
-                      </p>
-                      {room.status === "available" && (
-                        <a className="btn btn-dark btn-sm" href="#contact" onClick={() => setSelectedRoom(String(room.id))}>
-                          Request this room
-                        </a>
-                      )}
+                      <button className="btn btn-accent btn-sm" type="button" disabled={room.status !== "available"} onClick={() => requestRoom(room)}>
+                        Request this room
+                      </button>
                     </article>
                   ))}
                   {!property.room_list.length && (
@@ -289,7 +357,7 @@ function DetailPage({ user }) {
                       property team for details.
                     </p>
                   )}
-                </div>
+                </div>}
               </section>
               <section className="detail-section" id="owner">
                 <div className="detail-section-heading">
@@ -306,7 +374,7 @@ function DetailPage({ user }) {
                     <h3>{property.owner_name}</h3>
                     <p className="muted">Property owner</p>
                   </div>
-                  <a className="btn btn-line btn-sm" href="#contact">
+                  <a className="btn btn-line btn-sm" href="#ask-question">
                     Contact owner
                   </a>
                 </div>
@@ -321,18 +389,20 @@ function DetailPage({ user }) {
               {user?.role === "seeker" ? (
                 <form
                   className="box"
+                  ref={bookingRequestRef}
                   onSubmit={(event) => submit(event, "bookings")}
                 >
                   <span className="eyebrow">Interested?</span>
                   <h2>Request a booking</h2>
-                  <p className="detail-sidebar-price">
-                    From {formatPrice(property.price)}
-                    <small> per month</small>
-                  </p>
-                  <div className="field"><label htmlFor="rental_period">Rental period</label><select id="rental_period" name="rental_period" value={rentalPeriod} onChange={(e) => setRentalPeriod(e.target.value)}>{[...new Set(availablePrices.map((p) => p.period))].map((period) => <option key={period} value={period}>{period[0].toUpperCase()+period.slice(1)}</option>)}</select></div>
-                  <div className="field"><label htmlFor="rental_duration">Duration ({rentalPeriod})</label><input id="rental_duration" name="rental_duration" type="number" min={selectedPricing?.minimum_duration || 1} max="24" value={rentalDuration} onChange={(e) => setRentalDuration(e.target.value)} required /></div>
-                  <div className="field"><label htmlFor="guest_count">Guests</label><input id="guest_count" name="guest_count" type="number" min="1" max="30" defaultValue="1" required /></div>
-                  <p className="rental-estimate">Estimated total: <strong>{estimatedTotal == null ? "Select an available rental rate" : `₱${estimatedTotal.toLocaleString()}`}</strong></p>
+                  <div className="booking-selection-summary" aria-live="polite">
+                    <div><span>{property.type === "House" ? "Booking space" : property.type === "Apartment" ? "Selected unit" : "Selected room"}</span><strong>{property.type === "House" ? "Entire house" : selectedRoomData?.label || "Select a room"}</strong></div>
+                    <div><span>Monthly rate</span><strong>{monthlyUnitPrice == null ? "Contact owner" : `${formatPrice(monthlyUnitPrice)} / month`}</strong></div>
+                  </div>
+                  <input type="hidden" name="rental_period" value="monthly" />
+                  <div className="booking-fields">
+                    <div className="field"><label htmlFor="rental_duration">Rental duration (months)</label><input id="rental_duration" name="rental_duration" type="number" min={selectedPricing?.minimum_duration || minimumMonthlyDuration} max="24" value={rentalDuration} onChange={(e) => setRentalDuration(e.target.value)} required /></div>
+                    <div className="field"><label htmlFor="guest_count">{property.type === "Dormitory" ? "Slots / occupants" : "Occupants"}</label><input id="guest_count" name="guest_count" type="number" min="1" max={selectedRoomData?.max_occupants || (property.type === "House" ? property.max_occupants : 30)} value={guestCount} onChange={(event) => setGuestCount(event.target.value)} required /></div>
+                  </div>
                   <div className="field">
                     <label htmlFor="move_in">Move-in date</label>
                     <input
@@ -343,33 +413,38 @@ function DetailPage({ user }) {
                       required
                     />
                   </div>
-                  <div className="field">
+                  {property.type !== "House" && <div className="field">
                     <label htmlFor="room_id">Room</label>
-                    <select id="room_id" name="room_id" value={selectedRoom} onChange={(e) => setSelectedRoom(e.target.value)}>
-                      <option value="">Any available room</option>
+                    <select id="room_id" name="room_id" value={selectedRoom} onChange={(e) => updateSelectedRoom(e.target.value)} required>
+                      <option value="">Select a {property.type === "Apartment" ? "unit" : "room"}</option>
                       {property.room_list
                         .filter((room) => room.status === "available")
                         .map((room) => (
                           <option key={room.id} value={room.id}>
-                            {room.label} · {formatPrice(room.price)}/month
+                            {room.label} · {room.slots_remaining ?? room.max_occupants} slot(s) available
                           </option>
                         ))}
                     </select>
-                  </div>
+                  </div>}
                   <div className="field">
                     <label htmlFor="note">Note (optional)</label>
                     <textarea id="note" name="note" rows="3" />
                   </div>
+                  <div className="rental-estimate" aria-live="polite">
+                    <span>Estimated total</span>
+                    <strong>{estimatedTotal == null ? "Monthly rate unavailable" : formatPrice(estimatedTotal)}</strong>
+                  </div>
+                  <p className="booking-request-note">Your request will be sent to the property owner for review.</p>
                   <button
                     className="btn btn-accent"
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || (property.type === "House" && property.available < 1)}
                   >
-                    {submitting ? "Sending…" : "Send booking request"}
+                    {submitting ? "Sending…" : property.type === "House" && property.available < 1 ? "House reserved" : "Send booking request"}
                   </button>
                 </form>
               ) : (
-                <div className="box">
+                <div className="box" ref={bookingRequestRef}>
                   <span className="eyebrow">Interested?</span>
                   <h2>Request a booking</h2>
                   <p>
@@ -397,9 +472,12 @@ function DetailPage({ user }) {
               )}
               <form
                 className="box"
+                id="ask-question"
                 onSubmit={(event) => submit(event, "inquiries")}
               >
+                <span className="eyebrow">Contact the owner</span>
                 <h2>Ask a question</h2>
+                <p className="inquiry-description">Send a message to the property owner. This is separate from a booking request.</p>
                 <div className="field">
                   <label htmlFor="iname">Name</label>
                   <input
@@ -435,7 +513,7 @@ function DetailPage({ user }) {
           </div>
         </div>
       </section>
-      {galleryOpen && <GalleryModal property={property} user={user} startTab={galleryTab} photosOnly={galleryPhotosOnly} onClose={() => setGalleryOpen(false)} />}
+      {galleryOpen && <GalleryModal property={property} user={user} startTab={galleryTab} photosOnly={galleryPhotosOnly} onClose={() => setGalleryOpen(false)} onRequestRoom={requestRoom} />}
       <SiteFooter />
     </>
   );

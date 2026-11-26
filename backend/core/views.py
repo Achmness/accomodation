@@ -7,7 +7,7 @@ from pathlib import Path
 from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import Avg, Count, Max, Q
+from django.db.models import Avg, Count, Max, Q, Sum
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.utils.dateparse import parse_date
@@ -31,6 +31,10 @@ SERVICE_AREA_BOUNDS = {
     "lng_min": 123.66,
     "lng_max": 123.84,
 }
+# Boarding houses and dormitories sell individual slots inside a shared room.
+# Apartment units and whole houses remain exclusive: one approved booking
+# reserves the entire space.
+CAPACITY_BASED_ROOM_TYPES = ("Boarding house", "Dormitory")
 
 
 def json_body(request):
@@ -61,9 +65,82 @@ def user_data(user):
     return {"id": user.id, "name": user.name, "email": user.email, "role": user.role}
 
 
-def room_data(room):
-    return {"id": room.id, "label": room.label, "price": room.price, "status": room.status,
+def room_data(room, occupied_slots=None):
+    if occupied_slots is None:
+        occupied_slots = Booking.objects.filter(room=room, status="approved").aggregate(total=Sum("guest_count"))["total"] or 0
+    capacity_based = room.accommodation.type in CAPACITY_BASED_ROOM_TYPES
+    has_active_reservation = occupied_slots > 0
+    status = room.status
+    if status != "maintenance" and not (status == "occupied" and occupied_slots == 0):
+        if capacity_based:
+            status = "occupied" if occupied_slots >= room.max_occupants else "available"
+        else:
+            status = "occupied" if has_active_reservation else "available"
+    slots_remaining = max(0, room.max_occupants - occupied_slots)
+    if status == "maintenance" or (not capacity_based and has_active_reservation):
+        slots_remaining = 0
+    elif status == "occupied" and occupied_slots == 0:
+        slots_remaining = 0
+    return {"id": room.id, "label": room.label, "description": room.description,
+            "price": room.price, "max_occupants": room.max_occupants,
+            "bedrooms": room.bedrooms, "bathrooms": room.bathrooms,
+            "occupied_slots": occupied_slots, "slots_remaining": slots_remaining, "status": status,
             "images": [property_image_data(photo) for photo in room.images.all()]}
+
+
+def recompute_room_status(room):
+    if room.status == "maintenance":
+        return room.status
+    occupied = sum(Booking.objects.filter(room=room, status="approved").values_list("guest_count", flat=True))
+    if room.accommodation.type in CAPACITY_BASED_ROOM_TYPES:
+        room.status = "occupied" if occupied >= room.max_occupants else "available"
+    else:
+        room.status = "occupied" if occupied > 0 else "available"
+    room.save(update_fields=["status"])
+    return room.status
+
+
+def booking_request_data(item):
+    return {
+        "id": item.id,
+        "accommodation_id": item.accommodation_id,
+        "accommodation": item.accommodation.name,
+        "accommodation_type": item.accommodation.type,
+        "seeker_id": item.seeker_id,
+        "seeker": item.seeker.name,
+        "email": item.seeker.email,
+        "room_id": item.room_id,
+        "room": item.room.label if item.room_id else None,
+        "room_type": item.room.label if item.room_id else "Entire house" if item.accommodation.type == "House" else "No specific room",
+        "move_in": item.move_in.isoformat(),
+        "created_at": item.created_at.isoformat(),
+        "note": item.note,
+        "status": item.status,
+        "guest_count": item.guest_count,
+        "space_capacity": item.room.max_occupants if item.room_id else item.accommodation.max_occupants,
+        "occupied_slots": sum(Booking.objects.filter(room=item.room, status="approved").values_list("guest_count", flat=True)) if item.room_id else item.guest_count if item.status == "approved" else 0,
+        "monthly_rent_snapshot": item.monthly_rent_snapshot,
+        "rental_period": item.rental_period,
+        "rental_duration": item.rental_duration,
+        "rental_end": item.rental_end.isoformat() if item.rental_end else None,
+        "rental_unit_price_snapshot": str(item.rental_unit_price_snapshot),
+        "rental_total_amount": str(item.rental_total_amount),
+        "first_installment_due": item.first_installment_due,
+        "currency": item.currency,
+    }
+
+
+def inquiry_data(item):
+    return {
+        "id": item.id,
+        "accommodation_id": item.accommodation_id,
+        "accommodation": item.accommodation.name,
+        "name": item.name,
+        "email": item.email,
+        "message": item.message,
+        "status": item.status,
+        "created_at": item.created_at.isoformat(),
+    }
 
 
 def property_image_data(image):
@@ -80,6 +157,12 @@ def property_image_data(image):
 
 def accommodation_data(accommodation, include_rooms=False):
     rooms = list(accommodation.rooms.all())
+    occupancy_by_room = dict(Booking.objects.filter(room__in=rooms, status="approved")
+        .values_list("room_id").annotate(total=Sum("guest_count")).values_list("room_id", "total")) if rooms else {}
+    room_rows = [room_data(room, occupancy_by_room.get(room.id, 0)) for room in rooms]
+    house_reserved = accommodation.type == "House" and Booking.objects.filter(
+        accommodation=accommodation, room__isnull=True, status="approved"
+    ).exists()
     images = list(accommodation.images.all())
     cover = next((item for item in images if item.is_cover), images[0] if images else None)
     data = {
@@ -94,22 +177,25 @@ def accommodation_data(accommodation, include_rooms=False):
         "address": accommodation.address,
         "city": accommodation.city,
         "price": accommodation.price,
+        "max_occupants": accommodation.max_occupants,
+        "bedrooms": accommodation.bedrooms,
+        "bathrooms": accommodation.bathrooms,
         "lat": accommodation.lat,
         "lng": accommodation.lng,
         "image": default_storage.url(cover.image) if cover else None,
         "status": accommodation.status,
         "featured": accommodation.featured,
-        "rooms": len(rooms),
-        "available": sum(room.status == "available" for room in rooms),
-        "occupied": sum(room.status == "occupied" for room in rooms),
-        "maintenance": sum(room.status == "maintenance" for room in rooms),
+        "rooms": 1 if accommodation.type == "House" else len(rooms),
+        "available": (0 if house_reserved or accommodation.status != "active" else 1) if accommodation.type == "House" else sum(room["status"] == "available" for room in room_rows),
+        "occupied": (1 if house_reserved else 0) if accommodation.type == "House" else sum(room["status"] == "occupied" for room in room_rows),
+        "maintenance": sum(room["status"] == "maintenance" for room in room_rows),
         "room_types": list(dict.fromkeys(room.label for room in rooms)),
     }
     if hasattr(accommodation, "review_rating"):
         data["rating"] = round(float(accommodation.review_rating), 1) if accommodation.review_rating is not None else None
         data["review_count"] = accommodation.review_count
     if include_rooms:
-        data["room_list"] = [room_data(room) for room in rooms]
+        data["room_list"] = room_rows
         data["images"] = [property_image_data(item) for item in images]
         data["rental_pricing"] = [
             {"id": row.id, "room_id": row.room_id, "period": row.period, "price": str(row.price),
@@ -178,6 +264,15 @@ def property_fields(body, perms, creating=False, current=None):
                 fields["price"] = max(0, int(body["price"]))
             except (TypeError, ValueError):
                 return None, "Price must be a whole number."
+        for key, minimum, maximum in (("max_occupants", 1, 30), ("bedrooms", 0, 100), ("bathrooms", 0, 100)):
+            if key in body:
+                try:
+                    value = int(body[key])
+                except (TypeError, ValueError):
+                    return None, f"{key.replace('_', ' ').title()} must be a whole number."
+                if not minimum <= value <= maximum:
+                    return None, f"{key.replace('_', ' ').title()} must be between {minimum} and {maximum}."
+                fields[key] = value
     if perms.get("location"):
         for key, limit in (("lat", 90), ("lng", 180)):
             if key in body:
@@ -221,7 +316,7 @@ def validate_service_area(fields, current=None, creating=False):
             SERVICE_AREA_BOUNDS["lat_min"] <= lat <= SERVICE_AREA_BOUNDS["lat_max"]
             and SERVICE_AREA_BOUNDS["lng_min"] <= lng <= SERVICE_AREA_BOUNDS["lng_max"]
         ):
-            return "The map pin must be within the Minglanilla service area."
+            return "Choose a map pin inside Minglanilla, Cebu. The selected point is outside the service area."
     return None
 
 
@@ -420,15 +515,18 @@ def create_booking(request, aid):
     if not move_in or move_in < timezone.localdate():
         return error("Choose a valid move-in date (today or later).")
     room = None
+    property_type = accommodation.type
     room_id = body.get("room_id")
+    if property_type == "House" and room_id not in (None, ""):
+        return error("House bookings reserve the complete house and do not use rooms.")
+    if property_type != "House" and room_id in (None, ""):
+        return error("Select a room or apartment unit before requesting a booking.")
     if room_id not in (None, ""):
         try:
             room_id = int(room_id)
         except (TypeError, ValueError):
             return error("Choose a valid room.")
-        room = Room.objects.filter(
-            pk=room_id, accommodation=accommodation, status="available"
-        ).first()
+        room = Room.objects.filter(pk=room_id, accommodation=accommodation).first()
         if not room:
             return error("That room is no longer available. Choose another room.")
     period = str(body.get("rental_period", "monthly"))
@@ -441,6 +539,26 @@ def create_booking(request, aid):
         return error("Rental duration and guest count must be whole numbers.")
     if not 1 <= duration <= 24 or not 1 <= guests <= 30:
         return error("Rental duration must be 1–24 periods and guests must be 1–30.")
+    capacity = room.max_occupants if room else accommodation.max_occupants
+    if guests > capacity:
+        return error(f"The requested occupants exceed this {('room' if room else 'house')} capacity of {capacity}.")
+    if room and room.status == "maintenance":
+        return error("That room is under maintenance and cannot be requested.")
+    if room and property_type in CAPACITY_BASED_ROOM_TYPES:
+        occupied = sum(Booking.objects.filter(room=room, status="approved").values_list("guest_count", flat=True))
+        if room.status == "occupied" and occupied < room.max_occupants:
+            return error("That room is marked occupied by the property team.")
+        remaining = max(0, room.max_occupants - occupied)
+        if guests > remaining:
+            return error(f"This room has only {remaining} slot(s) remaining.")
+    elif room:
+        active = Booking.objects.filter(room=room, status="approved").exists()
+        if active or room.status == "occupied":
+            return error("That room or apartment unit is already reserved.")
+    else:
+        active = Booking.objects.filter(accommodation=accommodation, room__isnull=True, status="approved").exists()
+        if active:
+            return error("This house is already reserved.")
     pricing = RentalPricing.objects.filter(accommodation=accommodation, room=room, period=period, is_active=True).first()
     if not pricing and period == "monthly":
         legacy_price = room.price if room else accommodation.price
@@ -453,7 +571,7 @@ def create_booking(request, aid):
     try:
         from decimal import Decimal
         unit_price = Decimal(pricing.price)
-        total = unit_price * duration
+        total = unit_price * duration * (guests if accommodation.type == "Dormitory" else 1)
         rental_end = rental_end_date(move_in, period, duration)
     except (ValueError, TypeError):
         return error("The rental details are invalid.")
@@ -463,7 +581,7 @@ def create_booking(request, aid):
         seeker=request.user,
         move_in=move_in,
         note=str(body.get("note", "")).strip()[:500],
-        monthly_rent_snapshot=room.price if room else accommodation.price,
+        monthly_rent_snapshot=(room.price * guests if room and accommodation.type == "Dormitory" else room.price if room else accommodation.price),
         rental_period=period,
         rental_duration=duration,
         rental_end=rental_end,
@@ -486,28 +604,24 @@ def dashboard_home(request):
     inquiries = Inquiry.objects.filter(accommodation_id__in=ids)
     data = {
         "user": user_data(request.user),
-        "accommodations": [accommodation_data(item, include_rooms=True) for item in accommodations],
+        "accommodations": [
+            {
+                **accommodation_data(item, include_rooms=True),
+                "permissions": {
+                    **(permissions_for(request.user, item) or {}),
+                    "admin": request.user.role == "admin",
+                },
+            }
+            for item in accommodations
+        ],
         "pending_bookings": bookings.filter(status="pending").count(),
         "new_inquiries": inquiries.filter(status="new").count(),
         "booking_requests": [
-            {
-                "id": item.id, "accommodation_id": item.accommodation_id,
-                "accommodation": item.accommodation.name, "seeker": item.seeker.name,
-                "email": item.seeker.email, "room": item.room.label if item.room else None,
-                "move_in": item.move_in.isoformat(), "note": item.note, "status": item.status,
-                "monthly_rent_snapshot": item.monthly_rent_snapshot,
-                "rental_period": item.rental_period, "rental_duration": item.rental_duration,
-                "rental_end": item.rental_end.isoformat() if item.rental_end else None,
-                "rental_total_amount": str(item.rental_total_amount),
-            }
+            booking_request_data(item)
             for item in bookings.select_related("accommodation", "seeker", "room")
         ],
         "inquiries": [
-            {
-                "id": item.id, "accommodation_id": item.accommodation_id,
-                "accommodation": item.accommodation.name, "name": item.name,
-                "email": item.email, "message": item.message, "status": item.status,
-            }
+            inquiry_data(item)
             for item in inquiries.select_related("accommodation")
         ],
     }
@@ -592,6 +706,12 @@ def manage_accommodation(request, aid):
     )
     if validation_error:
         return error(validation_error)
+    if "type" in fields and fields["type"] != accommodation.type and (accommodation.rooms.exists() or accommodation.bookings.exists()):
+        return error("Accommodation type cannot be changed after rooms or booking records exist. Create a new listing to avoid changing booking meaning.", 409)
+    if "max_occupants" in fields:
+        occupied = sum(Booking.objects.filter(accommodation=accommodation, room__isnull=True, status="approved").values_list("guest_count", flat=True))
+        if fields["max_occupants"] < occupied:
+            return error(f"House capacity cannot be reduced below {occupied} currently reserved occupant(s).", 409)
     if any(key in fields for key in ("city", "lat", "lng")):
         validation_error = validate_service_area(fields, current=accommodation)
         if validation_error:
@@ -686,7 +806,9 @@ def manage_rooms(request, aid):
     if response:
         return response
     if request.method == "GET":
-        return JsonResponse({"rooms": [room_data(item) for item in accommodation.rooms.all()]})
+        return JsonResponse({"rooms": accommodation_data(accommodation, include_rooms=True)["room_list"]})
+    if request.method in ("POST", "PATCH") and not perms["details"]:
+        return error("You do not have permission to manage rooms.", 403)
     body = request_data(request)
     if body is None:
         return error("Invalid JSON request.")
@@ -698,7 +820,22 @@ def manage_rooms(request, aid):
             price = max(0, int(body.get("price", accommodation.price)))
         except (TypeError, ValueError):
             return error("Price must be a whole number.")
-        room = Room.objects.create(accommodation=accommodation, label=label, price=price)
+        status = body.get("status", "available")
+        if status not in dict(Room.STATUS_CHOICES):
+            return error("Choose a valid room status.")
+        if accommodation.type == "House":
+            return error("House listings do not have bookable rooms.")
+        try:
+            max_occupants = int(body.get("max_occupants", 1))
+            bedrooms = int(body.get("bedrooms", 0))
+            bathrooms = int(body.get("bathrooms", 0))
+        except (TypeError, ValueError):
+            return error("Capacity, bedrooms, and bathrooms must be whole numbers.")
+        if not 1 <= max_occupants <= 30 or not 0 <= bedrooms <= 100 or not 0 <= bathrooms <= 100:
+            return error("Enter a valid capacity, bedroom, and bathroom count.")
+        room = Room.objects.create(accommodation=accommodation, label=label,
+            description=str(body.get("description", "")).strip()[:1000], price=price,
+            max_occupants=max_occupants, bedrooms=bedrooms, bathrooms=bathrooms, status=status)
         if price > 0:
             RentalPricing.objects.get_or_create(accommodation=accommodation, room=room, period="monthly",
                 defaults={"price": price})
@@ -710,13 +847,77 @@ def manage_rooms(request, aid):
     if request.method == "DELETE":
         if not perms["manage"]:
             return error("You do not have permission to delete rooms.", 403)
-        room.delete()
+        with transaction.atomic():
+            room = Room.objects.select_for_update().get(pk=room.pk)
+            if Booking.objects.filter(room=room, status__in=("pending", "approved")).exists():
+                return error("This room or unit has a pending or active booking and cannot be deleted. Resolve the request first.", 409)
+            room.delete()
         return JsonResponse({"ok": True})
-    status = body.get("status")
-    if status not in dict(Room.STATUS_CHOICES):
-        return error("Choose a valid room status.")
-    room.status = status
-    room.save(update_fields=["status"])
+    updates = {}
+    if "label" in body:
+        label = str(body.get("label", "")).strip()[:40]
+        if not label:
+            return error("Give the room a label.")
+        updates["label"] = label
+    if "description" in body:
+        updates["description"] = str(body["description"]).strip()[:1000]
+    for key, minimum, maximum in (("max_occupants", 1, 30), ("bedrooms", 0, 100), ("bathrooms", 0, 100)):
+        if key in body:
+            try:
+                value = int(body[key])
+            except (TypeError, ValueError):
+                return error(f"{key.replace('_', ' ').title()} must be a whole number.")
+            if not minimum <= value <= maximum:
+                return error(f"{key.replace('_', ' ').title()} must be between {minimum} and {maximum}.")
+            updates[key] = value
+    if "price" in body:
+        try:
+            updates["price"] = max(0, int(body["price"]))
+        except (TypeError, ValueError):
+            return error("Price must be a whole number.")
+    if "status" in body:
+        if body["status"] not in dict(Room.STATUS_CHOICES):
+            return error("Choose a valid room status.")
+        updates["status"] = body["status"]
+    if not updates:
+        return error("Choose a room field to update.")
+    with transaction.atomic():
+        room = Room.objects.select_for_update().get(pk=room.pk)
+        requested_capacity = updates.get("max_occupants", room.max_occupants)
+        reserved_occupants = sum(Booking.objects.filter(room=room, status="approved").filter(
+            Q(rental_end__isnull=True) | Q(rental_end__gte=timezone.localdate())
+        ).values_list("guest_count", flat=True))
+        if requested_capacity < reserved_occupants:
+            return error(f"Capacity cannot be reduced below {reserved_occupants} currently reserved occupant(s).", 409)
+        capacity_based = accommodation.type in CAPACITY_BASED_ROOM_TYPES
+        if updates.get("status") == "available" and reserved_occupants and not capacity_based:
+            return error("A space with an active booking cannot be marked available.", 409)
+        if updates.get("status") == "available" and capacity_based and reserved_occupants >= requested_capacity:
+            return error("A full room cannot be marked available.", 409)
+        if updates.get("status") == "maintenance" and reserved_occupants:
+            return error("A space with an active booking cannot be moved into maintenance.", 409)
+        for key, value in updates.items():
+            setattr(room, key, value)
+        room.save(update_fields=list(updates))
+        if "max_occupants" in updates and capacity_based:
+            recompute_room_status(room)
+        if "price" in updates:
+            pricing = RentalPricing.objects.filter(
+                accommodation=accommodation, room=room, period="monthly", is_active=True
+            ).first()
+            if updates["price"] > 0:
+                if pricing:
+                    if pricing.price != updates["price"]:
+                        pricing.price = updates["price"]
+                        pricing.save(update_fields=["price", "updated_at"])
+                else:
+                    RentalPricing.objects.create(
+                        accommodation=accommodation, room=room, period="monthly",
+                        price=updates["price"],
+                    )
+            elif pricing:
+                pricing.is_active = False
+                pricing.save(update_fields=["is_active", "updated_at"])
     return JsonResponse({"room": room_data(room)})
 
 
@@ -777,29 +978,20 @@ def manage_requests(request):
         )
         inquiries = Inquiry.objects.filter(accommodation_id__in=ids).select_related("accommodation")
         return JsonResponse({
-            "bookings": [
-                {"id": item.id, "accommodation_id": item.accommodation_id,
-                 "accommodation": item.accommodation.name, "seeker": item.seeker.name,
-                 "email": item.seeker.email, "room": item.room.label if item.room else None,
-                 "move_in": item.move_in.isoformat(), "note": item.note, "status": item.status,
-                 "monthly_rent_snapshot": item.monthly_rent_snapshot,
-                 "rental_period": item.rental_period, "rental_duration": item.rental_duration,
-                 "rental_end": item.rental_end.isoformat() if item.rental_end else None,
-                 "rental_total_amount": str(item.rental_total_amount)}
-                for item in bookings
-            ],
-            "inquiries": [
-                {"id": item.id, "accommodation_id": item.accommodation_id,
-                 "accommodation": item.accommodation.name, "name": item.name,
-                 "email": item.email, "message": item.message, "status": item.status}
-                for item in inquiries
-            ],
+            "bookings": [booking_request_data(item) for item in bookings],
+            "inquiries": [inquiry_data(item) for item in inquiries],
+            "status_counts": {
+                status: bookings.filter(status=status).count()
+                for status in ("pending", "approved", "declined", "cancelled", "completed", "terminated")
+            },
+            "new_inquiries": inquiries.filter(status="new").count(),
         })
     body = json_body(request)
     if body is None:
         return error("Invalid JSON request.")
     if body.get("kind") == "booking":
-        if request.user.role == "staff" or body.get("status") not in ("approved", "declined"):
+        requested_status = body.get("status")
+        if request.user.role == "staff" or requested_status not in ("approved", "declined", "cancelled", "completed", "terminated"):
             return error("You do not have permission to decide this booking.", 403)
         with transaction.atomic():
             booking = Booking.objects.select_for_update().filter(
@@ -807,23 +999,64 @@ def manage_requests(request):
             ).first()
             if not booking:
                 return error("Booking not found.", 404)
+            if booking.status == "approved" and requested_status in ("cancelled", "completed", "terminated"):
+                if request.user.role == "staff":
+                    return error("Staff cannot change booking lifecycle status.", 403)
+                if requested_status == "cancelled" and booking.payments.exists():
+                    return error("This booking has payment records. Use the termination workflow so payment history remains intact.", 409)
+                if requested_status == "completed" and (not booking.rental_end or booking.rental_end > timezone.localdate()):
+                    return error("A booking cannot be completed before its rental period ends.", 409)
+                booking.status = requested_status
+                booking.save(update_fields=["status"])
+                if booking.room_id:
+                    room = Room.objects.select_for_update().get(pk=booking.room_id)
+                    recompute_room_status(room)
+                return JsonResponse({"ok": True, "status": booking.status})
             if booking.status != "pending":
-                return error("This booking has already been reviewed.", 409)
-            if body["status"] == "approved" and booking.room_id:
-                room_updated = Room.objects.filter(
-                    pk=booking.room_id, status="available"
-                ).update(status="occupied")
-                if not room_updated:
-                    return error("This room is no longer available.", 409)
-                Booking.objects.filter(
-                    room_id=booking.room_id,
-                    status="pending",
-                ).exclude(pk=booking.pk).update(status="declined")
-            booking.status = body["status"]
-            booking.save(update_fields=["status"])
-            if booking.status == "approved" and booking.rental_total_amount > 0:
-                create_installment_schedule(booking)
-        return JsonResponse({"ok": True})
+                return error("This booking has already been reviewed or closed.", 409)
+            if requested_status not in ("approved", "declined", "cancelled"):
+                return error("Pending requests can only be approved, rejected, or cancelled.", 400)
+            if requested_status == "approved":
+                if booking.room_id:
+                    room = Room.objects.select_for_update().filter(
+                        pk=booking.room_id,
+                        accommodation_id=booking.accommodation_id,
+                    ).first()
+                    if not room or room.status == "maintenance":
+                        return error("This room is unavailable for booking.", 409)
+                    occupied = sum(Booking.objects.filter(room=room, status="approved").values_list("guest_count", flat=True))
+                    capacity_based = booking.accommodation.type in CAPACITY_BASED_ROOM_TYPES
+                    if capacity_based:
+                        if room.status == "occupied" and occupied < room.max_occupants:
+                            return error("This room is marked occupied by the property team.", 409)
+                        remaining = max(0, room.max_occupants - occupied)
+                        if booking.guest_count > remaining:
+                            return error(f"Insufficient capacity: only {remaining} slot(s) remain.", 409)
+                    elif occupied or room.status == "occupied" or booking.guest_count > room.max_occupants:
+                        return error("This room or apartment unit is already reserved or lacks capacity.", 409)
+                    # Pending bookings do not reserve slots. Close competing
+                    # requests only when the approved booking fills the space.
+                    slots_left = max(0, room.max_occupants - occupied - booking.guest_count)
+                    if not capacity_based or slots_left == 0:
+                        Booking.objects.filter(room_id=booking.room_id, status="pending").exclude(pk=booking.pk).update(status="declined")
+                    room.status = "occupied" if (not capacity_based or slots_left == 0) else "available"
+                    room.save(update_fields=["status"])
+                else:
+                    accommodation = Accommodation.objects.select_for_update().get(pk=booking.accommodation_id)
+                    if accommodation.type != "House" or booking.guest_count > accommodation.max_occupants:
+                        return error("The house booking exceeds its capacity or is not bookable as a whole property.", 409)
+                    active = Booking.objects.filter(accommodation=accommodation, room__isnull=True, status="approved").exists()
+                    if active:
+                        return error("This house is already reserved.", 409)
+                    Booking.objects.filter(accommodation=accommodation, room__isnull=True, status="pending").exclude(pk=booking.pk).update(status="declined")
+                booking.status = "approved"
+                booking.save(update_fields=["status"])
+                if booking.rental_total_amount > 0:
+                    create_installment_schedule(booking)
+            else:
+                booking.status = requested_status
+                booking.save(update_fields=["status"])
+        return JsonResponse({"ok": True, "status": booking.status})
     if body.get("kind") == "inquiry":
         inquiry = Inquiry.objects.filter(pk=body.get("id"), accommodation_id__in=ids).first()
         if not inquiry:

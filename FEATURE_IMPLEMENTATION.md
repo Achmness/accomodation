@@ -18,9 +18,9 @@ Summary data is computed from real reviews. The response includes overall averag
 
 ### Rates and booking snapshots
 
-`RentalPricing` stores daily, weekly, or monthly prices for a property or one of its rooms, the minimum period count, whether the first installment is due before move-in or on move-in, and whether the rate is active. Partial unique constraints allow one active row per property/period and room/period. A request amount is calculated only by Django. `Booking` snapshots the chosen period, duration, unit rate, total, currency, guest count, due-date policy, and end date. The old `monthly_rent_snapshot` stays for compatibility with existing screens and historical records.
+`RentalPricing` stores daily, weekly, or monthly prices for a property or one of its rooms, the minimum period count, whether the first installment is due before move-in or on move-in, and whether the rate is active. Partial unique constraints allow one active row per property/period and room/period. A request amount is calculated only by Django. `Booking` snapshots the chosen period, duration, unit rate, total, currency, guest count, due-date policy, and end date. The old `monthly_rent_snapshot` stays for compatibility with existing screens and historical records. The owner form defaults to a monthly period, one minimum period, and first installment due before move-in. A whole-property rate is used for entire-house bookings and the public listing; room bookings use that room's rate, or the room's monthly price when no room rate exists. Dormitory totals multiply the rate by occupants; Boarding House and Apartment totals apply the rate once per booking.
 
-`add_months()` clamps to the last valid day of the target month. Approved bookings receive one installment per rental period. The installment amounts are integer-cent balanced so their sum always equals the booking total. Approval and schedule creation run inside a transaction. A room approval still rejects other pending requests for that room, as in the existing booking workflow.
+`add_months()` clamps to the last valid day of the target month. Approved bookings receive one installment per rental period. The installment amounts are integer-cent balanced so their sum always equals the booking total. Approval and schedule creation run inside a transaction. When an approval fills a room, other pending requests for that room are declined; when capacity remains, they stay pending and are rechecked at approval time.
 
 ### Payments
 
@@ -31,6 +31,26 @@ Cash requests stay pending until an owner, administrator, or staff member with t
 PayMongo uses the hosted `/v2/checkout_sessions` API from Django. Amounts are converted to cents on the server. The session reference and checkout ID are stored before return. The return URL never changes payment state. A webhook verifies the `Paymongo-Signature` HMAC over timestamp plus raw request bytes, enforces a five-minute replay window and configured test/live mode, checks checkout reference, currency, paid attempt, and net amount, locks the payment row, then updates the schedule and creates a receipt atomically. Verified event IDs are recorded for idempotency. PayMongo's webhook remains the source of truth. Their v2 hosted-checkout request and event shape are documented at [Hosted Checkout](https://docs.paymongo.com/docs/payment-channels-hosted-checkout) and [Quick start](https://docs.paymongo.com/docs/payment-channels-hosted-checkout-quick-start); signature details are in [Webhook setup](https://docs.paymongo.com/docs/developer-tools-webhook-setup-management).
 
 The first version marks schedules overdue when a tenant or team dashboard reads them. It does not yet include a scheduled worker to refresh overdue state in the background. PayMongo sessions can be explicitly canceled from a tenant payment history row; automatic abandonment expiration still needs a scheduled worker. PayMongo sessions do not expire on their own.
+
+## Accommodation-type booking and capacity
+
+The existing `Accommodation`, `Room`, and `Booking` records are reused. Boarding House rooms, Dormitory rooms, and Apartment units are all represented by `Room`; House listings remain property-level bookings with `Booking.room` empty. `Room` now stores a description, maximum occupants, bedroom count, bathroom count, and its existing monthly price. `Accommodation` stores the corresponding house capacity and bedroom/bathroom facts. Existing room images continue to attach through `PropertyImage.room`.
+
+`Booking.guest_count` is the requested occupant/slot count. Pending requests do not consume capacity. Approval is the reservation point: the API locks the selected room row, recalculates approved occupants, and then approves only if the request still fits. Boarding House and Dormitory rooms remain available until their approved occupant count reaches `Room.max_occupants`; the Boarding House default is one seeker per room, while owners may raise the capacity. Apartment units and whole Houses are exclusive. A House approval locks the Accommodation row and rejects a second active property-level booking. Rejected/cancelled/completed/terminated bookings do not consume capacity. When an approved booking is cancelled or terminated, the room's derived status is recomputed. A paid booking cannot be cancelled; it can be terminated while retaining payment records.
+
+Owners manage House facts in the existing property editor and manage rooms/units in the accommodation dashboard. Room management opens in a modal so the owner stays on the property list. The seeker property details form uses the selected room/unit capacity for its occupant input, includes the whole-house option for Houses, and multiplies Dormitory monthly rates by occupant count on the server. The property details and Prices modal show room/unit availability; Boarding House and Dormitory listings also show occupied and remaining slots. All writes remain under existing owner/admin/staff permission checks, and Staff cannot decide booking lifecycle changes.
+
+Booking lifecycle values now include `completed` and `terminated`. Only an owner or administrator can close an approved booking; completion is rejected before the rental end date. Pending requests remain approvable/rejectable/cancellable, and competing pending requests are declined when an approval fills the space. For a capacity-based Boarding House or Dormitory room that still has slots left, other pending requests remain open and are rechecked at approval time. Apartment units and Houses remain exclusive.
+
+The map and payment integrations use the existing accommodation and booking foreign keys; no payment or map table was added. Payment schedules continue to be created on approval. Cancelled bookings with payment records are blocked so an existing payment trail is not erased; termination preserves it.
+
+## Owner accommodation UI and service-area validation
+
+Owner property cards use a fixed 16:10 media frame with `object-fit: cover`, equal row heights, and aligned information/actions. Cards expose View, Edit, Manage rooms/units/listing, and Delete; the separate Photos and Update location card buttons were removed. Property photos remain available in the management modal's Photos tab, and location remains in the Edit property form. Room management opens in a scrollable dialog with a fixed header and close button, so the owner stays on the accommodation list.
+
+The Add Room form no longer asks for a manual availability status. New rooms start available; the owner sets the room name, optional description, maximum occupants, and monthly price. Boarding House rooms default to one occupant, Dormitory rooms default to four, and the owner can change the maximum within the backend limit of 1–30.
+
+Property create/update validates the city string against `Minglanilla` and requires any map pin to fall inside the conservative `SERVICE_AREA_BOUNDS` envelope. The frontend repeats the same check before submission. This is not an exact municipal-boundary polygon: it rejects pins clearly outside the service area, while the city string remains authoritative. A production boundary check should use a maintained Minglanilla GeoJSON polygon with point-in-polygon validation in Django and the map picker.
 
 ## Added or extended API routes
 
@@ -68,6 +88,7 @@ Migrations added:
 - `0008_remove_review_summary_helpful_and_more.py`: normalizes summary votes into one row per user/property.
 - `0009_payment_unique_pending_schedule_payment_and_more.py`: prevents duplicate pending/paid payment rows per installment.
 - `0010_remove_rentalpricing_unique_property_rental_period_and_more.py`: limits rental-price uniqueness to active rows, allowing deactivated rates to be replaced while retaining history.
+- `0012_remove_booking_booking_status_valid_and_more.py`: adds accommodation/room capacity and layout fields, database capacity checks, and completed/terminated booking statuses.
 
 Install requirements and migrate:
 
@@ -93,7 +114,7 @@ Use a publicly reachable HTTPS webhook URL in PayMongo's test dashboard: `https:
 
 ## Verification
 
-Added backend tests cover rental price snapshots, daily installment generation, calendar month-end clamping/leap years, eligible booking review and duplicate review rejection, cash-confirm permission, staff property scope, PayMongo signature/amount verification, duplicate webhook delivery, and one-time receipt generation.
+Added backend tests cover the existing rental/payment/review behavior plus Boarding House and Dormitory shared-slot approval and release, Apartment exclusivity, House capacity and availability release, owner room creation defaults, and Minglanilla city/pin validation.
 
 Run:
 

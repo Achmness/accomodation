@@ -25,7 +25,8 @@ The models in `backend/core/models.py` now enforce these rules in PostgreSQL:
 - Property statuses must be `active` or `inactive`.
 - Room statuses must be `available`, `occupied`, or `maintenance`.
 - Inquiry statuses must be `new` or `answered`.
-- Booking statuses must be `pending`, `approved`, or `declined`.
+- Booking statuses must be `pending`, `approved`, `declined`, `cancelled`, `completed`, or `terminated`.
+- Accommodation and room capacity must be at least one occupant.
 - Latitude and longitude must be in their geographic ranges when supplied.
 - Photo categories must be from the declared category list.
 - An assignment cannot contain the same staff permission twice.
@@ -110,13 +111,43 @@ current price when a room is linked, or the property's current price when no
 room is linked. The original historical price was not present in the old schema,
 so that backfill is necessarily an estimate based on the current stored value.
 
-When an owner or admin approves a pending booking for a specific room, the API
-transaction changes the room from available to occupied and changes every
-other pending booking for that room to declined. If the room is no longer
-available, approval returns a conflict and leaves the booking pending. A booking
-without a selected room does not occupy a room or auto-decline other requests.
-Declining a booking does not change room availability. Manually reopening a room
-by changing its status remains an explicit property-team action.
+Booking approval is the point where capacity is reserved. Pending requests do
+not consume capacity. Boarding House and Dormitory rooms share
+`Room.max_occupants` slots; Apartment units are exclusive. Approval locks the
+room row before checking current approved guest counts, preventing concurrent
+approvals from exceeding room capacity. House bookings have no room link and
+lock their Accommodation row before checking for another approved whole-house
+booking. Approvals that fill a space decline other pending requests for that
+space; pending requests for a capacity-based room with slots left remain
+independent and are checked against current capacity when each is approved.
+Cancelled, declined, completed, and terminated bookings release capacity.
+Owners/admins can complete an approved stay after its rental end date or
+terminate it; cancellation is rejected when payment records exist to preserve
+financial history.
+
+## Capacity and accommodation types
+
+Migration `0012_remove_booking_booking_status_valid_and_more` adds
+`Accommodation.max_occupants`, `bedrooms`, and `bathrooms` for whole-house
+facts. It adds `Room.description`, `max_occupants`, `bedrooms`, and `bathrooms`
+for Boarding House/Dormitory rooms and Apartment units. Existing `Room.price`
+and `RentalPricing` continue to hold room/unit rent; Dormitory totals are
+calculated as monthly price per occupant multiplied by occupant count and
+rental duration. `Booking.guest_count` remains the persisted requested
+occupant count, so no duplicate occupancy table is needed. `PropertyImage.room`
+continues to associate room/unit photographs with their parent accommodation.
+`Room.max_occupants` defaults to 1, so a Boarding House room is one seeker per
+room until the owner raises its capacity; Dormitory rooms use the same field
+for their shared slot count. Apartment units remain exclusive regardless of
+their stated maximum occupants.
+
+The database enforces positive capacity on both Accommodation and Room, while
+the API applies type-specific checks: Houses cannot have bookable rooms;
+room-based listings require a selected space; guest count must not exceed that
+space's configured capacity; and type changes are blocked once room or booking
+records exist. Capacity reductions are rejected when they would fall below
+approved occupant counts. These cross-table checks live in the transactional
+API because PostgreSQL CHECK constraints cannot safely aggregate related rows.
 
 The migration preserves existing booking statuses; automatic conflict handling
 applies to approvals after migration.
@@ -132,6 +163,14 @@ applies to approvals after migration.
 - `backend/core/views.py`, `backend/core/urls.py`, and
   `backend/core/permissions.py` — API validation, serialization, storage, and
   authorization.
+- `backend/core/migrations/0012_remove_booking_booking_status_valid_and_more.py` —
+  capacity/layout fields, database checks, and lifecycle choices.
+- `frontend/src/components/dashboard/Accommodations.jsx` and
+  `frontend/src/components/property/PropertyEditor.jsx` — owner room/unit and
+  House management controls.
+- `frontend/src/pages/PropertyDetailsPage.jsx` and
+  `frontend/src/components/property/GalleryModal.jsx` — type-aware seeker
+  availability, occupant selection, and booking request display.
 - `frontend/src/components/property/PropertyEditor.jsx` — multi-photo upload
   and management controls.
 - `frontend/src/pages/PropertyDetailsPage.jsx` — seeker photo gallery.

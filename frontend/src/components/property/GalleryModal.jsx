@@ -47,20 +47,54 @@ function ReviewsPanel({ property, user }) {
   </div>;
 }
 
-export default function GalleryModal({ property, user, onClose, startTab="Photos", photosOnly=false, onChangeImage }) {
+export default function GalleryModal({ property, user, onClose, startTab="Photos", photosOnly=false, onChangeImage, onRequestRoom }) {
   const images = useMemo(() => [...(property.images||[]).filter(img=>!img.room_id), ...(property.room_list||[]).flatMap((room)=>(room.images||[]).map(img=>({...img,room_label:room.label})))], [property]);
   const categories = useMemo(() => { const counts={"All Photos":images.length};images.forEach(i=>{const label=categoryLabels[i.category]||"All Photos";if(label!=="All Photos")counts[label]=(counts[label]||0)+1;});return Object.entries(counts);},[images]);
   const [tab,setTab]=useState(startTab);const [filter,setFilter]=useState("All Photos");const [viewer,setViewer]=useState(-1);const [favorite,setFavorite]=useState(()=>JSON.parse(localStorage.getItem(`staybnb-favorite-${property.id}`)||"false"));const [shared,setShared]=useState("");
   const activeTab=photosOnly?"Photos":tab;
+  const pricesView=!photosOnly&&activeTab==="Prices";
+  const monthlyPricingRows=(property.rental_pricing||[]).filter((row)=>row.period==="monthly");
+  const monthlyPricing=monthlyPricingRows.find((row)=>row.room_id==null)??monthlyPricingRows[0];
+  const monthlyRate=property.type === "Dormitory"
+    ? Math.min(...(property.room_list||[]).map((room)=>Number(room.price)).filter((price)=>price>0),Number.POSITIVE_INFINITY)
+    : monthlyPricing?.price??property.price;
+  const minimumMonthlyDuration=monthlyPricing?.minimum_duration??1;
+  const hasMonthlyRate=monthlyRate!==null&&monthlyRate!==undefined&&monthlyRate!==""&&Number.isFinite(Number(monthlyRate))&&Number(monthlyRate)>0;
+  const rooms=property.room_list||[];
+  const availableRoomCount=property.type === "House" ? property.available : rooms.filter((room)=>room.status==="available").length;
   const shown=images.filter(i=>filter==="All Photos"||(categoryLabels[i.category]||"All Photos")===filter);
   useEffect(()=>{const handle=e=>{if(e.key==="Escape"){if(viewer>=0)setViewer(-1);else onClose();}if(viewer>=0&&e.key==="ArrowRight")setViewer(v=>(v+1)%shown.length);if(viewer>=0&&e.key==="ArrowLeft")setViewer(v=>(v-1+shown.length)%shown.length);};window.addEventListener("keydown",handle);document.body.style.overflow="hidden";return()=>{window.removeEventListener("keydown",handle);document.body.style.overflow="";};},[viewer,shown.length,onClose]);
   const toggleFavorite=()=>{const value=!favorite;setFavorite(value);localStorage.setItem(`staybnb-favorite-${property.id}`,JSON.stringify(value));};
   return <div className="gallery-overlay" role="dialog" aria-modal="true" aria-label={photosOnly?`${property.name} photo gallery`:`${property.name} gallery`} onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
-    <div className="gallery-modal"><header className="gallery-header"><div><h2>{property.name}</h2><small>{property.address}{property.city?`, ${property.city}`:""}</small></div><div className="gallery-header-actions"><button onClick={async()=>{try{if(navigator.share)await navigator.share({title:property.name,url:location.href});else{await navigator.clipboard.writeText(location.href);setShared("Link copied");}}catch{}}} aria-label="Share property">↗ Share</button><button onClick={toggleFavorite} aria-pressed={favorite} aria-label="Favorite property">{favorite?"♥":"♡"} Favorite</button><button className="gallery-close" onClick={onClose} aria-label="Close gallery">×</button></div></header>
+    <div className={`gallery-modal${pricesView?" gallery-modal--prices":""}`}><header className="gallery-header"><div><h2>{property.name}</h2><small>{property.address}{property.city?`, ${property.city}`:""}</small></div><div className="gallery-header-actions"><button onClick={async()=>{try{if(navigator.share)await navigator.share({title:property.name,url:location.href});else{await navigator.clipboard.writeText(location.href);setShared("Link copied");}}catch{}}} aria-label="Share property">↗ Share</button><button onClick={toggleFavorite} aria-pressed={favorite} aria-label="Favorite property">{favorite?"♥":"♡"} Favorite</button><button className="gallery-close" onClick={onClose} aria-label="Close gallery">×</button></div></header>
     {!photosOnly&&<nav className="gallery-tabs" aria-label="Property details tabs">{tabs.map(x=><button key={x} className={tab===x?"active":""} onClick={()=>setTab(x)}>{x}</button>)}</nav>}{shared&&<small role="status">{shared}</small>}
     <div className="gallery-body">{activeTab==="Photos"&&<><nav className="gallery-categories" aria-label="Photo categories">{categories.map(([name,count])=><button key={name} className={filter===name?"active":""} onClick={()=>setFilter(name)}>{name} ({count})</button>)}</nav><div className="gallery-grid">{shown.map((img,index)=><button key={img.id} className={`gallery-image g${index%7}`} onClick={()=>setViewer(index)}><img className="property-photo-media" src={img.url} alt={img.caption||`${property.name} ${categoryLabels[img.category]||"photo"}`}/><span>{img.caption||img.room_label||categoryLabels[img.category]||""}</span></button>)}</div>{!shown.length&&<p className="empty">No photos in this category yet.</p>}</>}
     {!photosOnly&&activeTab==="Reviews"&&<ReviewsPanel property={property} user={user}/>}
-    {!photosOnly&&activeTab==="Prices"&&<section className="gallery-info"><h3>Rental prices</h3>{(property.rental_pricing||[]).map(p=><p key={p.id}>{p.room_id?property.room_list.find(r=>r.id===p.room_id)?.label:"Property"} · {p.period} · ₱{Number(p.price).toLocaleString()} · minimum {p.minimum_duration} period(s)</p>)}{!property.rental_pricing?.length&&<p>Contact the owner for current rental rates.</p>}</section>}
+    {!photosOnly&&activeTab==="Prices"&&<section className="gallery-info gallery-prices">
+      <article className="monthly-rate-card">
+        <span className="monthly-rate-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><ellipse cx="12" cy="5" rx="7" ry="2.5"/><path d="M5 5v4c0 1.4 3.1 2.5 7 2.5S19 10.4 19 9V5M5 9v4c0 1.4 3.1 2.5 7 2.5S19 14.4 19 13M5 13v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4"/></svg></span>
+        <div className="monthly-rate-copy"><span className="eyebrow">Monthly Rental Rate</span>
+          <strong>{hasMonthlyRate? <>{property.type === "Dormitory" ? "From " : ""}₱{Number(monthlyRate).toLocaleString()} <small>/ {property.type === "Dormitory" ? "person / month" : "month"}</small></>:<small>Contact the owner for the current monthly rate.</small>}</strong>
+          <p>Minimum rental duration: {minimumMonthlyDuration} {minimumMonthlyDuration===1?"month":"months"}. {property.type === "House" ? "The rent covers the entire house." : property.type === "Dormitory" ? "Rates vary by room and are charged per occupant." : "One fixed monthly rate applies to all rooms."}</p>
+        </div>
+      </article>
+      <section className="available-rooms" aria-labelledby="available-rooms-title">
+        <header className="available-rooms-heading">
+        <h3 id="available-rooms-title">{property.type === "House" ? "House availability" : property.type === "Apartment" ? "Available Apartment Units" : "Available Rooms"}</h3>
+          <span className="available-room-count">{availableRoomCount} of {property.type === "House" ? 1 : rooms.length} {property.type === "House" ? "house" : property.type === "Apartment" ? "units" : "rooms"} available</span>
+        </header>
+        {property.type === "House" ? <article className={`price-room-card${property.available ? "" : " is-unavailable"}`}><span className="price-room-icon" aria-hidden="true">⌂</span><div className="price-room-info"><h4>Entire house</h4><span className={`room-availability${property.available ? " is-available" : " is-unavailable"}`}>{property.available ? "Available" : "Reserved"}</span><small>Capacity: {property.max_occupants} · {property.bedrooms} bedrooms · {property.bathrooms} bathrooms</small></div><button type="button" className="btn btn-accent btn-sm" disabled={!property.available || !onRequestRoom} onClick={()=>onRequestRoom?.(null)}>{property.available ? "Request this house" : "Reserved"}</button></article> : rooms.length ? <div className="price-room-grid">{rooms.map((room)=>{
+          const isAvailable=room.status==="available";
+          const status=room.status==="maintenance"?"Under Maintenance":property.type==="Dormitory"?"Fully Occupied":property.type==="Apartment"?"Reserved":"Occupied";
+          return <article className={`price-room-card${isAvailable?"":" is-unavailable"}`} key={room.id}>
+            <span className="price-room-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 19v-8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8"/><path d="M3 15h18M5 9V6a2 2 0 0 1 2-2h3v5M14 9V4h3a2 2 0 0 1 2 2v5M3 19v2M21 19v2"/></svg></span>
+            <div className="price-room-info"><h4>{room.label}</h4>{(property.type === "Dormitory"||property.type === "Apartment")&&<small>₱{Number(room.price).toLocaleString()} / {property.type === "Dormitory"?"person / ":""}month</small>}<span className={`room-availability${isAvailable?" is-available":" is-unavailable"}`}>{isAvailable?"Available":status}</span>{property.type === "Dormitory"&&<small>{room.occupied_slots} / {room.max_occupants} occupants · {room.slots_remaining} slots remaining</small>}</div>
+            <button type="button" className="btn btn-accent btn-sm" disabled={!isAvailable||!onRequestRoom} onClick={()=>onRequestRoom?.(room)}>{isAvailable?"Request this room":"Unavailable"}</button>
+          </article>;
+        })}</div>:<p className="empty">No rooms have been listed for this property yet.</p>}
+      </section>
+      <p className="price-room-note">{property.type === "House" ? "Request the whole house to continue with your booking." : "Choose a room or unit to continue with your booking request."}</p>
+    </section>}
     {!photosOnly&&activeTab==="Info"&&<section className="gallery-info"><h3>{property.name}</h3><p>{property.description||"No property description provided."}</p><p>{property.facilities}</p><p>{property.rules}</p></section>}
     {!photosOnly&&activeTab==="Map"&&<section className="gallery-map">{property.lat!=null&&property.lng!=null?<LocationMap points={[property]} className="map-frame detail-map"/>:<p>Location has not been pinned yet.</p>}</section>}
     </div></div>

@@ -394,11 +394,23 @@ def _payment_access(user, payment):
 
 def _payment_data(payment):
     schedule = payment.schedule
-    return {"id": payment.id, "booking_id": payment.booking_id, "schedule_id": schedule.id,
-        "tenant": payment.tenant.name, "amount": str(payment.amount), "method": payment.method,
+    paid_amount = payment.amount if payment.status == "paid" else Decimal("0")
+    balance = schedule.amount_due - paid_amount
+    return {
+        "id": payment.id, "booking_id": payment.booking_id, "schedule_id": schedule.id,
+        "tenant": payment.tenant.name, "tenant_email": payment.tenant.email,
+        "amount": str(payment.amount), "method": payment.method,
         "status": payment.status, "reference_number": payment.reference_number,
         "installment_number": schedule.installment_number, "paid_at": payment.paid_at,
-        "created_at": payment.created_at, "receipt_number": getattr(getattr(payment, "receipt", None), "receipt_number", None)}
+        "created_at": payment.created_at,
+        "receipt_number": getattr(getattr(payment, "receipt", None), "receipt_number", None),
+        "property_id": payment.booking.accommodation_id,
+        "property": payment.booking.accommodation.name,
+        "room": payment.booking.room.label if payment.booking.room_id else None,
+        "due_date": schedule.due_date, "schedule_status": schedule.status,
+        "amount_due": str(schedule.amount_due), "amount_paid": str(paid_amount),
+        "balance": str(max(Decimal("0"), balance)), "currency": "PHP",
+    }
 
 
 def _payment_context(request):
@@ -590,15 +602,47 @@ def team_payment_dashboard(request):
     property_scope = scoped_accommodations(request.user)
     schedules = PaymentSchedule.objects.filter(booking__accommodation__in=property_scope)
     refresh_overdue_schedules(schedules)
-    totals = qs.filter(status="paid").aggregate(total=Sum("amount"), cash=Sum("amount", filter=Q(method="cash")), online=Sum("amount", filter=Q(method="paymongo")))
-    return Response({"totals": {"collected": str(totals["total"] or Decimal("0")),
-        "cash_collected": str(totals["cash"] or Decimal("0")),
-        "paymongo_collected": str(totals["online"] or Decimal("0")),
-        "pending_cash": qs.filter(status="pending", method="cash").count(),
-        "overdue": schedules.filter(status="overdue").count()},
-        "upcoming": list(schedules.filter(status="pending", due_date__gte=timezone.localdate(), due_date__lte=timezone.localdate()+timedelta(days=30)).select_related("booking__seeker", "booking__accommodation").order_by("due_date").values("id", "booking__seeker__name", "booking__accommodation__name", "due_date", "amount_due")[:100]),
-        "payments": [_payment_data(p) | {"property": p.booking.accommodation.name, "room": p.booking.room.label if p.booking.room_id else None,
-        "can_confirm": p.method == "cash" and p.status == "pending" and (request.user.role == "admin" or _can_manage(request.user, p.booking.accommodation, "confirm_payments"))} for p in payments]})
+    today = timezone.localdate()
+    paid = qs.filter(status="paid")
+    collected = paid.aggregate(total=Sum("amount"), cash=Sum("amount", filter=Q(method="cash")),
+                               online=Sum("amount", filter=Q(method="paymongo")))
+    monthly = paid.filter(paid_at__year=today.year, paid_at__month=today.month).aggregate(total=Sum("amount"))
+    pending = qs.filter(status="pending")
+    pending_amount = pending.aggregate(total=Sum("amount"))["total"]
+    overdue_schedules = schedules.filter(status="overdue")
+    overdue_amount = overdue_schedules.aggregate(total=Sum("amount_due"))["total"]
+    overdue_payments = qs.filter(schedule__status="overdue").exclude(status="paid")
+    return Response({
+        "totals": {
+            "collected": str(collected["total"] or Decimal("0")),
+            "cash_collected": str(collected["cash"] or Decimal("0")),
+            "paymongo_collected": str(collected["online"] or Decimal("0")),
+            "monthly_revenue": str(monthly["total"] or Decimal("0")),
+            "pending_amount": str(pending_amount or Decimal("0")),
+            "pending_count": pending.count(),
+            "pending_cash": pending.filter(method="cash").count(),
+            "overdue_amount": str(overdue_amount or Decimal("0")),
+            "overdue": overdue_schedules.count(),
+            "failed": qs.filter(status="failed").count(),
+            "refunded": qs.filter(status="refunded").count(),
+        },
+        "counts": {
+            "all": qs.count(),
+            "paid": paid.count(),
+            "pending": pending.count(),
+            "overdue": overdue_payments.count(),
+            "failed": qs.filter(status="failed").count(),
+            "refunded": qs.filter(status="refunded").count(),
+            "expired": qs.filter(status="expired").count(),
+        },
+        "properties": list(property_scope.order_by("name").values("id", "name")),
+        "upcoming": list(schedules.filter(status="pending", due_date__gte=today, due_date__lte=today+timedelta(days=30)).select_related("booking__seeker", "booking__accommodation").order_by("due_date").values("id", "booking__seeker__name", "booking__accommodation__name", "due_date", "amount_due")[:100]),
+        "payments": [_payment_data(p) | {
+            "can_confirm": p.method == "cash" and p.status == "pending" and (
+                request.user.role == "admin" or _can_manage(request.user, p.booking.accommodation, "confirm_payments")
+            )
+        } for p in payments],
+    })
 
 
 def _verify_paymongo_signature(raw_body, header, secret):

@@ -1,199 +1,356 @@
 import "./Overview.css";
+import { Link } from "react-router-dom";
 import LocationMap from "../maps/LocationMap.jsx";
+import StatusBadge from "./StatusBadge.jsx";
 
-function Overview({ user, dashboard, setTab }) {
+const money = (value) => `₱${Number(value || 0).toLocaleString()}`;
+const dateOnly = (value) => (value ? String(value).slice(0, 10) : "—");
+const countLabel = (value, singular, plural = `${singular}s`) =>
+  `${value} ${value === 1 ? singular : plural}`;
+
+function SummaryCard({ label, value, hint, tone = "neutral" }) {
   return (
-    <div className="dashboard-content">
-      <div className="tiles">
-        {(user.role === "admin"
-          ? [
-              ["Accommodation seekers", dashboard.roles?.seeker || 0],
-              ["Property owners", dashboard.roles?.owner || 0],
-              ["Property staff", dashboard.roles?.staff || 0],
-              ["Administrators", dashboard.roles?.admin || 0],
-            ]
-          : [
-              ["My accommodations", dashboard.accommodations.length],
-              [
-                "Rooms available",
-                dashboard.accommodations.reduce(
-                  (sum, property) => sum + property.available,
-                  0,
-                ),
-              ],
-              ["Booking requests", dashboard.pending_bookings],
-              ["Inquiries", dashboard.new_inquiries],
-            ]
-        ).map(([label, count], index) => (
-          <div className={`tile ${index === 2 ? "hi" : ""}`} key={label}>
-            <small>{label}</small>
-            <b>{count}</b>
-          </div>
-        ))}
+    <article className={`ov-summary tone-${tone}`}>
+      <span className="ov-summary-label">{label}</span>
+      <strong className="ov-summary-value">{value}</strong>
+      {hint && <small>{hint}</small>}
+    </article>
+  );
+}
+
+function AvailabilityBar({ available, occupied, maintenance, total }) {
+  if (!total) {
+    return <p className="empty">No rooms have been added yet.</p>;
+  }
+  return (
+    <div className="ov-availability-bar" aria-hidden="true">
+      {available > 0 && <span className="is-available" style={{ flex: available }} />}
+      {occupied > 0 && <span className="is-occupied" style={{ flex: occupied }} />}
+      {maintenance > 0 && <span className="is-maintenance" style={{ flex: maintenance }} />}
+    </div>
+  );
+}
+
+function Overview({ user, dashboard, payments, setTab, onAddProperty }) {
+  const properties = dashboard.accommodations || [];
+  const requests = dashboard.booking_requests || [];
+  const transactions = payments?.payments || [];
+  const totalRooms = properties.reduce((sum, property) => sum + (property.rooms || 0), 0);
+  const availableRooms = properties.reduce((sum, property) => sum + (property.available || 0), 0);
+  const occupiedRooms = properties.reduce((sum, property) => sum + (property.occupied || 0), 0);
+  const maintenanceRooms = properties.reduce((sum, property) => sum + (property.maintenance || 0), 0);
+  const monthlyRevenue = payments?.totals?.monthly_revenue;
+  const isAdmin = user.role === "admin";
+
+  return (
+    <div className="dashboard-content ov">
+      <div className="ov-summary-grid">
+        <SummaryCard
+          label="Total accommodations"
+          value={properties.length}
+          hint={isAdmin ? "Across all owners" : "In your portfolio"}
+          tone="accent"
+        />
+        <SummaryCard label="Total rooms" value={totalRooms} hint="All registered rooms" />
+        <SummaryCard
+          label="Available rooms"
+          value={availableRooms}
+          hint="Ready for a new tenant"
+          tone="success"
+        />
+        <SummaryCard
+          label="Occupied rooms"
+          value={occupiedRooms}
+          hint="Currently rented"
+          tone="brown"
+        />
+        <SummaryCard
+          label="Pending requests"
+          value={dashboard.pending_bookings || 0}
+          hint="Awaiting your decision"
+          tone="warning"
+        />
+        <SummaryCard
+          label="Monthly revenue"
+          value={monthlyRevenue == null ? "—" : money(monthlyRevenue)}
+          hint="Collected this month"
+          tone="accent"
+        />
       </div>
-      {user.role === "admin" && (
-        <div className="cols">
-          <section className="panel">
-            <h2 className="h-sm">System information</h2>
-            <div className="tiles tiles--flat">
-              <div className="tile">
-                <small>Total accommodations</small>
-                <b>{dashboard.accommodations.length}</b>
-              </div>
-              <div className="tile">
-                <small>Active listings</small>
-                <b>
-                  {
-                    dashboard.accommodations.filter(
-                      (item) => item.status === "active",
-                    ).length
-                  }
-                </b>
-              </div>
+
+      {isAdmin && (
+        <section className="panel ov-accounts">
+          <div className="ov-panel-head">
+            <div>
+              <h2 className="h-sm">Accounts at a glance</h2>
+              <p className="muted">Registered accounts by role.</p>
             </div>
-            <p className="muted">
-              {
-                dashboard.accommodations.filter(
-                  (item) => item.status === "active",
-                ).length
-              }
-              % of accommodations are live on the site
-            </p>
-            <p className="mt">
-              <button className="btn btn-dark" onClick={() => setTab("System")}>
-                System management
-              </button>{" "}
-              <button
-                className="btn btn-line"
-                onClick={() => setTab("Accommodations")}
-              >
-                All accommodations
-              </button>
-            </p>
-          </section>
-          <section className="panel">
-            <h2 className="h-sm">Every location</h2>
-            <LocationMap
-              points={dashboard.accommodations}
-              className="map-frame map-frame--sm"
-            />
-          </section>
-        </div>
-      )}
-      {user.role !== "admin" && (
-        <>
-          <p className="mt">
-            <button className="btn btn-dark" onClick={() => setTab("Requests")}>
-              View requests
+            <button className="btn btn-line btn-sm" onClick={() => setTab("Users & accounts")}>
+              Manage accounts
             </button>
-          </p>
-          <h2 className="h-sm">
-            {user.role === "owner"
-              ? "My accommodations"
-              : "Assigned accommodations"}
-          </h2>
-          <div className="acc-grid">
-            {dashboard.accommodations.map((property) => (
-              <article className="panel acc" key={property.id}>
-                <div className="acc-top">
-                  <div>
-                    <h3>{property.name}</h3>
-                    <p className="muted">
-                      {property.type} · {property.city}
-                    </p>
-                  </div>
-                  <span
-                    className={`chip ${property.status === "inactive" ? "chip--off" : ""}`}
-                  >
-                    {property.status}
-                  </span>
-                </div>
-                <p>
-                  <strong>{property.rooms}</strong> rooms ·{" "}
-                  <strong>{property.available}</strong> available
-                </p>
-                <div className="seg">
-                  <span className="a" style={{ flex: property.available }} />
-                  <span className="o" style={{ flex: property.occupied }} />
-                  <span className="m" style={{ flex: property.maintenance }} />
-                </div>
-                <p className={`pin ${property.lat != null ? "ok" : "no"}`}>
-                  {property.lat != null ? "Location pinned" : "No map pin yet"}
-                </p>
-                <div className="actions">
-                  <button
-                    className="btn btn-dark btn-sm"
-                    onClick={() => setTab("Accommodations")}
-                  >
-                    Rooms
-                  </button>
-                  <button
-                    className="btn btn-line btn-sm"
-                    onClick={() => setTab("Accommodations")}
-                  >
-                    Edit &amp; pin
-                  </button>
-                </div>
-              </article>
+          </div>
+          <div className="ov-role-counts">
+            {[
+              ["Seekers", dashboard.roles?.seeker || 0],
+              ["Owners", dashboard.roles?.owner || 0],
+              ["Staff", dashboard.roles?.staff || 0],
+              ["Administrators", dashboard.roles?.admin || 0],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <strong>{value}</strong>
+                <span>{label}</span>
+              </div>
             ))}
           </div>
-          <section className="panel">
-            <h2 className="h-sm">Your locations</h2>
-            <LocationMap
-              points={dashboard.accommodations}
-              className="map-frame map-frame--sm"
-            />
-          </section>
-        </>
-      )}
-      {user.role === "admin" && (
-        <section className="panel">
-          <h2 className="h-sm">Newest accounts</h2>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dashboard.recent_users.map((item) => (
-                <tr key={item.id}>
-                  <td>{item.name}</td>
-                  <td>{item.email}</td>
-                  <td>
-                    <span className="chip">{item.role}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </section>
       )}
-      {dashboard.booking_requests.length > 0 && (
-        <section className="panel">
-          <div className="top">
-            <h2 className="h-sm">Recent booking requests</h2>
-            <button
-              className="btn btn-line btn-sm"
-              onClick={() => setTab("Requests")}
-            >
+
+      <div className="ov-cols">
+        <section className="panel ov-panel">
+          <div className="ov-panel-head">
+            <div>
+              <h2 className="h-sm">Recent booking requests</h2>
+              <p className="muted">Newest applications from seekers.</p>
+            </div>
+            <button className="btn btn-line btn-sm" onClick={() => setTab("Requests")}>
               View all →
             </button>
           </div>
-          {dashboard.booking_requests.slice(0, 4).map((booking) => (
-            <div className="request-row" key={booking.id}>
-              <div>
-                <strong>{booking.seeker}</strong>
-                <small>
-                  {booking.accommodation} · {booking.move_in}
-                </small>
-              </div>
-              <span className={`chip`}>{booking.status}</span>
+          {requests.length ? (
+            <div className="ov-list">
+              {requests.slice(0, 5).map((booking) => (
+                <button
+                  type="button"
+                  className="ov-row"
+                  key={booking.id}
+                  onClick={() => setTab("Requests")}
+                >
+                  <span className="ov-row-main">
+                    <strong>{booking.seeker}</strong>
+                    <small>
+                      {booking.accommodation} · {booking.room_type}
+                    </small>
+                  </span>
+                  <span className="ov-row-meta">
+                    <small>Move-in {dateOnly(booking.move_in)}</small>
+                    <small>Requested {dateOnly(booking.created_at)}</small>
+                  </span>
+                  <StatusBadge status={booking.status} />
+                </button>
+              ))}
             </div>
-          ))}
+          ) : (
+            <div className="ov-empty">
+              <p className="empty">No booking requests yet.</p>
+              <button className="btn btn-line btn-sm" onClick={() => setTab("Requests")}>
+                Open requests
+              </button>
+            </div>
+          )}
         </section>
+
+        <section className="panel ov-panel">
+          <div className="ov-panel-head">
+            <div>
+              <h2 className="h-sm">Recent payment transactions</h2>
+              <p className="muted">Verified records from your properties.</p>
+            </div>
+            <button className="btn btn-line btn-sm" onClick={() => setTab("Payments")}>
+              View all →
+            </button>
+          </div>
+          {transactions.length ? (
+            <div className="ov-list">
+              {transactions.slice(0, 5).map((payment) => (
+                <button
+                  type="button"
+                  className="ov-row"
+                  key={payment.id}
+                  onClick={() => setTab("Payments")}
+                >
+                  <span className="ov-row-main">
+                    <strong>{payment.tenant}</strong>
+                    <small>
+                      {payment.property}
+                      {payment.room ? ` · ${payment.room}` : ""}
+                    </small>
+                  </span>
+                  <span className="ov-row-meta">
+                    <strong>{money(payment.amount)}</strong>
+                    <small>{dateOnly(payment.paid_at || payment.created_at)}</small>
+                  </span>
+                  <StatusBadge status={payment.status} />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="ov-empty">
+              <p className="empty">No payment transactions yet.</p>
+              <button className="btn btn-line btn-sm" onClick={() => setTab("Payments")}>
+                Open payments
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="ov-cols">
+        <section className="panel ov-panel">
+          <div className="ov-panel-head">
+            <div>
+              <h2 className="h-sm">Room availability</h2>
+              <p className="muted">
+                {countLabel(totalRooms, "room")} across {countLabel(properties.length, "property", "properties")}.
+              </p>
+            </div>
+            <button className="btn btn-line btn-sm" onClick={() => setTab("Accommodations")}>
+              Manage rooms
+            </button>
+          </div>
+          <AvailabilityBar
+            available={availableRooms}
+            occupied={occupiedRooms}
+            maintenance={maintenanceRooms}
+            total={totalRooms}
+          />
+          <div className="ov-legend">
+            <span className="is-available">
+              <i /> Available <strong>{availableRooms}</strong>
+            </span>
+            <span className="is-occupied">
+              <i /> Occupied <strong>{occupiedRooms}</strong>
+            </span>
+            <span className="is-maintenance">
+              <i /> Maintenance <strong>{maintenanceRooms}</strong>
+            </span>
+          </div>
+          {properties.length > 0 && (
+            <div className="ov-property-list">
+              {properties.slice(0, 5).map((property) => (
+                <div className="ov-property-row" key={property.id}>
+                  <span>
+                    <strong>{property.name}</strong>
+                    <small>
+                      {property.available} of {property.rooms} available
+                    </small>
+                  </span>
+                  <AvailabilityBar
+                    available={property.available}
+                    occupied={property.occupied}
+                    maintenance={property.maintenance}
+                    total={property.rooms}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="panel ov-panel">
+          <div className="ov-panel-head">
+            <div>
+              <h2 className="h-sm">Quick actions</h2>
+              <p className="muted">Jump straight into the work that matters.</p>
+            </div>
+          </div>
+          <div className="ov-actions">
+            {user.role !== "staff" && onAddProperty && (
+              <button type="button" className="ov-action" onClick={onAddProperty}>
+                <span>
+                  <strong>Add accommodation</strong>
+                  <small>Register a new property</small>
+                </span>
+                <span aria-hidden="true">+</span>
+              </button>
+            )}
+            <button type="button" className="ov-action" onClick={() => setTab("Accommodations")}>
+              <span>
+                <strong>Manage rooms</strong>
+                <small>Prices, availability and photos</small>
+              </span>
+              <span aria-hidden="true">→</span>
+            </button>
+            <button type="button" className="ov-action" onClick={() => setTab("Requests")}>
+              <span>
+                <strong>View requests</strong>
+                <small>Review pending applications</small>
+              </span>
+              <span aria-hidden="true">→</span>
+            </button>
+            <button type="button" className="ov-action" onClick={() => setTab("Payments")}>
+              <span>
+                <strong>View payments</strong>
+                <small>Monitor collections and dues</small>
+              </span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+          {properties.length === 0 && (
+            <div className="ov-empty">
+              <p className="empty">No accommodations registered yet.</p>
+              {user.role !== "staff" && onAddProperty && (
+                <button className="btn btn-accent btn-sm" onClick={onAddProperty}>
+                  Add your first accommodation
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {isAdmin && (
+        <>
+          <div className="ov-cols">
+            <section className="panel ov-panel">
+              <h2 className="h-sm">Every location</h2>
+              <LocationMap
+                points={properties}
+                className="map-frame map-frame--sm"
+              />
+            </section>
+            <section className="panel ov-panel">
+              <h2 className="h-sm">Newest accounts</h2>
+              <div className="scroll">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Role</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(dashboard.recent_users || []).map((item) => (
+                      <tr key={item.id}>
+                        <td>{item.name}</td>
+                        <td>{item.email}</td>
+                        <td>
+                          <StatusBadge status={item.role} label={item.role} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+          <section className="panel ov-panel">
+            <div className="ov-panel-head">
+              <div>
+                <h2 className="h-sm">System management</h2>
+                <p className="muted">Accounts, listings and database health.</p>
+              </div>
+              <div className="actions">
+                <button className="btn btn-dark btn-sm" onClick={() => setTab("System")}>
+                  System
+                </button>
+                <Link className="btn btn-line btn-sm" to="/properties">
+                  Public listings ↗
+                </Link>
+              </div>
+            </div>
+          </section>
+        </>
       )}
     </div>
   );
