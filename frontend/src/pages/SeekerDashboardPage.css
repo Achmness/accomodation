@@ -180,7 +180,7 @@
 .seeker-main {
   min-width: 0;
   max-width: 100%;
-  padding: 2.2rem clamp(1rem, 3vw, 2.8rem) 3rem;
+  padding: 1.5rem clamp(1rem, 3vw, 2.8rem) 3rem;
 }
 
 .seeker-view {
@@ -210,7 +210,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 1rem;
-  padding: 1.6rem;
+  padding: 1.25rem 1.5rem;
   border: 1px solid var(--color-border);
   border-radius: 22px;
   background: linear-gradient(135deg, var(--color-card), var(--color-beige));

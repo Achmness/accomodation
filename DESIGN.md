@@ -330,16 +330,16 @@ The seeker's personal area lives at /my-staybnb and uses a two-column
 shell: a dark-brown sticky sidebar and a spacious warm-cream main column.
 The sidebar carries the Staybnb logo and a muted "← Back to site" link,
 then a vertical nav of Overview/My Staybnb, Personal info, Account
-security, Favorites, Recently viewed, Bookings, and Notifications. Each
-nav row pairs a thin line icon with its label and uses a warm-beige pill
+security, Favorites, Recently viewed, Bookings, Rental payments, and
+Notifications. Each nav row pairs a thin line icon with its label and uses
+a warm-beige pill
 with dark-brown text for the active item. Favorites and Notifications may
 show small terracotta count badges. The sidebar footer shows a compact
-identity block (avatar, name, email), a Rental payments link to
-/payments, and a Log out button.
+identity block (avatar, name, email) and a Log out button.
 - The active tab is driven by the ?tab= query string (overview, profile,
-  security, favorites, recent, bookings, notifications); an unknown value
-  falls back to overview. Nav links are real links so the view is
-  shareable and survives reload.
+  security, favorites, recent, bookings, payments, notifications); an
+  unknown value falls back to overview. Nav links are real links so the
+  view is shareable and survives reload.
 - Overview greets the seeker with "Hi there, {first name}!" and the
   subtitle "Let's help you find a stay you'll love," beside a large
   avatar and an Edit my info link. Below it, recently viewed properties
@@ -501,8 +501,9 @@ full-width dark-brown or terracotta button. The role choices are seeker
 or owner at signup. At 860px and below, the side panel is hidden and the
 form becomes the single-column view.
 Seeker pages
-There is no separate seeker dashboard route. Seekers use public browsing
-and property detail pages plus /payments. Payment schedule cards use
+There is no separate seeker dashboard route. Seekers use public browsing,
+property detail pages, and the Rental payments tab at /my-staybnb?tab=payments
+(also available at /payments). Payment schedule cards use
 warm-ivory surfaces with rounded borders and colored left rails: green
 for paid, ochre for pending, red for overdue. Payment history is
 presented as compact rows. Installment cards stack their actions below

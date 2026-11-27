@@ -5,6 +5,7 @@ import { api } from "../services/api.js";
 import Notice from "../components/common/Notice.jsx";
 import LogoMark from "../components/layout/LogoMark.jsx";
 import StatusBadge from "../components/dashboard/StatusBadge.jsx";
+import PaymentDashboardPage from "./PaymentDashboardPage.jsx";
 import { firstName, formatPrice, initials } from "../utils/app.js";
 import {
   clearRecentlyViewed,
@@ -23,6 +24,7 @@ const TABS = [
   { id: "favorites", label: "Favorites", icon: "heart" },
   { id: "recent", label: "Recently viewed", icon: "clock" },
   { id: "bookings", label: "Bookings", icon: "calendar" },
+  { id: "payments", label: "Rental payments", icon: "payments" },
   { id: "notifications", label: "Notifications", icon: "bell" },
 ];
 
@@ -58,6 +60,12 @@ const ICONS = {
     <>
       <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
       <path d="M8 3v4M16 3v4M3.5 10h17" />
+    </>
+  ),
+  payments: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+      <path d="M3 10h18M7 15h3" />
     </>
   ),
   bell: (
@@ -380,9 +388,6 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
             <LogoMark />
             <span>Staybnb</span>
           </Link>
-          <Link to="/" className="seeker-back">
-            ← Back to site
-          </Link>
         </div>
 
         <nav className="seeker-nav" aria-label="Seeker dashboard sections">
@@ -411,9 +416,6 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
               <small>{currentUser.email}</small>
             </div>
           </div>
-          <Link className="seeker-side-link" to="/payments">
-            Rental payments
-          </Link>
           <button type="button" className="btn btn-line btn-sm" onClick={onLogout}>
             Log out
           </button>
@@ -743,6 +745,17 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                 body="When you request a booking, its status will appear here."
               />
             )}
+          </section>
+        )}
+
+        {tab === "payments" && (
+          <section className="seeker-view">
+            <ViewHead
+              eyebrow="Payments"
+              title="Rental payments"
+              subtitle="Review your installment schedule and payment history."
+            />
+            <PaymentDashboardPage user={user} embedded />
           </section>
         )}
 
