@@ -520,6 +520,126 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(sent["payment_method_types"], ["gcash", "qrph"])
 
 
+class SeekerDashboardTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            "owner-dash@example.test", "Owner Dash", "password-123", role="owner"
+        )
+        self.seeker = User.objects.create_user(
+            "seeker-dash@example.test", "Ana Seeker", "password-123", role="seeker"
+        )
+        self.accommodation = Accommodation.objects.create(
+            owner=self.owner,
+            name="Warm Stay",
+            type="Boarding house",
+            city="Minglanilla",
+            address="Tulay",
+            price=4500,
+            lat=10.3,
+            lng=123.8,
+        )
+        self.room = Room.objects.create(
+            accommodation=self.accommodation, label="Room A", price=4500
+        )
+        self.booking = Booking.objects.create(
+            accommodation=self.accommodation,
+            room=self.room,
+            seeker=self.seeker,
+            move_in=date.today(),
+            rental_end=date.today() + timedelta(days=30),
+            monthly_rent_snapshot=4500,
+            rental_unit_price_snapshot=Decimal("4500"),
+            rental_total_amount=Decimal("4500"),
+            status="approved",
+        )
+
+    def post_json(self, path, body):
+        return self.client.post(
+            path, data=json.dumps(body), content_type="application/json"
+        )
+
+    def test_dashboard_requires_a_seeker_account(self):
+        self.assertEqual(self.client.get("/api/seeker/").status_code, 401)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get("/api/seeker/").status_code, 403)
+
+    def test_dashboard_lists_bookings_and_notifications(self):
+        self.client.force_login(self.seeker)
+        response = self.client.get("/api/seeker/")
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["user"]["email"], "seeker-dash@example.test")
+        self.assertEqual(len(data["bookings"]), 1)
+        booking = data["bookings"][0]
+        self.assertEqual(booking["property"], "Warm Stay")
+        self.assertEqual(booking["space"], "Room A")
+        self.assertEqual(booking["monthly_rate"], 4500)
+        self.assertEqual(booking["status"], "approved")
+        self.assertEqual(len(data["notifications"]), 1)
+        self.assertEqual(data["notifications"][0]["kind"], "booking")
+        self.assertEqual(data["notifications"][0]["booking_id"], self.booking.id)
+
+    def test_seeker_can_update_profile(self):
+        self.client.force_login(self.seeker)
+        response = self.client.patch(
+            "/api/auth/profile/",
+            data=json.dumps({
+                "name": "Ana Updated",
+                "email": "ana-updated@example.test",
+                "phone": "+63 917 000 0000",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.seeker.refresh_from_db()
+        self.assertEqual(self.seeker.name, "Ana Updated")
+        self.assertEqual(self.seeker.email, "ana-updated@example.test")
+        self.assertEqual(self.seeker.phone, "+63 917 000 0000")
+        self.assertEqual(response.json()["user"]["phone"], "+63 917 000 0000")
+
+    def test_profile_update_rejects_duplicate_email(self):
+        User.objects.create_user(
+            "taken@example.test", "Taken", "password-123", role="seeker"
+        )
+        self.client.force_login(self.seeker)
+        response = self.client.patch(
+            "/api/auth/profile/",
+            data=json.dumps({"name": "Ana", "email": "taken@example.test", "phone": ""}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.seeker.refresh_from_db()
+        self.assertEqual(self.seeker.email, "seeker-dash@example.test")
+
+    def test_seeker_can_change_password(self):
+        self.client.force_login(self.seeker)
+        response = self.post_json(
+            "/api/auth/password/",
+            {
+                "current_password": "password-123",
+                "new_password": "new-password-456",
+                "confirm_password": "new-password-456",
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.seeker.refresh_from_db()
+        self.assertTrue(self.seeker.check_password("new-password-456"))
+
+    def test_password_change_rejects_wrong_current_password(self):
+        self.client.force_login(self.seeker)
+        response = self.post_json(
+            "/api/auth/password/",
+            {
+                "current_password": "wrong-password",
+                "new_password": "new-password-456",
+                "confirm_password": "new-password-456",
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.seeker.refresh_from_db()
+        self.assertTrue(self.seeker.check_password("password-123"))
+
+
 class CsrfTests(TestCase):
     def test_mutation_requires_csrf_token(self):
         client = Client(enforce_csrf_checks=True)

@@ -29,6 +29,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     password = models.CharField(max_length=256, verbose_name="password")
     name = models.CharField(max_length=80)
     email = models.EmailField(unique=True)
+    phone = models.CharField(max_length=32, blank=True, default="")
+    # Stored as a media path/URL (same approach as PropertyImage.image) so the
+    # project does not need Pillow just to show a profile photo.
+    avatar = models.CharField(max_length=255, blank=True, default="")
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default="seeker")
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)

@@ -6,6 +6,7 @@ import Notice from "../components/common/Notice.jsx";
 import LocationMap from "../components/maps/LocationMap.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 import { formatPrice } from "../utils/app.js";
+import { recordRecentlyViewed } from "../utils/stays.js";
 import "./PropertyDetailsPage.css";
 import GalleryModal from "../components/property/GalleryModal.jsx";
 
@@ -30,6 +31,9 @@ function DetailPage({ user }) {
   const [guestCount, setGuestCount] = useState(1);
   const [activeSection, setActiveSection] = useState("rooms");
   const property = data?.property;
+  useEffect(() => {
+    if (property?.id) recordRecentlyViewed(property.id);
+  }, [property?.id]);
   const isWholeListing = property?.type === "House" || property?.type === "Apartment";
   const isPropertyAvailable = property?.status === "active" && property.available > 0;
   const ownerName = property?.owner_name?.trim() || "Property owner";

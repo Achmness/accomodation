@@ -8,6 +8,7 @@ import SiteFooter from "../components/layout/SiteFooter.jsx";
 import LocationMap from "../components/maps/LocationMap.jsx";
 import GalleryModal from "../components/property/GalleryModal.jsx";
 import { formatPrice } from "../utils/app.js";
+import { recordRecentlyViewed } from "../utils/stays.js";
 
 function BrowsePage({ user }) {
   const navigate = useNavigate();
@@ -25,6 +26,7 @@ function BrowsePage({ user }) {
   );
   const openProperty = async (property, tab = "Photos") => {
     const requestId = ++openingRequest.current;
+    recordRecentlyViewed(property.id);
     setOpeningPropertyId(property.id);
     setModalTab(tab);
     setModalError("");

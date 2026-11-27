@@ -247,6 +247,25 @@ browse search moves onto a second row.
 Visual rules: Use warm cream for the header surface, dark-brown text
 and logo, warm beige borders, and terracotta for the most important
 action. Avoid a stark white header when the surrounding page uses cream.
+
+When a user is signed in, the standalone Dashboard/Payments and Log out
+buttons are replaced by a circular avatar trigger: the profile photo when
+one exists, otherwise the user's initials on a dark-brown disc. The
+trigger pairs the avatar with a small chevron and gains a warm beige
+surface plus a terracotta focus ring on hover or while open. Signed-out
+visitors continue to see Log in and Sign up.
+
+The avatar opens a right-aligned rounded card (.profile-dropdown) with a
+warm-ivory surface, warm border, brown-tinted shadow, and z-index above
+page content. It closes on outside pointer-down, Escape, or a route
+change. The card begins with a compact avatar/name/email summary, then
+groups items under small uppercase section labels with thin line icons:
+Account (Dashboard, Personal info, Account security), Stays (Favorites,
+Recently viewed, Bookings, Notifications), and Support (Help and support,
+plus List your property for owner/staff/admin accounts). Sign out is a
+separate red-tinted row at the bottom. Items route to the user's matching
+dashboard tab; at narrow widths the card shrinks to the viewport but
+stays right-aligned.
 Footer
 SiteFooter.jsx and SiteFooter.css render a dark-brown footer with
 beige copy, a three-column link area, large Staybnb brand mark, and
@@ -268,9 +287,10 @@ Inputs, search, and dropdowns
 Inputs/selects/textareas inherit the body font. .field controls fill
 their available width, use warm-ivory surfaces, 12px rounding, and a
 thin warm border; focus adds a terracotta accent border/ring. Search
-filters may use pill-shaped controls. Dropdowns are native <select>
-elements; there is no custom dropdown component/menu system in the
-frontend.
+filters may use pill-shaped controls and native <select> elements. The
+only custom menu system is the header account dropdown described above;
+do not introduce additional custom menus without following the same warm
+surface, border, shadow, and dismiss-on-outside-click/Escape behavior.
 Property cards and dashboard cards
 PropertyCard is an image-forward link with a featured chip, title,
 price, and location. Browse results use a bordered horizontal card with
@@ -305,6 +325,46 @@ three sections: image, information, and pricing.
   the former Photos and Update location card buttons are intentionally
   absent. Keep the four actions wrapped, left-aligned, and small
   (.btn-sm sizing) rather than stretching them across the card.
+Seeker dashboard
+The seeker's personal area lives at /my-staybnb and uses a two-column
+shell: a dark-brown sticky sidebar and a spacious warm-cream main column.
+The sidebar carries the Staybnb logo and a muted "← Back to site" link,
+then a vertical nav of Overview/My Staybnb, Personal info, Account
+security, Favorites, Recently viewed, Bookings, and Notifications. Each
+nav row pairs a thin line icon with its label and uses a warm-beige pill
+with dark-brown text for the active item. Favorites and Notifications may
+show small terracotta count badges. The sidebar footer shows a compact
+identity block (avatar, name, email), a Rental payments link to
+/payments, and a Log out button.
+- The active tab is driven by the ?tab= query string (overview, profile,
+  security, favorites, recent, bookings, notifications); an unknown value
+  falls back to overview. Nav links are real links so the view is
+  shareable and survives reload.
+- Overview greets the seeker with "Hi there, {first name}!" and the
+  subtitle "Let's help you find a stay you'll love," beside a large
+  avatar and an Edit my info link. Below it, recently viewed properties
+  appear in a horizontal rail of warm-ivory mini cards, then a favorites
+  preview grid with See all favorites.
+- Personal info and Account security use warm-ivory form panels on the
+  cream canvas: profile photo preview/upload, full name, email, phone,
+  and Save changes; current/new/confirm password plus a beige security
+  status aside listing account protections.
+- Favorites, Recently viewed, and Bookings use the same warm-ivory card
+  surfaces. Favorites show a full auto-fill grid with a heart Remove
+  action and View property. Recently viewed shows a card grid with Clear
+  history. Bookings is a horizontally scrollable table (property and
+  location, space, monthly rate, move-in, status badge, View property).
+- Notifications are warm-ivory rows with a terracotta unread dot and a
+  tinted unread background; each row offers View property and Mark read,
+  with Mark all as read in the header.
+- Empty states use a dashed warm border, a beige icon disc, a short
+  explanation, and an Explore properties link.
+- Below 1000px the sidebar becomes a stacked header and the nav turns
+  into a horizontally scrollable row of pills; below 720px the preview
+  grid and security layout collapse to one column and the bookings table
+  scrolls inside its own wrapper. Keep min-width: 0 on the shell, sidebar,
+  nav, and main column so long content never forces page-wide horizontal
+  scrolling.
 Modals and gallery
 The property page includes a property-details modal style
 (.property-modal selectors remain in PropertyDetailsPage.css), but

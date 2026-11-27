@@ -42,25 +42,27 @@ The frontend code does not configure or directly connect to SQLite/PostgreSQL. I
 | `src/app.css` | Application-specific styling, including the property details, gallery/review, and payment presentation. Imported after shared CSS. |
 | `src/services/api.js` | Shared `refreshCsrf()` and `api()` fetch helpers. Handles session credentials, JSON/FormData, CSRF header, and response errors. |
 | `src/hooks/useLoad.js` | Reusable async GET/loading/error state hook used by the home, listing, and detail pages. |
-| `src/utils/app.js` | Shared property type choices, PHP formatting helper, and `staffRole()` check. |
+| `src/utils/app.js` | Shared property type choices, PHP formatting helper, `staffRole()` check, and `firstName()`/`initials()` display helpers. |
+| `src/utils/stays.js` | Browser-local helpers for favorites (`staybnb-favorite-{id}`), recently viewed (`staybnb-recently-viewed`), and notification read state (`staybnb-notifications-read`). |
 | `src/pages/HomePage.jsx` | Landing page, server-provided metrics/featured properties/categories/map points, and `PropertyCard` list. |
 | `src/pages/PropertiesPage.jsx` | Search result page; reads filters from URL search parameters and renders three-section property cards (image, information, pricing) and map. Each card control fetches the full property payload and opens `GalleryModal` on a specific tab without navigating. |
 | `src/pages/PropertyDetailsPage.jsx` | Loads one property, displays location/photos/prices/facilities/rules/rooms/owner, booking and inquiry forms, and opens `GalleryModal` in full or photos-only mode. |
 | `src/pages/LoginPage.jsx` | Thin wrapper rendering shared `AuthPage` in login mode. |
 | `src/pages/RegisterPage.jsx` | Thin wrapper rendering shared `AuthPage` in registration mode. |
 | `src/pages/PaymentDashboardPage.jsx` | Seeker payment schedule/history, cash and PayMongo checkout actions, receipt links, and checkout cancellation request. |
+| `src/pages/SeekerDashboardPage.jsx` | Seeker personal area at `/my-staybnb`: URL-driven tabs for overview, personal info, account security, favorites, recently viewed, bookings, and notifications; profile/avatar update and password change. |
 | `src/pages/dashboard/DashboardPage.jsx` | Staff/owner/admin dashboard shell, tab navigation, dashboard loading, property/room/photo operations, request status changes, and subcomponent composition. |
 | `src/components/auth/AuthPage.jsx` | Shared login/registration form, API submission, client-side password fields, authenticated-user callback, and redirect selection. |
 | `src/components/common/Notice.jsx` | Small accessible status/error message wrapper. |
-| `src/components/layout/Header.jsx` | Main navigation, browse search/filter controls, account actions, role-appropriate dashboard/payment links, and mobile menu toggle. |
+| `src/components/layout/Header.jsx` | Main navigation, browse search/filter controls, signed-in avatar account dropdown, signed-out Log in/Sign up actions, and mobile menu toggle. |
 | `src/components/layout/SiteFooter.jsx` | Public-site footer links and branding. |
-| `src/components/layout/LogoMark.jsx` | Inline SVG brand mark reused by header, footer, and authentication page. |
+| `src/components/layout/LogoMark.jsx` | Inline SVG brand mark reused by header, footer, authentication page, and seeker sidebar. |
 | `src/components/maps/LocationMap.jsx` | Read-only Leaflet map with markers/popups linking to property detail pages. |
 | `src/components/maps/LocationPicker.jsx` | Editable map picker; `MapClickPicker` reports selected coordinates to its parent callback. |
 | `src/components/property/PropertyCard.jsx` | Compact property link card with image, featured marker, location, and monthly price. |
 | `src/components/property/PropertyEditor.jsx` | Controlled property add/edit form, location picker, permissions-based field display, and selected multiple image upload metadata. |
 | `src/components/property/RentalPricingEditor.jsx` | Rental rate list and add/deactivate controls for daily, weekly, and monthly property/room pricing. |
-| `src/components/property/GalleryModal.jsx` | Shared property-details and photo-gallery modal with optional photos-only mode, category and tab navigation, image viewer, review summary/list/submit/edit/delete interactions, sharing, and browser-local favorite. Contains `ReviewsPanel`. |
+| `src/components/property/GalleryModal.jsx` | Shared property-details and photo-gallery modal with optional photos-only mode, category and tab navigation, image viewer, review summary/list/submit/edit/delete interactions, sharing, and browser-local favorite (using `utils/stays.js`). Records the property as recently viewed. Contains `ReviewsPanel`. |
 | `src/components/dashboard/Overview.jsx` | Role-specific summary tiles, property map/list, recent requests, and admin user summary. |
 | `src/components/dashboard/Requests.jsx` | Booking request approve/decline and inquiry mark-answered controls. Calls parent `onChange`. |
 | `src/components/dashboard/StaffAccess.jsx` | Per-property staff assignment and toggles for detail, location, and cash-payment permissions. |
@@ -87,11 +89,12 @@ The repository also has assets and Django files outside `frontend/`; those are n
 | `/login` | `LoginPage` | Waits for auth bootstrap. |
 | `/register` | `RegisterPage` | Waits for auth bootstrap. |
 | `/dashboard` | `DashboardPage` | `staffRole(user)` must pass (admin, owner, or staff); otherwise redirects to `/login`. Backend authorization remains essential. |
+| `/my-staybnb` | `SeekerDashboardPage` | Waits for auth bootstrap. A seeker renders the personal area; staff roles redirect to `/dashboard` and signed-out visitors to `/login`. Tabs use the `?tab=` query parameter. |
 | `*` | Not-found view | Link back to `/`. |
 
-At startup `App` fetches `/api/csrf/`, then `/api/auth/me/`; it stores `data.user` in `user` state and marks `authLoaded` true whether the lookup succeeds or fails. Login/registration uses `/api/auth/{mode}/`, refreshes the CSRF token, calls `onAuthenticated`, then sends staff roles to `/dashboard` and other users to a safe `next` path or `/`. Logout posts `/api/auth/logout/`, refreshes CSRF, clears local user state, and navigates home. This is session-cookie authentication: the frontend does not store a bearer token.
+At startup `App` fetches `/api/csrf/`, then `/api/auth/me/`; it stores `data.user` in `user` state and marks `authLoaded` true whether the lookup succeeds or fails. Login/registration uses `/api/auth/{mode}/`, refreshes the CSRF token, calls `onAuthenticated`, then sends staff roles to `/dashboard` and seekers to `/my-staybnb` (or a safe non-auth `next` path). Logout posts `/api/auth/logout/`, refreshes CSRF, clears local user state, and navigates home. This is session-cookie authentication: the frontend does not store a bearer token.
 
-The header is omitted on `/login`, `/register`, and all `/dashboard...` routes. Payments and property details retain the public header. React role checks control presentation/navigation only; Django must enforce every sensitive operation.
+The header is omitted on `/login`, `/register`, `/my-staybnb`, and all `/dashboard...` routes. Payments and property details retain the public header. React role checks control presentation/navigation only; Django must enforce every sensitive operation.
 
 ## 4. Shared API and data-loading behavior
 

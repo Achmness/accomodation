@@ -1,0 +1,806 @@
+import "./SeekerDashboardPage.css";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { api } from "../services/api.js";
+import Notice from "../components/common/Notice.jsx";
+import LogoMark from "../components/layout/LogoMark.jsx";
+import StatusBadge from "../components/dashboard/StatusBadge.jsx";
+import { firstName, formatPrice, initials } from "../utils/app.js";
+import {
+  clearRecentlyViewed,
+  favoriteIds,
+  markAllNotificationsRead,
+  markNotificationRead,
+  readNotificationIds,
+  recentlyViewedIds,
+  setFavorite,
+} from "../utils/stays.js";
+
+const TABS = [
+  { id: "overview", label: "Overview", icon: "overview" },
+  { id: "profile", label: "Personal info", icon: "user" },
+  { id: "security", label: "Account security", icon: "shield" },
+  { id: "favorites", label: "Favorites", icon: "heart" },
+  { id: "recent", label: "Recently viewed", icon: "clock" },
+  { id: "bookings", label: "Bookings", icon: "calendar" },
+  { id: "notifications", label: "Notifications", icon: "bell" },
+];
+
+const ICONS = {
+  overview: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="3.4" />
+      <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M12 3 5 6v5.5c0 4.2 2.9 7.6 7 9.5 4.1-1.9 7-5.3 7-9.5V6z" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+  heart: <path d="M20.4 5.6a5 5 0 0 0-7.1 0L12 6.9l-1.3-1.3a5 5 0 1 0-7.1 7.1L12 21l8.4-8.3a5 5 0 0 0 0-7.1z" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M8 3v4M16 3v4M3.5 10h17" />
+    </>
+  ),
+  bell: (
+    <>
+      <path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-2 6h16s-2-1-2-6" />
+      <path d="M10 19a2 2 0 0 0 4 0" />
+    </>
+  ),
+};
+
+function NavIcon({ name }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {ICONS[name]}
+    </svg>
+  );
+}
+
+function Avatar({ user, large = false }) {
+  return (
+    <span className={`seeker-avatar${large ? " seeker-avatar--lg" : ""}`} aria-hidden="true">
+      {user?.avatar ? <img src={user.avatar} alt="" /> : <span>{initials(user?.name)}</span>}
+    </span>
+  );
+}
+
+function ViewHead({ eyebrow, title, subtitle, action = null }) {
+  return (
+    <header className="seeker-view-head">
+      <div>
+        {eyebrow && <span className="eyebrow">{eyebrow}</span>}
+        <h1>{title}</h1>
+        {subtitle && <p>{subtitle}</p>}
+      </div>
+      {action}
+    </header>
+  );
+}
+
+function EmptyState({ title, body, cta = "Explore properties", to = "/properties" }) {
+  return (
+    <div className="seeker-empty">
+      <span className="seeker-empty-icon" aria-hidden="true">
+        ⌂
+      </span>
+      <h3>{title}</h3>
+      <p>{body}</p>
+      <Link className="btn btn-accent" to={to}>
+        {cta}
+      </Link>
+    </div>
+  );
+}
+
+function locationOf(property) {
+  return [property?.address, property?.city].filter(Boolean).join(", ") || "Location not listed";
+}
+
+function PropertyMiniCard({ property }) {
+  return (
+    <Link className="seeker-mini-card" to={`/properties/${property.id}`}>
+      <div className="seeker-mini-media">
+        {property.image ? (
+          <img src={property.image} alt="" />
+        ) : (
+          <span className="seeker-media-fallback" aria-hidden="true">
+            {property.type?.charAt(0) || "⌂"}
+          </span>
+        )}
+        <span className="seeker-type-pill">{property.type}</span>
+      </div>
+      <div className="seeker-mini-body">
+        <strong>{property.name}</strong>
+        <small>{locationOf(property)}</small>
+        <span className="seeker-rate">
+          {formatPrice(property.price)} <small>/ month</small>
+        </span>
+      </div>
+    </Link>
+  );
+}
+
+function FavoriteCard({ property, onRemove }) {
+  return (
+    <article className="seeker-fav-card">
+      <Link className="seeker-fav-media" to={`/properties/${property.id}`}>
+        {property.image ? (
+          <img src={property.image} alt="" />
+        ) : (
+          <span className="seeker-media-fallback" aria-hidden="true">
+            {property.type?.charAt(0) || "⌂"}
+          </span>
+        )}
+        <span className="seeker-type-pill">{property.type}</span>
+      </Link>
+      <div className="seeker-fav-body">
+        <strong>{property.name}</strong>
+        <small>{locationOf(property)}</small>
+        <span className="seeker-rate">
+          {formatPrice(property.price)} <small>/ month</small>
+        </span>
+        <div className="seeker-card-actions">
+          <button type="button" className="btn btn-line btn-sm" onClick={() => onRemove(property.id)}>
+            ♥ Remove
+          </button>
+          <Link className="btn btn-accent btn-sm" to={`/properties/${property.id}`}>
+            View property
+          </Link>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+const emptyPassword = {
+  current_password: "",
+  new_password: "",
+  confirm_password: "",
+};
+
+function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab") || "overview";
+  const tab = TABS.some((item) => item.id === requestedTab) ? requestedTab : "overview";
+  const [data, setData] = useState(null);
+  const [properties, setProperties] = useState([]);
+  const [favorites, setFavorites] = useState([]);
+  const [recent, setRecent] = useState([]);
+  const [readIds, setReadIds] = useState([]);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [profile, setProfile] = useState({ name: "", email: "", phone: "" });
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [avatarPreview, setAvatarPreview] = useState("");
+  const [removeAvatar, setRemoveAvatar] = useState(false);
+  const [passwords, setPasswords] = useState(emptyPassword);
+  const fileInputRef = useRef(null);
+
+  const load = useCallback(async () => {
+    const [dashboard, listing] = await Promise.all([
+      api("/api/seeker/"),
+      api("/api/properties/"),
+    ]);
+    setData(dashboard);
+    setProperties(listing.results || []);
+    setProfile({
+      name: dashboard.user.name || "",
+      email: dashboard.user.email || "",
+      phone: dashboard.user.phone || "",
+    });
+  }, []);
+
+  useEffect(() => {
+    load().catch((loadError) => setError(loadError.message));
+  }, [load]);
+
+  const syncLocalState = useCallback(() => {
+    setFavorites(favoriteIds());
+    setRecent(recentlyViewedIds());
+    setReadIds(readNotificationIds());
+  }, []);
+
+  useEffect(() => {
+    syncLocalState();
+  }, [tab, syncLocalState]);
+
+  useEffect(() => {
+    window.addEventListener("focus", syncLocalState);
+    window.addEventListener("storage", syncLocalState);
+    return () => {
+      window.removeEventListener("focus", syncLocalState);
+      window.removeEventListener("storage", syncLocalState);
+    };
+  }, [syncLocalState]);
+
+  const propertyById = useMemo(
+    () => new Map(properties.map((property) => [property.id, property])),
+    [properties],
+  );
+  const favoriteProperties = favorites
+    .map((id) => propertyById.get(id))
+    .filter(Boolean);
+  const recentProperties = recent
+    .map((id) => propertyById.get(id))
+    .filter(Boolean);
+  const notifications = data?.notifications || [];
+  const unreadCount = notifications.filter((item) => !readIds.includes(item.id)).length;
+
+  const setTab = (nextTab) => {
+    setError("");
+    setNotice("");
+    setSearchParams({ tab: nextTab });
+  };
+
+  const removeFavorite = (id) => {
+    setFavorite(id, false);
+    setFavorites(favoriteIds());
+  };
+
+  const clearHistory = () => {
+    clearRecentlyViewed();
+    setRecent([]);
+  };
+
+  const markOne = (id) => {
+    markNotificationRead(id);
+    setReadIds(readNotificationIds());
+  };
+
+  const markAll = () => {
+    markAllNotificationsRead(notifications.map((item) => item.id));
+    setReadIds(readNotificationIds());
+  };
+
+  const pickAvatar = (event) => {
+    const file = event.target.files?.[0] || null;
+    setAvatarFile(file);
+    setRemoveAvatar(false);
+    setAvatarPreview(file ? URL.createObjectURL(file) : "");
+  };
+
+  const clearAvatar = () => {
+    setAvatarFile(null);
+    setAvatarPreview("");
+    setRemoveAvatar(true);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const saveProfile = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      let result;
+      if (avatarFile) {
+        const form = new FormData();
+        form.append("name", profile.name);
+        form.append("email", profile.email);
+        form.append("phone", profile.phone);
+        form.append("avatar", avatarFile);
+        result = await api("/api/auth/profile/", { method: "PATCH", body: form });
+      } else {
+        result = await api("/api/auth/profile/", {
+          method: "PATCH",
+          body: { ...profile, remove_avatar: removeAvatar ? "1" : "" },
+        });
+      }
+      setData((current) => (current ? { ...current, user: result.user } : current));
+      setProfile({ name: result.user.name, email: result.user.email, phone: result.user.phone || "" });
+      setAvatarFile(null);
+      setAvatarPreview("");
+      setRemoveAvatar(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      onUserUpdate?.(result.user);
+      setNotice("Your profile has been updated.");
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changePassword = async (event) => {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    if (passwords.new_password !== passwords.confirm_password) {
+      setError("The new password and confirmation do not match.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api("/api/auth/password/", { method: "POST", body: passwords });
+      setPasswords(emptyPassword);
+      setNotice("Your password has been updated.");
+    } catch (passwordError) {
+      setError(passwordError.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!user || user.role !== "seeker") {
+    return <Navigate to={user ? "/dashboard" : "/login"} replace />;
+  }
+  if (!data) {
+    return (
+      <main className="page-loading">{error || "Loading your Staybnb dashboard…"}</main>
+    );
+  }
+
+  const currentUser = data.user;
+  const previewUser = {
+    ...currentUser,
+    avatar: removeAvatar ? null : avatarPreview || currentUser.avatar,
+  };
+  const avatarAction = (
+    <Link className="btn btn-line btn-sm" to="/my-staybnb?tab=profile">
+      Edit my info
+    </Link>
+  );
+
+  return (
+    <div className="seeker-dash">
+      <aside className="seeker-side">
+        <div className="seeker-brand">
+          <Link to="/" className="logo">
+            <LogoMark />
+            <span>Staybnb</span>
+          </Link>
+          <Link to="/" className="seeker-back">
+            ← Back to site
+          </Link>
+        </div>
+
+        <nav className="seeker-nav" aria-label="Seeker dashboard sections">
+          {TABS.map((item) => (
+            <Link
+              key={item.id}
+              to={`/my-staybnb?tab=${item.id}`}
+              className={tab === item.id ? "on" : ""}
+              aria-current={tab === item.id ? "page" : undefined}
+            >
+              <NavIcon name={item.icon} />
+              <span>{item.label}</span>
+              {item.id === "favorites" && favoriteProperties.length > 0 && (
+                <em>{favoriteProperties.length}</em>
+              )}
+              {item.id === "notifications" && unreadCount > 0 && <em>{unreadCount}</em>}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="seeker-side-foot">
+          <div className="seeker-who">
+            <Avatar user={currentUser} />
+            <div>
+              <strong>{currentUser.name}</strong>
+              <small>{currentUser.email}</small>
+            </div>
+          </div>
+          <Link className="seeker-side-link" to="/payments">
+            Rental payments
+          </Link>
+          <button type="button" className="btn btn-line btn-sm" onClick={onLogout}>
+            Log out
+          </button>
+        </div>
+      </aside>
+
+      <main className="seeker-main">
+        <Notice error={Boolean(error)}>{error || notice}</Notice>
+
+        {tab === "overview" && (
+          <section className="seeker-view">
+            <header className="seeker-hero">
+              <div className="seeker-hero-id">
+                <Avatar user={currentUser} large />
+                <div>
+                  <span className="eyebrow">My Staybnb</span>
+                  <h1>Hi there, {firstName(currentUser.name)}!</h1>
+                  <p>Let’s help you find a stay you’ll love.</p>
+                </div>
+              </div>
+              {avatarAction}
+            </header>
+
+            <section className="seeker-section">
+              <div className="seeker-section-head">
+                <div>
+                  <h2>Pick up where you left off</h2>
+                  <p>Properties you opened recently, ready when you are.</p>
+                </div>
+                {recentProperties.length > 0 && (
+                  <Link className="text-link" to="/my-staybnb?tab=recent">
+                    See all
+                  </Link>
+                )}
+              </div>
+              {recentProperties.length ? (
+                <div className="seeker-rail">
+                  {recentProperties.slice(0, 4).map((property) => (
+                    <PropertyMiniCard key={property.id} property={property} />
+                  ))}
+                </div>
+              ) : (
+                <EmptyState
+                  title="No recent stays yet"
+                  body="Browse properties and the ones you open will show up here."
+                />
+              )}
+            </section>
+
+            <section className="seeker-section">
+              <div className="seeker-section-head">
+                <div>
+                  <h2>My favorites</h2>
+                  <p>
+                    {favoriteProperties.length}{" "}
+                    {favoriteProperties.length === 1 ? "saved stay" : "saved stays"}
+                  </p>
+                </div>
+                {favoriteProperties.length > 0 && (
+                  <Link className="text-link" to="/my-staybnb?tab=favorites">
+                    See all favorites
+                  </Link>
+                )}
+              </div>
+              {favoriteProperties.length ? (
+                <div className="seeker-fav-grid seeker-fav-grid--preview">
+                  {favoriteProperties.slice(0, 3).map((property) => (
+                    <FavoriteCard key={property.id} property={property} onRemove={removeFavorite} />
+                  ))}
+                </div>
+              ) : (
+                <EmptyState
+                  title="Your next stay (0 stays)"
+                  body="Tap the heart on a property to keep it close."
+                />
+              )}
+            </section>
+          </section>
+        )}
+
+        {tab === "profile" && (
+          <section className="seeker-view">
+            <ViewHead
+              eyebrow="Account"
+              title="Personal info"
+              subtitle="Update the details linked to your Staybnb account."
+            />
+            <form className="seeker-form" onSubmit={saveProfile}>
+              <div className="seeker-profile-preview">
+                <Avatar user={previewUser} large />
+                <div>
+                  <strong>Profile photo</strong>
+                  <small>PNG, JPG, WEBP, or GIF. Up to 4 MB.</small>
+                  <div className="seeker-avatar-actions">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      onChange={pickAvatar}
+                    />
+                    {(currentUser.avatar || avatarPreview) && !removeAvatar && (
+                      <button type="button" className="btn btn-line btn-sm" onClick={clearAvatar}>
+                        Remove photo
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <label className="field">
+                <span>Full name</span>
+                <input
+                  value={profile.name}
+                  onChange={(event) => setProfile({ ...profile, name: event.target.value })}
+                  autoComplete="name"
+                  maxLength="80"
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>Email</span>
+                <input
+                  type="email"
+                  value={profile.email}
+                  onChange={(event) => setProfile({ ...profile, email: event.target.value })}
+                  autoComplete="email"
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>Phone number</span>
+                <input
+                  type="tel"
+                  value={profile.phone}
+                  onChange={(event) => setProfile({ ...profile, phone: event.target.value })}
+                  autoComplete="tel"
+                  maxLength="32"
+                  placeholder="+63 917 000 0000"
+                />
+              </label>
+              <div className="seeker-form-actions">
+                <button className="btn btn-accent" disabled={busy}>
+                  {busy ? "Saving…" : "Save changes"}
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        {tab === "security" && (
+          <section className="seeker-view">
+            <ViewHead
+              eyebrow="Account"
+              title="Account security"
+              subtitle="Keep your Staybnb account protected."
+            />
+            <div className="seeker-security-grid">
+              <form className="seeker-form" onSubmit={changePassword}>
+                <h2>Change password</h2>
+                <label className="field">
+                  <span>Current password</span>
+                  <input
+                    type="password"
+                    value={passwords.current_password}
+                    onChange={(event) =>
+                      setPasswords({ ...passwords, current_password: event.target.value })
+                    }
+                    autoComplete="current-password"
+                    required
+                  />
+                </label>
+                <label className="field">
+                  <span>New password</span>
+                  <input
+                    type="password"
+                    value={passwords.new_password}
+                    onChange={(event) =>
+                      setPasswords({ ...passwords, new_password: event.target.value })
+                    }
+                    autoComplete="new-password"
+                    minLength="8"
+                    required
+                  />
+                </label>
+                <label className="field">
+                  <span>Confirm new password</span>
+                  <input
+                    type="password"
+                    value={passwords.confirm_password}
+                    onChange={(event) =>
+                      setPasswords({ ...passwords, confirm_password: event.target.value })
+                    }
+                    autoComplete="new-password"
+                    minLength="8"
+                    required
+                  />
+                </label>
+                <div className="seeker-form-actions">
+                  <button className="btn btn-accent" disabled={busy}>
+                    {busy ? "Updating…" : "Update password"}
+                  </button>
+                </div>
+              </form>
+
+              <aside className="seeker-security-status">
+                <h2>Security status</h2>
+                <ul>
+                  <li className="is-good">
+                    <span aria-hidden="true">✓</span> Password-protected account
+                  </li>
+                  <li className={currentUser.phone ? "is-good" : "is-warn"}>
+                    <span aria-hidden="true">{currentUser.phone ? "✓" : "!"}</span>
+                    {currentUser.phone ? "Phone number on file" : "Add a phone number"}
+                  </li>
+                  <li className={currentUser.avatar ? "is-good" : ""}>
+                    <span aria-hidden="true">{currentUser.avatar ? "✓" : "•"}</span>
+                    {currentUser.avatar ? "Profile photo added" : "Add a profile photo"}
+                  </li>
+                </ul>
+                <p>Staybnb will never ask for your password by email or chat.</p>
+              </aside>
+            </div>
+          </section>
+        )}
+
+        {tab === "favorites" && (
+          <section className="seeker-view">
+            <ViewHead
+              eyebrow="Stays"
+              title="Favorites"
+              subtitle={`${favoriteProperties.length} saved ${
+                favoriteProperties.length === 1 ? "property" : "properties"
+              }.`}
+            />
+            {favoriteProperties.length ? (
+              <div className="seeker-fav-grid">
+                {favoriteProperties.map((property) => (
+                  <FavoriteCard key={property.id} property={property} onRemove={removeFavorite} />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title="Your next stay (0 stays)"
+                body="Save the places you love and they will be waiting here."
+              />
+            )}
+          </section>
+        )}
+
+        {tab === "recent" && (
+          <section className="seeker-view">
+            <ViewHead
+              eyebrow="Stays"
+              title="Recently viewed"
+              subtitle="A short history of the properties you opened."
+              action={
+                recentProperties.length > 0 ? (
+                  <button type="button" className="btn btn-line btn-sm" onClick={clearHistory}>
+                    Clear history
+                  </button>
+                ) : null
+              }
+            />
+            {recentProperties.length ? (
+              <div className="seeker-rail seeker-rail--grid">
+                {recentProperties.map((property) => (
+                  <PropertyMiniCard key={property.id} property={property} />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title="Nothing here yet"
+                body="Open a property to start building your recent history."
+              />
+            )}
+          </section>
+        )}
+
+        {tab === "bookings" && (
+          <section className="seeker-view">
+            <ViewHead
+              eyebrow="Stays"
+              title="Bookings"
+              subtitle="Your booking requests and active rentals."
+            />
+            {data.bookings.length ? (
+              <div className="seeker-table-wrap">
+                <table className="seeker-table">
+                  <thead>
+                    <tr>
+                      <th>Property</th>
+                      <th>Space</th>
+                      <th>Monthly rate</th>
+                      <th>Move-in</th>
+                      <th>Status</th>
+                      <th aria-label="Actions" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.bookings.map((booking) => (
+                      <tr key={booking.id}>
+                        <td>
+                          <strong>{booking.property}</strong>
+                          <small>{locationOf(booking)}</small>
+                        </td>
+                        <td>{booking.space}</td>
+                        <td>{formatPrice(booking.monthly_rate)}</td>
+                        <td>{booking.move_in}</td>
+                        <td>
+                          <StatusBadge
+                            status={booking.status}
+                            label={booking.status === "declined" ? "Declined" : undefined}
+                          />
+                        </td>
+                        <td>
+                          <Link className="btn btn-line btn-sm" to={`/properties/${booking.property_id}`}>
+                            View property
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <EmptyState
+                title="No bookings yet"
+                body="When you request a booking, its status will appear here."
+              />
+            )}
+          </section>
+        )}
+
+        {tab === "notifications" && (
+          <section className="seeker-view">
+            <ViewHead
+              eyebrow="Updates"
+              title="Notifications"
+              subtitle="Booking updates and owner responses."
+              action={
+                unreadCount > 0 ? (
+                  <button type="button" className="btn btn-line btn-sm" onClick={markAll}>
+                    Mark all as read
+                  </button>
+                ) : null
+              }
+            />
+            {notifications.length ? (
+              <ul className="seeker-notifications">
+                {notifications.map((item) => {
+                  const unread = !readIds.includes(item.id);
+                  return (
+                    <li key={item.id} className={unread ? "is-unread" : ""}>
+                      <span className="seeker-notif-dot" aria-hidden="true" />
+                      <div className="seeker-notif-body">
+                        <strong>{item.title}</strong>
+                        <p>{item.message}</p>
+                        <small>
+                          {new Date(item.created_at).toLocaleDateString()} ·{" "}
+                          {item.kind === "booking" ? "Booking update" : "Owner response"}
+                        </small>
+                      </div>
+                      <div className="seeker-notif-actions">
+                        {item.property_id && (
+                          <Link to={`/properties/${item.property_id}`}>View property</Link>
+                        )}
+                        {unread && (
+                          <button type="button" onClick={() => markOne(item.id)}>
+                            Mark read
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <EmptyState
+                title="You're all caught up"
+                body="Booking updates and owner responses will appear here."
+                cta="Explore properties"
+              />
+            )}
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default SeekerDashboardPage;

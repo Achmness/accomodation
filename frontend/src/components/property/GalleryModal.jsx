@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../../services/api.js";
 import LocationMap from "../maps/LocationMap.jsx";
 import { formatPrice } from "../../utils/app.js";
+import { isFavorite, recordRecentlyViewed, setFavorite } from "../../utils/stays.js";
 
 const categoryLabels = { room: "Rooms", bathroom: "Bathroom", exterior: "Building & Facilities", building: "Building & Facilities", facility: "Building & Facilities", common_area: "Building & Facilities", kitchen: "Dining", dining: "Dining", general: "All Photos", other: "All Photos" };
 const tabs = ["Prices", "Photos", "Reviews", "Info", "Map"];
@@ -51,7 +52,7 @@ function ReviewsPanel({ property, user }) {
 export default function GalleryModal({ property, user, onClose, startTab="Photos", photosOnly=false, onChangeImage, onRequestRoom }) {
   const images = useMemo(() => [...(property.images||[]).filter(img=>!img.room_id), ...(property.room_list||[]).flatMap((room)=>(room.images||[]).map(img=>({...img,room_label:room.label})))], [property]);
   const categories = useMemo(() => { const counts={"All Photos":images.length};images.forEach(i=>{const label=categoryLabels[i.category]||"All Photos";if(label!=="All Photos")counts[label]=(counts[label]||0)+1;});return Object.entries(counts);},[images]);
-  const [tab,setTab]=useState(startTab);const [filter,setFilter]=useState("All Photos");const [viewer,setViewer]=useState(-1);const [favorite,setFavorite]=useState(()=>JSON.parse(localStorage.getItem(`staybnb-favorite-${property.id}`)||"false"));const [shared,setShared]=useState("");
+  const [tab,setTab]=useState(startTab);const [filter,setFilter]=useState("All Photos");const [viewer,setViewer]=useState(-1);const [favorite,setFavoriteState]=useState(()=>isFavorite(property.id));const [shared,setShared]=useState("");
   const [previewOpen,setPreviewOpen]=useState(true);
   const activeTab=photosOnly?"Photos":tab;
   const pricesView=!photosOnly&&activeTab==="Prices";
@@ -69,8 +70,9 @@ export default function GalleryModal({ property, user, onClose, startTab="Photos
   const requestBooking=()=>{if(!onRequestRoom||!isPropertyAvailable)return;if(property.type==="House"){onRequestRoom(null);return;}if(firstAvailableRoom)onRequestRoom(firstAvailableRoom);};
   const shown=images.filter(i=>filter==="All Photos"||(categoryLabels[i.category]||"All Photos")===filter);
   useEffect(()=>{if(activeTab==="Map")setPreviewOpen(true);},[activeTab]);
+  useEffect(()=>{recordRecentlyViewed(property.id);},[property.id]);
   useEffect(()=>{const handle=e=>{if(e.key==="Escape"){if(viewer>=0)setViewer(-1);else onClose();}if(viewer>=0&&e.key==="ArrowRight")setViewer(v=>(v+1)%shown.length);if(viewer>=0&&e.key==="ArrowLeft")setViewer(v=>(v-1+shown.length)%shown.length);};window.addEventListener("keydown",handle);document.body.style.overflow="hidden";return()=>{window.removeEventListener("keydown",handle);document.body.style.overflow="";};},[viewer,shown.length,onClose]);
-  const toggleFavorite=()=>{const value=!favorite;setFavorite(value);localStorage.setItem(`staybnb-favorite-${property.id}`,JSON.stringify(value));};
+  const toggleFavorite=()=>{const value=!favorite;setFavoriteState(value);setFavorite(property.id,value);};
   const mapPreview=<article className="map-preview-card" aria-label={`${property.name} summary`} onMouseDown={e=>e.stopPropagation()}>
     <button type="button" className="map-preview-close" onClick={()=>setPreviewOpen(false)} aria-label="Hide property summary">×</button>
     <div className="map-preview-media">{property.image?<img src={property.image} alt=""/>:<span className="map-preview-placeholder" aria-hidden="true">⌂</span>}</div>

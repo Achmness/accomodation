@@ -27,8 +27,14 @@ function AuthPage({ mode, onAuthenticated }) {
       onAuthenticated(result.user);
       const next = searchParams.get("next");
       const returnPath =
-        next?.startsWith("/") && !next.startsWith("//") ? next : "/";
-      navigate(staffRole(result.user) ? "/dashboard" : returnPath);
+        next?.startsWith("/") &&
+        !next.startsWith("//") &&
+        !["/", "/login", "/register"].includes(next)
+          ? next
+          : null;
+      navigate(
+        staffRole(result.user) ? "/dashboard" : returnPath || "/my-staybnb",
+      );
     } catch (requestError) {
       setError(requestError.message);
     } finally {

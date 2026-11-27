@@ -16,6 +16,7 @@ import PropertyDetailsPage from "./pages/PropertyDetailsPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import DashboardPage from "./pages/dashboard/DashboardPage.jsx";
+import SeekerDashboardPage from "./pages/SeekerDashboardPage.jsx";
 import PaymentDashboardPage from "./pages/PaymentDashboardPage.jsx";
 
 export default function App() {
@@ -43,6 +44,7 @@ export default function App() {
   const standalone =
     pathname === "/login" ||
     pathname === "/register" ||
+    pathname === "/my-staybnb" ||
     pathname.startsWith("/dashboard");
   return (
     <>
@@ -70,6 +72,24 @@ export default function App() {
           element={
             authLoaded ? (
               <RegisterPage onAuthenticated={setUser} />
+            ) : (
+              <main className="page-loading">Loading…</main>
+            )
+          }
+        />
+        <Route
+          path="/my-staybnb"
+          element={
+            authLoaded ? (
+              user?.role === "seeker" ? (
+                <SeekerDashboardPage
+                  user={user}
+                  onLogout={logout}
+                  onUserUpdate={setUser}
+                />
+              ) : (
+                <Navigate to={user ? "/dashboard" : "/login"} replace />
+              )
             ) : (
               <main className="page-loading">Loading…</main>
             )

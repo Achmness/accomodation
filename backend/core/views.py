@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout
+from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout, update_session_auth_hash
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Avg, Count, Max, Q, Sum
@@ -63,7 +63,14 @@ def error(message, status=400):
 def user_data(user):
     if not user or not user.is_authenticated:
         return None
-    return {"id": user.id, "name": user.name, "email": user.email, "role": user.role}
+    return {
+        "id": user.id,
+        "name": user.name,
+        "email": user.email,
+        "phone": user.phone,
+        "avatar": default_storage.url(user.avatar) if user.avatar else None,
+        "role": user.role,
+    }
 
 
 def room_data(room, occupied_slots=None):
@@ -600,6 +607,162 @@ def create_booking(request, aid):
     )
     return JsonResponse({"ok": True, "id": booking.id, "rental_total_amount": str(total), "currency": "PHP",
                          "rental_end": rental_end.isoformat()}, status=201)
+
+
+def accommodation_cover_url(accommodation):
+    cover = accommodation.images.filter(is_cover=True).first() or accommodation.images.first()
+    return default_storage.url(cover.image) if cover else None
+
+
+def seeker_booking_data(item):
+    accommodation = item.accommodation
+    space = item.room.label if item.room_id else (
+        "Entire house" if accommodation.type == "House" else "No specific room"
+    )
+    return {
+        "id": item.id,
+        "property_id": accommodation.id,
+        "property": accommodation.name,
+        "property_type": accommodation.type,
+        "city": accommodation.city,
+        "address": accommodation.address,
+        "image": accommodation_cover_url(accommodation),
+        "room": item.room.label if item.room_id else None,
+        "space": space,
+        "monthly_rate": item.monthly_rent_snapshot,
+        "rental_unit_price": str(item.rental_unit_price_snapshot),
+        "rental_total": str(item.rental_total_amount),
+        "rental_period": item.rental_period,
+        "rental_duration": item.rental_duration,
+        "guest_count": item.guest_count,
+        "move_in": item.move_in.isoformat(),
+        "rental_end": item.rental_end.isoformat() if item.rental_end else None,
+        "status": item.status,
+        "note": item.note,
+        "created_at": item.created_at.isoformat(),
+    }
+
+
+BOOKING_NOTIFICATIONS = {
+    "pending": ("Booking request received", "Your booking request for {property} is waiting for the property team."),
+    "approved": ("Booking approved", "The property team approved your booking for {property}."),
+    "declined": ("Booking declined", "The property team declined your booking for {property}."),
+    "cancelled": ("Booking cancelled", "Your booking for {property} was cancelled."),
+    "completed": ("Stay completed", "Your stay at {property} is marked complete."),
+    "terminated": ("Rental ended", "Your rental at {property} was marked terminated."),
+}
+
+
+def seeker_notifications(bookings, inquiries):
+    rows = []
+    for item in bookings:
+        title, message = BOOKING_NOTIFICATIONS.get(
+            item.status,
+            ("Booking update", "Your booking for {property} was updated."),
+        )
+        rows.append({
+            "id": f"booking-{item.id}-{item.status}",
+            "kind": "booking",
+            "title": title,
+            "message": message.format(property=item.accommodation.name),
+            "status": item.status,
+            "booking_id": item.id,
+            "property_id": item.accommodation_id,
+            "created_at": item.created_at.isoformat(),
+        })
+    for item in inquiries:
+        rows.append({
+            "id": f"inquiry-{item.id}-answered",
+            "kind": "inquiry",
+            "title": "Owner response",
+            "message": f"The property team responded to your inquiry about {item.accommodation.name}.",
+            "status": item.status,
+            "booking_id": None,
+            "property_id": item.accommodation_id,
+            "created_at": item.created_at.isoformat(),
+        })
+    rows.sort(key=lambda row: row["created_at"], reverse=True)
+    return rows
+
+
+@require_http_methods(["GET"])
+def seeker_dashboard(request):
+    if not request.user.is_authenticated:
+        return error("Sign in to view your dashboard.", 401)
+    if request.user.role != "seeker":
+        return error("A seeker account is required for this dashboard.", 403)
+    bookings = list(
+        Booking.objects.filter(seeker=request.user).select_related("accommodation", "room")
+    )
+    inquiries = list(
+        Inquiry.objects.filter(seeker=request.user, status="answered").select_related("accommodation")
+    )
+    return JsonResponse({
+        "user": user_data(request.user),
+        "bookings": [seeker_booking_data(item) for item in bookings],
+        "notifications": seeker_notifications(bookings, inquiries),
+    })
+
+
+@require_http_methods(["POST", "PATCH"])
+def update_profile(request):
+    if not request.user.is_authenticated:
+        return error("Sign in to update your profile.", 401)
+    body = request_data(request)
+    if body is None:
+        return error("Invalid request.")
+    user = request.user
+    name = str(body.get("name", user.name)).strip()[:80]
+    email = str(body.get("email", user.email)).strip().lower()
+    phone = str(body.get("phone", user.phone)).strip()[:32]
+    if not name or not EMAIL_RE.match(email):
+        return error("Enter your name and a valid email.")
+    if User.objects.exclude(pk=user.pk).filter(email=email).exists():
+        return error("That email is already registered.")
+    avatar_file = request.FILES.get("avatar")
+    if avatar_file:
+        if avatar_file.size > MAX_UPLOAD_SIZE:
+            return error("Choose an image smaller than 4 MB.")
+        suffix = Path(avatar_file.name).suffix.lower()
+        if suffix not in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+            return error("Choose a PNG, JPG, WEBP, or GIF image.")
+        saved = default_storage.save(f"avatars/{secrets.token_hex(12)}{suffix}", avatar_file)
+        if user.avatar:
+            default_storage.delete(user.avatar)
+        user.avatar = saved
+    if str(body.get("remove_avatar", "")).lower() in ("1", "true", "yes", "on"):
+        if user.avatar:
+            default_storage.delete(user.avatar)
+        user.avatar = ""
+    user.name = name
+    user.email = email
+    user.phone = phone
+    user.save(update_fields=["name", "email", "phone", "avatar"])
+    return JsonResponse({"user": user_data(user)})
+
+
+@require_http_methods(["POST"])
+def change_password(request):
+    if not request.user.is_authenticated:
+        return error("Sign in to change your password.", 401)
+    body = json_body(request)
+    if body is None:
+        return error("Invalid JSON request.")
+    current = body.get("current_password", "")
+    new = body.get("new_password", "")
+    confirm = body.get("confirm_password", "")
+    if not request.user.check_password(current):
+        return error("Your current password is incorrect.")
+    if not isinstance(new, str) or len(new) < 8:
+        return error("Your new password must be at least 8 characters.")
+    if new != confirm:
+        return error("The new password and confirmation do not match.")
+    if new == current:
+        return error("Choose a password different from your current one.")
+    request.user.set_password(new)
+    request.user.save(update_fields=["password"])
+    update_session_auth_hash(request, request.user)
+    return JsonResponse({"ok": True})
 
 
 @require_http_methods(["GET"])

@@ -1,0 +1,844 @@
+/* Seeker dashboard shell, sidebar, saved stays and account forms. */
+
+.seeker-dash {
+  display: grid;
+  grid-template-columns: 268px minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--color-bg-soft);
+  color: var(--color-text);
+}
+
+.seeker-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+  height: 100vh;
+  min-width: 0;
+  padding: 1.5rem 1.2rem;
+  background: var(--color-primary);
+  color: var(--on-primary);
+}
+
+.seeker-brand,
+.seeker-nav,
+.seeker-side-foot,
+.seeker-who {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.seeker-brand {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.seeker-brand .logo {
+  color: var(--on-primary);
+}
+
+.seeker-back {
+  color: var(--on-primary-muted);
+  font-size: 0.8rem;
+}
+
+.seeker-back:hover {
+  color: var(--on-primary);
+}
+
+.seeker-nav {
+  display: grid;
+  gap: 0.18rem;
+}
+
+.seeker-nav a {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.62rem 0.75rem;
+  border-radius: 12px;
+  color: var(--on-primary-muted);
+  font-size: 0.88rem;
+  transition: background var(--ease), color var(--ease);
+}
+
+.seeker-nav a:hover {
+  background: var(--on-primary-faint);
+  color: var(--on-primary);
+}
+
+.seeker-nav a.on {
+  background: var(--color-beige);
+  color: var(--color-primary);
+  font-weight: 600;
+  box-shadow: 0 8px 20px rgba(43, 26, 15, 0.18);
+}
+
+.seeker-nav a svg {
+  flex: 0 0 auto;
+}
+
+.seeker-nav a em {
+  min-width: 22px;
+  margin-left: auto;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--on-primary);
+  font-size: 0.7rem;
+  font-style: normal;
+  text-align: center;
+}
+
+.seeker-nav a.on em {
+  background: var(--color-primary);
+  color: var(--on-primary);
+}
+
+.seeker-side-foot {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: auto;
+}
+
+.seeker-who {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem;
+  border-radius: 12px;
+  background: var(--on-primary-faint);
+}
+
+.seeker-who strong {
+  display: block;
+  font-size: 0.84rem;
+}
+
+.seeker-who small {
+  display: block;
+  max-width: 150px;
+  overflow: hidden;
+  color: var(--on-primary-muted);
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seeker-side-link {
+  color: var(--on-primary-muted);
+  font-size: 0.8rem;
+}
+
+.seeker-side-link:hover {
+  color: var(--on-primary);
+}
+
+.seeker-side .btn-line {
+  border-color: rgba(255, 249, 241, 0.4);
+  color: var(--on-primary);
+}
+
+.seeker-side .btn-line:hover {
+  background: var(--on-primary-faint);
+  border-color: var(--color-beige);
+}
+
+.seeker-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--on-primary);
+  font: 700 0.9rem/1 var(--sans);
+  letter-spacing: 0.02em;
+}
+
+.seeker-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.seeker-avatar--lg {
+  width: 64px;
+  height: 64px;
+  font-size: 1.25rem;
+}
+
+.seeker-side .seeker-avatar {
+  background: var(--color-beige);
+  color: var(--color-primary);
+}
+
+.seeker-main {
+  min-width: 0;
+  max-width: 100%;
+  padding: 2.2rem clamp(1rem, 3vw, 2.8rem) 3rem;
+}
+
+.seeker-view {
+  display: grid;
+  gap: 2rem;
+  max-width: 1120px;
+  min-width: 0;
+}
+
+.seeker-view > *,
+.seeker-section,
+.seeker-section-head,
+.seeker-view-head,
+.seeker-rail,
+.seeker-fav-grid,
+.seeker-form,
+.seeker-security-grid,
+.seeker-table-wrap,
+.seeker-notifications {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.seeker-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 22px;
+  background: linear-gradient(135deg, var(--color-card), var(--color-beige));
+  box-shadow: var(--shadow-soft);
+}
+
+.seeker-hero-id {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.seeker-hero h1 {
+  font-size: clamp(2rem, 3.4vw, 3rem);
+  line-height: 1.05;
+}
+
+.seeker-hero p {
+  margin-top: 0.2rem;
+  color: var(--color-text-muted);
+}
+
+.seeker-view-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.seeker-view-head h1 {
+  font-size: clamp(2rem, 3.4vw, 3rem);
+  line-height: 1.05;
+}
+
+.seeker-view-head p {
+  margin-top: 0.25rem;
+  color: var(--color-text-muted);
+}
+
+.seeker-section {
+  display: grid;
+  gap: 1rem;
+}
+
+.seeker-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+
+.seeker-section-head h2 {
+  font-size: 1.5rem;
+}
+
+.seeker-section-head p {
+  color: var(--color-text-muted);
+  font-size: 0.86rem;
+}
+
+.seeker-rail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(240px, 1fr);
+  gap: 1rem;
+  overflow-x: auto;
+  padding-bottom: 0.4rem;
+  scrollbar-width: thin;
+}
+
+.seeker-rail--grid {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  overflow: visible;
+}
+
+.seeker-mini-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-soft);
+  transition: transform var(--ease), border-color var(--ease), box-shadow var(--ease);
+}
+
+.seeker-mini-card:hover {
+  border-color: var(--color-accent-soft);
+  box-shadow: 0 12px 30px rgba(59, 36, 21, 0.12);
+  transform: translateY(-2px);
+}
+
+.seeker-mini-media,
+.seeker-fav-media {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--color-bg-soft);
+}
+
+.seeker-mini-media img,
+.seeker-fav-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.seeker-media-fallback {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  background: var(--color-beige);
+  color: var(--color-accent);
+  font: 400 2rem/1 var(--serif);
+}
+
+.seeker-type-pill {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.55rem;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(255, 249, 241, 0.94);
+  color: var(--color-primary);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.seeker-mini-body {
+  display: grid;
+  gap: 0.22rem;
+  padding: 0.8rem 0.85rem 1rem;
+}
+
+.seeker-mini-body strong {
+  font-size: 0.95rem;
+}
+
+.seeker-mini-body small {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.seeker-rate {
+  color: var(--color-primary);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.seeker-rate small {
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+.seeker-fav-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 1rem;
+}
+
+.seeker-fav-grid--preview {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.seeker-fav-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-soft);
+}
+
+.seeker-fav-body {
+  display: grid;
+  gap: 0.22rem;
+  padding: 0.85rem;
+}
+
+.seeker-fav-body > strong {
+  font-size: 0.96rem;
+}
+
+.seeker-fav-body > small {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.seeker-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+
+.seeker-card-actions .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.seeker-empty {
+  display: grid;
+  place-items: center;
+  gap: 0.5rem;
+  padding: 2.4rem 1.5rem;
+  border: 1px dashed var(--color-border);
+  border-radius: 18px;
+  background: var(--color-card);
+  text-align: center;
+}
+
+.seeker-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--color-beige);
+  color: var(--color-accent-dark);
+  font-size: 1.5rem;
+}
+
+.seeker-empty h3 {
+  font-size: 1.25rem;
+}
+
+.seeker-empty p {
+  max-width: 40ch;
+  color: var(--color-text-muted);
+  font-size: 0.88rem;
+}
+
+.seeker-form {
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+  max-width: 620px;
+  padding: 1.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-soft);
+}
+
+.seeker-form h2 {
+  font-size: 1.35rem;
+}
+
+.seeker-form .field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.seeker-form .field span {
+  color: var(--color-text-soft);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.seeker-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.seeker-form input:focus {
+  border-color: var(--color-accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.seeker-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.seeker-profile-preview {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--color-bg);
+}
+
+.seeker-profile-preview strong {
+  display: block;
+  font-size: 0.9rem;
+}
+
+.seeker-profile-preview small {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.seeker-avatar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+}
+
+.seeker-avatar-actions input[type="file"] {
+  max-width: 220px;
+  font-size: 0.75rem;
+}
+
+.seeker-security-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(240px, 0.9fr);
+  gap: 1.2rem;
+  align-items: start;
+}
+
+.seeker-security-status {
+  padding: 1.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-beige);
+}
+
+.seeker-security-status h2 {
+  margin-bottom: 0.8rem;
+  font-size: 1.35rem;
+}
+
+.seeker-security-status ul {
+  display: grid;
+  gap: 0.55rem;
+  list-style: none;
+}
+
+.seeker-security-status li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.86rem;
+}
+
+.seeker-security-status li span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-card);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.seeker-security-status li.is-good span {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.seeker-security-status li.is-warn span {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.seeker-security-status p {
+  margin-top: 1rem;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
+.seeker-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-soft);
+}
+
+.seeker-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+}
+
+.seeker-table th,
+.seeker-table td {
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.84rem;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.seeker-table th {
+  background: var(--color-beige);
+  color: var(--color-text-soft);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.seeker-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.seeker-table td strong {
+  display: block;
+}
+
+.seeker-table td small {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+}
+
+.seeker-notifications {
+  display: grid;
+  gap: 0.6rem;
+  list-style: none;
+}
+
+.seeker-notifications li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-card);
+}
+
+.seeker-notifications li.is-unread {
+  border-color: var(--color-accent-soft);
+  background: linear-gradient(90deg, rgba(185, 111, 69, 0.08), var(--color-card));
+}
+
+.seeker-notif-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  margin-top: 0.35rem;
+  border-radius: 50%;
+  background: var(--color-border);
+}
+
+.seeker-notifications li.is-unread .seeker-notif-dot {
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.seeker-notif-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.seeker-notif-body strong {
+  display: block;
+  font-size: 0.9rem;
+}
+
+.seeker-notif-body p {
+  margin: 0.15rem 0 0.3rem;
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+}
+
+.seeker-notif-body small {
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+}
+
+.seeker-notif-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.3rem;
+}
+
+.seeker-notif-actions a,
+.seeker-notif-actions button {
+  border: 0;
+  background: none;
+  color: var(--color-accent-dark);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Status badges are shared with the management dashboard but that stylesheet
+   is not loaded on the seeker route, so scope the same tokens here. */
+.seeker-dash .status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.18rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.seeker-dash .status-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.seeker-dash .status-approved,
+.seeker-dash .status-active,
+.seeker-dash .status-available,
+.seeker-dash .status-answered {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.seeker-dash .status-pending,
+.seeker-dash .status-maintenance,
+.seeker-dash .status-new {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.seeker-dash .status-declined,
+.seeker-dash .status-cancelled,
+.seeker-dash .status-expired,
+.seeker-dash .status-inactive {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.seeker-dash .status-completed,
+.seeker-dash .status-terminated,
+.seeker-dash .status-neutral {
+  border-color: var(--color-border);
+  background: var(--color-beige);
+  color: var(--color-text-soft);
+}
+
+@media (max-width: 1000px) {
+  .seeker-dash {
+    grid-template-columns: 1fr;
+  }
+
+  .seeker-side {
+    position: static;
+    height: auto;
+    gap: 1rem;
+  }
+
+  .seeker-nav {
+    display: flex;
+    gap: 0.3rem;
+    overflow-x: auto;
+    padding-bottom: 0.3rem;
+    scrollbar-width: thin;
+  }
+
+  .seeker-nav a {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .seeker-side-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .seeker-main {
+    padding: 1.2rem 0.9rem 2rem;
+  }
+
+  .seeker-fav-grid--preview {
+    grid-template-columns: 1fr;
+  }
+
+  .seeker-security-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .seeker-rail {
+    grid-auto-columns: minmax(220px, 82vw);
+  }
+
+  .seeker-hero {
+    padding: 1.1rem;
+  }
+
+  .seeker-hero-id {
+    align-items: flex-start;
+  }
+
+  .seeker-notifications li {
+    flex-wrap: wrap;
+  }
+
+  .seeker-notif-actions {
+    flex-direction: row;
+    justify-content: flex-start;
+    width: 100%;
+    padding-left: 1.3rem;
+  }
+}
