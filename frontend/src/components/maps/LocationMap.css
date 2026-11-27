@@ -57,3 +57,53 @@
 .location-map.detail-map .leaflet-container {
   min-height: 0;
 }
+
+.property-price-icon {
+  border: 0;
+  background: transparent;
+}
+
+.property-price-marker {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.property-price-pill {
+  padding: 0.24rem 0.55rem;
+  border: 1px solid var(--color-primary-dark);
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--on-primary);
+  font: 700 0.76rem/1.1 var(--sans);
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(43, 26, 15, 0.24);
+  pointer-events: auto;
+}
+
+.property-price-pin {
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border: 2px solid var(--color-primary);
+  border-radius: 50% 50% 50% 0;
+  background: var(--color-accent);
+  box-shadow: 0 3px 8px rgba(43, 26, 15, 0.22);
+  transform: rotate(-45deg);
+  pointer-events: auto;
+}
+
+.property-map-preview-anchor {
+  position: absolute;
+  z-index: 1100;
+  width: min(340px, calc(100% - 2rem));
+  transform: translate(-50%, calc(-100% - 50px));
+  pointer-events: auto;
+}
+
+.property-map-preview-anchor.is-below {
+  transform: translate(-50%, 18px);
+}

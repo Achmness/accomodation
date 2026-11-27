@@ -321,6 +321,28 @@ Info). Photo previews and View all photos
 open the photos-only view, which keeps the header, categories, grid,
 and image viewer but omits the property-details tabs.
 
+The modal header and tab bar use compact vertical padding. On the full
+view the header can show a beige monthly-rate pill and a terracotta
+Request booking action beside Share, Favorite, and Close; the rate pill
+is hidden at mobile widths, where the actions wrap below the title. The
+Map tab removes the body's padding and scrolling and makes the modal
+body a flex column: the map section and Leaflet container fill the
+remaining width and height edge-to-edge to the modal's left, right, and
+bottom borders with no max-width, margin, or rounded inner frame. The
+map centers on the property, calls invalidateSize when it mounts or its
+container resizes, and places the zoom control at the bottom-right.
+
+The Map tab marks the property with a custom Leaflet div icon: a
+dark-brown price pill above a terracotta pin. A floating warm-ivory
+summary card is anchored above the marker (or below it when there is not
+enough room), clamped inside the map width. It uses a 96px cover
+thumbnail with object-fit: cover and a solid placeholder when no image
+exists, then shows the property type and city, name, semantic
+availability pill, monthly rate, and a terracotta Request booking
+button. A subtle × hides the card; clicking the marker restores it. The
+card stays in the warm palette, uses brown-tinted shadows, and never
+recolors Leaflet tiles or controls.
+
 Owner room management reuses the shared dashboard dialog (.dash-modal)
 instead of expanding a section inside the page. The dialog card
 (.acc-manager-card) caps at calc(100vh - 4rem) and the manager column
@@ -522,6 +544,10 @@ than one centralized breakpoint scale.
   keeps its header/close control visible, scrolls only its body, and
   its tabs scroll horizontally. The Add Room grid collapses to one
   column, and no control may force horizontal page overflow at 320--390px.
+- Property modal Map: the map stays full-bleed at every width, the
+  header rate pill is hidden, header actions wrap below the title, tabs
+  scroll horizontally, and the floating summary card clamps to
+  min(340px, available width) so it never forces page overflow.
 - Motion/accessibility: global :focus-visible outline is
   enabled. prefers-reduced-motion: reduce disables transitions and
   smooth scrolling in app.css.

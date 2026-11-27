@@ -2,6 +2,7 @@ import "./GalleryModal.css";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../services/api.js";
 import LocationMap from "../maps/LocationMap.jsx";
+import { formatPrice } from "../../utils/app.js";
 
 const categoryLabels = { room: "Rooms", bathroom: "Bathroom", exterior: "Building & Facilities", building: "Building & Facilities", facility: "Building & Facilities", common_area: "Building & Facilities", kitchen: "Dining", dining: "Dining", general: "All Photos", other: "All Photos" };
 const tabs = ["Prices", "Photos", "Reviews", "Info", "Map"];
@@ -51,6 +52,7 @@ export default function GalleryModal({ property, user, onClose, startTab="Photos
   const images = useMemo(() => [...(property.images||[]).filter(img=>!img.room_id), ...(property.room_list||[]).flatMap((room)=>(room.images||[]).map(img=>({...img,room_label:room.label})))], [property]);
   const categories = useMemo(() => { const counts={"All Photos":images.length};images.forEach(i=>{const label=categoryLabels[i.category]||"All Photos";if(label!=="All Photos")counts[label]=(counts[label]||0)+1;});return Object.entries(counts);},[images]);
   const [tab,setTab]=useState(startTab);const [filter,setFilter]=useState("All Photos");const [viewer,setViewer]=useState(-1);const [favorite,setFavorite]=useState(()=>JSON.parse(localStorage.getItem(`staybnb-favorite-${property.id}`)||"false"));const [shared,setShared]=useState("");
+  const [previewOpen,setPreviewOpen]=useState(true);
   const activeTab=photosOnly?"Photos":tab;
   const pricesView=!photosOnly&&activeTab==="Prices";
   const monthlyPricingRows=(property.rental_pricing||[]).filter((row)=>row.period==="monthly");
@@ -62,13 +64,40 @@ export default function GalleryModal({ property, user, onClose, startTab="Photos
   const hasMonthlyRate=monthlyRate!==null&&monthlyRate!==undefined&&monthlyRate!==""&&Number.isFinite(Number(monthlyRate))&&Number(monthlyRate)>0;
   const rooms=property.room_list||[];
   const availableRoomCount=property.type === "House" ? property.available : rooms.filter((room)=>room.status==="available").length;
+  const isPropertyAvailable=property.status==="active"&&Number(property.available)>0;
+  const firstAvailableRoom=rooms.find((room)=>room.status==="available");
+  const requestBooking=()=>{if(!onRequestRoom||!isPropertyAvailable)return;if(property.type==="House"){onRequestRoom(null);return;}if(firstAvailableRoom)onRequestRoom(firstAvailableRoom);};
   const shown=images.filter(i=>filter==="All Photos"||(categoryLabels[i.category]||"All Photos")===filter);
+  useEffect(()=>{if(activeTab==="Map")setPreviewOpen(true);},[activeTab]);
   useEffect(()=>{const handle=e=>{if(e.key==="Escape"){if(viewer>=0)setViewer(-1);else onClose();}if(viewer>=0&&e.key==="ArrowRight")setViewer(v=>(v+1)%shown.length);if(viewer>=0&&e.key==="ArrowLeft")setViewer(v=>(v-1+shown.length)%shown.length);};window.addEventListener("keydown",handle);document.body.style.overflow="hidden";return()=>{window.removeEventListener("keydown",handle);document.body.style.overflow="";};},[viewer,shown.length,onClose]);
   const toggleFavorite=()=>{const value=!favorite;setFavorite(value);localStorage.setItem(`staybnb-favorite-${property.id}`,JSON.stringify(value));};
+  const mapPreview=<article className="map-preview-card" aria-label={`${property.name} summary`} onMouseDown={e=>e.stopPropagation()}>
+    <button type="button" className="map-preview-close" onClick={()=>setPreviewOpen(false)} aria-label="Hide property summary">×</button>
+    <div className="map-preview-media">{property.image?<img src={property.image} alt=""/>:<span className="map-preview-placeholder" aria-hidden="true">⌂</span>}</div>
+    <div className="map-preview-body">
+      <span className="map-preview-type">{property.type}{property.city?` · ${property.city}`:""}</span>
+      <h3>{property.name}</h3>
+      <div className="map-preview-meta">
+        <span className={`room-availability${isPropertyAvailable?" is-available":" is-unavailable"}`}>{isPropertyAvailable?"Available":"Unavailable"}</span>
+        <strong>{hasMonthlyRate?`${property.type==="Dormitory"?"From ":""}${formatPrice(monthlyRate)} / ${property.type==="Dormitory"?"person / ":""}month`:"Contact owner"}</strong>
+      </div>
+      <button type="button" className="btn btn-accent btn-sm" onClick={requestBooking} disabled={!isPropertyAvailable||!onRequestRoom}>{isPropertyAvailable?"Request booking":"Unavailable"}</button>
+    </div>
+  </article>;
   return <div className="gallery-overlay" role="dialog" aria-modal="true" aria-label={photosOnly?`${property.name} photo gallery`:`${property.name} gallery`} onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
-    <div className={`gallery-modal${pricesView?" gallery-modal--prices":""}`}><header className="gallery-header"><div><h2>{property.name}</h2><small>{property.address}{property.city?`, ${property.city}`:""}</small></div><div className="gallery-header-actions"><button onClick={async()=>{try{if(navigator.share)await navigator.share({title:property.name,url:location.href});else{await navigator.clipboard.writeText(location.href);setShared("Link copied");}}catch{}}} aria-label="Share property">↗ Share</button><button onClick={toggleFavorite} aria-pressed={favorite} aria-label="Favorite property">{favorite?"♥":"♡"} Favorite</button><button className="gallery-close" onClick={onClose} aria-label="Close gallery">×</button></div></header>
+    <div className={`gallery-modal${pricesView?" gallery-modal--prices":""}`}>
+      <header className="gallery-header">
+        <div><h2>{property.name}</h2><small>{property.address}{property.city?`, ${property.city}`:""}</small></div>
+        <div className="gallery-header-actions">
+          {!photosOnly&&<span className="gallery-header-rate"><strong>{hasMonthlyRate?`${property.type==="Dormitory"?"From ":""}${formatPrice(monthlyRate)}`:"Contact owner"}</strong>{hasMonthlyRate&&<small> / {property.type==="Dormitory"?"person / ":""}month</small>}</span>}
+          {!photosOnly&&onRequestRoom&&<button className="btn btn-accent btn-sm gallery-header-book" type="button" onClick={requestBooking} disabled={!isPropertyAvailable}>{isPropertyAvailable?"Request booking":"Unavailable"}</button>}
+          <button onClick={async()=>{try{if(navigator.share)await navigator.share({title:property.name,url:location.href});else{await navigator.clipboard.writeText(location.href);setShared("Link copied");}}catch{}}} aria-label="Share property">↗ Share</button>
+          <button onClick={toggleFavorite} aria-pressed={favorite} aria-label="Favorite property">{favorite?"♥":"♡"} Favorite</button>
+          <button className="gallery-close" onClick={onClose} aria-label="Close gallery">×</button>
+        </div>
+      </header>
     {!photosOnly&&<nav className="gallery-tabs" aria-label="Property details tabs">{tabs.map(x=><button key={x} className={tab===x?"active":""} onClick={()=>setTab(x)}>{x}</button>)}</nav>}{shared&&<small role="status">{shared}</small>}
-    <div className="gallery-body">{activeTab==="Photos"&&<><nav className="gallery-categories" aria-label="Photo categories">{categories.map(([name,count])=><button key={name} className={filter===name?"active":""} onClick={()=>setFilter(name)}>{name} ({count})</button>)}</nav><div className="gallery-grid">{shown.map((img,index)=><button key={img.id} className={`gallery-image g${index%7}`} onClick={()=>setViewer(index)}><img className="property-photo-media" src={img.url} alt={img.caption||`${property.name} ${categoryLabels[img.category]||"photo"}`}/><span>{img.caption||img.room_label||categoryLabels[img.category]||""}</span></button>)}</div>{!shown.length&&<p className="empty">No photos in this category yet.</p>}</>}
+    <div className={`gallery-body${!photosOnly&&activeTab==="Map"?" gallery-body--map":""}`}>{activeTab==="Photos"&&<><nav className="gallery-categories" aria-label="Photo categories">{categories.map(([name,count])=><button key={name} className={filter===name?"active":""} onClick={()=>setFilter(name)}>{name} ({count})</button>)}</nav><div className="gallery-grid">{shown.map((img,index)=><button key={img.id} className={`gallery-image g${index%7}`} onClick={()=>setViewer(index)}><img className="property-photo-media" src={img.url} alt={img.caption||`${property.name} ${categoryLabels[img.category]||"photo"}`}/><span>{img.caption||img.room_label||categoryLabels[img.category]||""}</span></button>)}</div>{!shown.length&&<p className="empty">No photos in this category yet.</p>}</>}
     {!photosOnly&&activeTab==="Reviews"&&<ReviewsPanel property={property} user={user}/>}
     {!photosOnly&&activeTab==="Prices"&&<section className="gallery-info gallery-prices">
       <article className="monthly-rate-card">
@@ -96,7 +125,7 @@ export default function GalleryModal({ property, user, onClose, startTab="Photos
       <p className="price-room-note">{property.type === "House" ? "Request the whole house to continue with your booking." : "Choose a room or unit to continue with your booking request."}</p>
     </section>}
     {!photosOnly&&activeTab==="Info"&&<section className="gallery-info"><h3>{property.name}</h3><p>{property.description||"No property description provided."}</p><p>{property.facilities}</p><p>{property.rules}</p></section>}
-    {!photosOnly&&activeTab==="Map"&&<section className="gallery-map">{property.lat!=null&&property.lng!=null?<LocationMap points={[property]} className="map-frame detail-map"/>:<p>Location has not been pinned yet.</p>}</section>}
+    {!photosOnly&&activeTab==="Map"&&<section className="gallery-map">{property.lat!=null&&property.lng!=null?<LocationMap points={[property]} className="gallery-map-canvas" center={[property.lat,property.lng]} zoom={16} zoomControlPosition="bottomright" invalidateKey={`${property.id}-${activeTab}`} priceBadges preview={{...property,card:mapPreview}} previewOpen={previewOpen} onMarkerClick={()=>setPreviewOpen(true)}/>:<p className="gallery-map-empty">Location has not been pinned yet.</p>}</section>}
     </div></div>
     {viewer>=0&&shown[viewer]&&<div className="image-viewer" role="dialog" aria-modal="true"><button className="viewer-close" onClick={()=>setViewer(-1)}>×</button><button className="viewer-prev" onClick={()=>setViewer((viewer-1+shown.length)%shown.length)} aria-label="Previous photo">‹</button><figure><img src={shown[viewer].url} alt={shown[viewer].caption||property.name}/><figcaption>{shown[viewer].caption||shown[viewer].room_label||categoryLabels[shown[viewer].category]}</figcaption><small>{viewer+1} / {shown.length}</small></figure><button className="viewer-next" onClick={()=>setViewer((viewer+1)%shown.length)} aria-label="Next photo">›</button></div>}
   </div>;
