@@ -16,7 +16,7 @@ import PropertyDetailsPage from "./pages/PropertyDetailsPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import DashboardPage from "./pages/dashboard/DashboardPage.jsx";
-import SeekerDashboardPage from "./pages/SeekerDashboardPage.jsx";
+import SeekerDashboardPage from "./pages/dashboard/SeekerDashboardPage.jsx";
 import PaymentDashboardPage from "./pages/PaymentDashboardPage.jsx";
 
 export default function App() {

@@ -1,21 +1,4 @@
-/* Dashboard shell, role themes, property management cards and rooms. */
-
-/* All four roles share the warm cream/ivory/brown palette; the theme hooks stay
-   available so role-specific tweaks can be added without new stylesheets. */
-.role-admin,
-.role-owner,
-.role-staff {
-  --hi-bg: var(--color-primary);
-  --hi-fg: var(--on-primary);
-}
-
-.dash {
-  display: grid;
-  grid-template-columns: 264px 1fr;
-  min-height: 100vh;
-  background: var(--color-bg-soft);
-  color: var(--ink);
-}
+/* Shared dashboard tabs, property management cards and rooms. */
 
 .dashboard-content .request-row .btn-dark {
   background: var(--color-accent-dark);
@@ -38,86 +21,6 @@
     width: 32px;
     height: 32px;
     object-fit: contain;
-}
-
-.side {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1.6rem;
-  height: 100vh;
-  padding: 1.6rem;
-  background: var(--night);
-  color: var(--on-primary);
-}
-
-.role-badge {
-  align-self: flex-start;
-  padding: 0.25rem 0.8rem;
-  border: 1px solid rgba(255, 249, 241, 0.4);
-  border-radius: 999px;
-  font-size: 0.72rem;
-}
-
-.side nav {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.side nav a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.7rem 1rem;
-  border-radius: 12px;
-  font-size: 0.9rem;
-  color: var(--on-primary-muted);
-}
-
-.side nav a:hover {
-  background: var(--on-primary-faint);
-  color: var(--on-primary);
-}
-
-.side nav a.on {
-  background: var(--on-primary-faint);
-  color: var(--on-primary);
-}
-
-.side nav em {
-  min-width: 22px;
-  padding: 0 0.4rem;
-  border-radius: 99px;
-  background: var(--sand);
-  color: var(--night);
-  font-size: 0.72rem;
-  font-style: normal;
-  text-align: center;
-}
-
-.side-foot {
-  margin-top: auto;
-  display: grid;
-  gap: 0.8rem;
-  font-size: 0.85rem;
-}
-
-.side-foot small {
-  display: block;
-  opacity: 0.6;
-}
-
-.side .btn-line {
-  color: var(--sand);
-}
-
-.side .text-link {
-  color: var(--on-primary);
-}
-
-.side .text-link:hover {
-  color: var(--color-beige);
 }
 
 .main {
@@ -234,30 +137,6 @@ form.inline select {
 }
 
 @media (max-width: 960px) {
-  .dash {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .side {
-    position: static;
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    height: auto;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  .side nav {
-    flex: 1 1 100%;
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    grid-auto-flow: column;
-    overflow-x: auto;
-  }
-  .side-foot {
-    margin: 0;
-  }
   .main {
     padding: 1.5rem;
   }
@@ -604,72 +483,7 @@ form.inline select {
   }
 }
 
-/* Owner sidebar buttons, shared status badges, modals and admin atlas. */
-
-.side nav button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.7rem 1rem;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--on-primary-muted);
-  font: inherit;
-  font-size: 0.9rem;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background 160ms ease,
-    color 160ms ease;
-}
-
-.side nav button:hover {
-  background: var(--on-primary-faint);
-  color: var(--on-primary);
-}
-
-.side nav button.on {
-  background: var(--on-primary-faint);
-  color: var(--on-primary);
-  box-shadow: inset 3px 0 0 var(--color-accent-soft);
-}
-
-.side-nav-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.65rem;
-  min-width: 0;
-}
-
-.side-nav-label svg {
-  flex: 0 0 auto;
-  opacity: 0.85;
-}
-
-.side nav button.on .side-nav-label svg {
-  color: var(--color-accent-soft);
-  opacity: 1;
-}
-
-.side nav button em {
-  min-width: 22px;
-  padding: 0 0.4rem;
-  border-radius: 99px;
-  background: var(--color-accent);
-  color: var(--on-primary);
-  font-size: 0.72rem;
-  font-style: normal;
-  text-align: center;
-}
-
-.dash-subtitle {
-  margin-top: 0.5rem;
-  color: var(--muted);
-  font-size: 0.88rem;
-}
+/* Shared status badges, modals and dashboard content. */
 
 .status-badge {
   display: inline-flex;
@@ -825,33 +639,7 @@ form.inline select {
   box-shadow: none;
 }
 
-.atlas-panel .section-heading {
-  margin-bottom: 1rem;
-}
 
-.atlas-panel .map-frame {
-  margin-bottom: 1.25rem;
-}
-
-.atlas-panel .atlas-list {
-  display: grid;
-  max-height: 360px;
-  overflow: auto;
-  border-top: 1px solid var(--line);
-}
-
-.atlas-panel .atlas-row small {
-  display: block;
-  color: var(--muted);
-  font-size: 0.76rem;
-}
-
-@media (max-width: 960px) {
-  .side nav button {
-    width: auto;
-    white-space: nowrap;
-  }
-}
 
 @media (max-width: 760px) {
   .dash-modal {

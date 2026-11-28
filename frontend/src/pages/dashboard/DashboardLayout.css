@@ -1,0 +1,211 @@
+.dash {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--color-bg-soft);
+  color: var(--ink);
+}
+
+.dash .side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  gap: 1.4rem;
+  min-width: 0;
+  padding: 1.5rem 1.2rem;
+  background: var(--color-primary);
+  color: var(--on-primary);
+}
+
+.dash .side > .logo,
+.dash .side > .role-badge {
+  flex: 0 0 auto;
+}
+
+.dash .role-badge {
+  align-self: flex-start;
+  padding: 0.25rem 0.8rem;
+  border: 1px solid rgba(255, 249, 241, 0.4);
+  border-radius: 999px;
+  color: var(--on-primary-muted);
+  font-size: 0.72rem;
+}
+
+.dash .side nav {
+  display: grid;
+  min-width: 0;
+  gap: 0.18rem;
+}
+
+.dash .side nav button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.62rem 0.75rem;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--on-primary-muted);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+
+.dash .side nav button:hover {
+  background: var(--on-primary-faint);
+  color: var(--on-primary);
+}
+
+.dash .side nav button.on {
+  background: var(--color-beige);
+  color: var(--color-primary);
+  font-weight: 600;
+  box-shadow: 0 8px 20px rgba(43, 26, 15, 0.18);
+}
+
+.dash .side-nav-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.dash .side-nav-label svg {
+  flex: 0 0 auto;
+  opacity: 0.85;
+}
+
+.dash .side nav button.on .side-nav-label svg {
+  color: var(--color-primary);
+  opacity: 1;
+}
+
+.dash .side nav button em {
+  min-width: 22px;
+  margin-left: auto;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--on-primary);
+  font-size: 0.72rem;
+  font-style: normal;
+  text-align: center;
+}
+
+.dash .side nav button.on em {
+  background: var(--color-primary);
+  color: var(--on-primary);
+}
+
+.dash .side-foot {
+  display: grid;
+  margin-top: auto;
+  gap: 0.65rem;
+}
+
+.dash .dashboard-who {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem;
+  border-radius: 12px;
+  background: var(--on-primary-faint);
+}
+
+.dash .dashboard-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--color-beige);
+  color: var(--color-primary);
+  font: 700 0.9rem/1 var(--sans);
+}
+
+.dash .dashboard-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dash .dashboard-who-copy {
+  min-width: 0;
+}
+
+.dash .dashboard-who strong {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.dash .dashboard-who small {
+  display: block;
+  max-width: 150px;
+  overflow: hidden;
+  color: var(--on-primary-muted);
+  font-size: 0.72rem;
+  opacity: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash .side .btn-line {
+  border-color: rgba(255, 249, 241, 0.4);
+  color: var(--on-primary);
+}
+
+.dash .side .btn-line:hover {
+  background: var(--on-primary-faint);
+  border-color: var(--color-beige);
+}
+
+.dash .dash-subtitle {
+  margin-top: 0.5rem;
+  color: var(--color-text-muted);
+  font-size: 0.88rem;
+}
+
+@media (max-width: 960px) {
+  .dash {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dash .side {
+    position: static;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.2rem;
+  }
+
+  .dash .side nav {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    grid-auto-flow: column;
+    overflow-x: auto;
+  }
+
+  .dash .side nav button {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .dash .side-foot {
+    margin: 0;
+  }
+}

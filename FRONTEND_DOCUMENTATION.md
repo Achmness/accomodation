@@ -50,7 +50,7 @@ The frontend code does not configure or directly connect to SQLite/PostgreSQL. I
 | `src/pages/LoginPage.jsx` | Thin wrapper rendering shared `AuthPage` in login mode. |
 | `src/pages/RegisterPage.jsx` | Thin wrapper rendering shared `AuthPage` in registration mode. |
 | `src/pages/PaymentDashboardPage.jsx` | Seeker payment schedule/history, cash and PayMongo checkout actions, receipt links, and checkout cancellation request. |
-| `src/pages/SeekerDashboardPage.jsx` | Seeker personal area at `/my-staybnb`: URL-driven tabs for overview, personal info, account security, favorites, recently viewed, bookings, and notifications; profile/avatar update and password change. |
+| `src/pages/dashboard/SeekerDashboardPage.jsx` | Seeker personal area at `/my-staybnb`: URL-driven tabs for overview, personal info, account security, favorites, recently viewed, bookings, and notifications; profile/avatar update and password change. |
 | `src/pages/dashboard/DashboardPage.jsx` | Staff/owner/admin dashboard shell, tab navigation, dashboard loading, property/room/photo operations, request status changes, and subcomponent composition. |
 | `src/components/auth/AuthPage.jsx` | Shared login/registration form, API submission, client-side password fields, authenticated-user callback, and redirect selection. |
 | `src/components/common/Notice.jsx` | Small accessible status/error message wrapper. |

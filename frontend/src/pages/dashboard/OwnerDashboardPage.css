@@ -1,0 +1,4 @@
+.role-owner {
+  --hi-bg: var(--color-primary);
+  --hi-fg: var(--on-primary);
+}

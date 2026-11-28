@@ -1,0 +1,25 @@
+.role-admin {
+  --hi-bg: var(--color-primary);
+  --hi-fg: var(--on-primary);
+}
+
+.atlas-panel .section-heading {
+  margin-bottom: 1rem;
+}
+
+.atlas-panel .map-frame {
+  margin-bottom: 1.25rem;
+}
+
+.atlas-panel .atlas-list {
+  display: grid;
+  max-height: 360px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+
+.atlas-panel .atlas-row small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.76rem;
+}

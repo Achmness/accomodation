@@ -509,16 +509,18 @@ for paid, ochre for pending, red for overdue. Payment history is
 presented as compact rows. Installment cards stack their actions below
 760px.
 Owner dashboard
-Owners use the shared /dashboard shell. Overview tiles summarize
+Owners use a dedicated /dashboard page within the shared dashboard shell.
+Overview tiles summarize
 accommodations, available rooms, booking requests, and inquiries. The
 accommodation area contains property editors, room management, pricing
 controls, image controls, staff assignment where permitted,
 booking/inquiry requests, and payment management.
 
 Use a warm-cream or soft-beige dashboard canvas, warm-ivory content
-panels, and a persistent dark-brown sidebar on desktop. Terracotta may
-highlight the main action or selected navigation item; semantic status
-colors remain reserved for statuses.
+panels, and a persistent dark-brown sidebar on desktop. The sidebar
+matches the seeker dashboard's warm-beige active navigation pill and
+dark-brown active text. Terracotta highlights the main action; semantic
+status colors remain reserved for statuses.
 
 Owner accommodation cards follow the fixed 16:10 media and equal-height
 rules above, with only View, Edit, Manage rooms/units/listing, and
@@ -544,13 +546,14 @@ service-area check; the save request is blocked until it passes. The
 frontend envelope mirrors the backend's conservative
 SERVICE_AREA_BOUNDS, which is not an exact municipal-boundary polygon.
 Staff dashboard
-Staff use the same dashboard layout but see assigned properties and the
+Staff use a dedicated page in the shared dashboard layout and see assigned properties and the
 controls enabled for their property permissions. The JSX may hide
 actions when permission flags are false; there is no separate staff
 color theme. At tablet widths, sidebar navigation becomes a horizontally
 scrollable row.
 Admin dashboard
-Admins share the dashboard layout and palette. Admin-only views include
+Admins use a dedicated page in the shared dashboard layout and palette.
+Admin-only views include
 user/account management and system information. Overview includes role
 counts, recent accounts, accommodation counts, and recent requests.
 Tables and form cards use warm-ivory surfaces, muted headers, warm
@@ -558,8 +561,8 @@ borders, and the same brown/terracotta palette.
 7. User role design
 The role-admin, role-owner, and role-staff CSS hooks share the
 same primary/brown highlight tokens. There are no separate role-specific
-palettes. Role differences are conveyed by the role badge, dashboard
-navigation contents, data shown, and available controls.
+palettes. Dedicated role page components and styles define the available
+dashboard views while the shared sidebar keeps navigation consistent.
   Role                                Current visual/navigation
 differences
   Seeker                              Public browsing/detail UI; Payments
@@ -642,9 +645,14 @@ legacy property-modal styles.
   src/pages/PaymentDashboardPage.css                Installment cards, payment history,
 responsive payment layout.
 
-  src/pages/dashboard/DashboardPage.css             Dashboard shell/sidebar, role
-hooks, page grids, forms,
+ src/pages/dashboard/DashboardPage.css             Shared dashboard content styles,
+page grids, forms,
 accommodation/room cards.
+
+ src/pages/dashboard/*DashboardPage.jsx/.css       Admin, owner, and staff dashboards.
+ src/pages/dashboard/DashboardLayout.jsx/.css       Shared dashboard shell and sidebar.
+ src/pages/dashboard/DashboardContent.jsx           Shared overview, accommodation,
+requests, and payment tabs.
 
   src/components/dashboard/Accommodations.css      Owner property cards, fixed
 media/placeholder, manager dialog and
@@ -775,8 +783,10 @@ The original design reference was based on inspection of:
   entry points and routed pages.
 - frontend/src/pages/*.jsx with their companion CSS --- home,
   property browse/detail, and payment pages.
-- frontend/src/pages/dashboard/DashboardPage.jsx and
-  DashboardPage.css --- shared dashboard and role layout.
+- frontend/src/pages/dashboard/*DashboardPage.jsx and companion CSS ---
+  dedicated admin, owner, and staff views.
+- frontend/src/pages/dashboard/DashboardLayout.jsx and DashboardContent.jsx ---
+  shared dashboard shell, sidebar, and common tabs.
 - frontend/src/components/** and companion CSS --- header/footer,
   auth, maps, gallery, property management, and dashboard widgets.
 Implementation note: This document describes the revised target

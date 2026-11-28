@@ -1,12 +1,12 @@
 import "./SeekerDashboardPage.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { api } from "../services/api.js";
-import Notice from "../components/common/Notice.jsx";
-import LogoMark from "../components/layout/LogoMark.jsx";
-import StatusBadge from "../components/dashboard/StatusBadge.jsx";
-import PaymentDashboardPage from "./PaymentDashboardPage.jsx";
-import { firstName, formatPrice, initials } from "../utils/app.js";
+import { api } from "../../services/api.js";
+import Notice from "../../components/common/Notice.jsx";
+import LogoMark from "../../components/layout/LogoMark.jsx";
+import StatusBadge from "../../components/dashboard/StatusBadge.jsx";
+import PaymentDashboardPage from "../PaymentDashboardPage.jsx";
+import { firstName, formatPrice, initials } from "../../utils/app.js";
 import {
   clearRecentlyViewed,
   favoriteIds,
@@ -15,7 +15,7 @@ import {
   readNotificationIds,
   recentlyViewedIds,
   setFavorite,
-} from "../utils/stays.js";
+} from "../../utils/stays.js";
 
 const TABS = [
   { id: "overview", label: "Overview", icon: "overview" },

@@ -1,0 +1,81 @@
+import Overview from "../../components/dashboard/Overview.jsx";
+import Accommodations from "../../components/dashboard/Accommodations.jsx";
+import Requests from "../../components/dashboard/Requests.jsx";
+import PaymentManagement from "../../components/dashboard/PaymentManagement.jsx";
+
+export default function DashboardContent({
+  tab,
+  user,
+  dashboard,
+  payments,
+  owners,
+  busy,
+  addSignal,
+  staffEmail,
+  setStaffEmail,
+  run,
+  onTabChange,
+  onAddProperty,
+  onSaveProperty,
+  onDeleteProperty,
+  onPhotoUpdate,
+  onUploadPhotos,
+  onUpdateRoom,
+  onAddRoom,
+  onDeleteRoom,
+  onChangeRequest,
+  onRefresh,
+  onConfirmCash,
+}) {
+  return (
+    <>
+      {tab === "Overview" && (
+        <Overview
+          user={user}
+          dashboard={dashboard}
+          payments={payments}
+          setTab={onTabChange}
+          onAddProperty={onAddProperty}
+        />
+      )}
+
+      {tab === "Accommodations" && (
+        <Accommodations
+          user={user}
+          dashboard={dashboard}
+          busy={busy}
+          owners={owners}
+          addSignal={addSignal}
+          staffEmail={staffEmail}
+          setStaffEmail={setStaffEmail}
+          run={run}
+          onSaveProperty={onSaveProperty}
+          onDeleteProperty={onDeleteProperty}
+          onPhotoUpdate={onPhotoUpdate}
+          onUploadPhotos={onUploadPhotos}
+          onUpdateRoom={onUpdateRoom}
+          onAddRoom={onAddRoom}
+          onDeleteRoom={onDeleteRoom}
+        />
+      )}
+
+      {tab === "Requests" && (
+        <Requests
+          dashboard={dashboard}
+          onChange={onChangeRequest}
+          busy={busy}
+          user={user}
+        />
+      )}
+
+      {tab === "Payments" && (
+        <PaymentManagement
+          data={payments}
+          onRefresh={onRefresh}
+          onConfirm={onConfirmCash}
+          busy={busy}
+        />
+      )}
+    </>
+  );
+}
