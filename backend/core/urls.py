@@ -24,6 +24,7 @@ urlpatterns = [
     path("properties/<int:aid>/reviews/submit/", feature_views.create_review, name="create-review"),
     path("properties/<int:aid>/reviews/eligible/", feature_views.eligible_reviews, name="eligible-reviews"),
     path("properties/<int:aid>/reviews/helpful/", feature_views.review_helpful, name="review-helpful"),
+    path("reviews/", feature_views.create_booking_review, name="create-booking-review"),
     path("reviews/<int:rid>/", feature_views.review_detail, name="review-detail"),
     path("properties/<int:aid>/pricing/", feature_views.rental_pricing, name="rental-pricing"),
     path("payments/", feature_views.tenant_payments, name="tenant-payments"),

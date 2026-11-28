@@ -17,6 +17,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
 from .models import Accommodation, Booking, Inquiry, PropertyImage, Room, StaffAssignment, StaffPermission, User
+from .feature_views import booking_review_data
 from .permissions import permissions_for
 from .rental import rental_end_date, create_installment_schedule
 from .models import RentalPricing
@@ -619,6 +620,12 @@ def seeker_booking_data(item):
     space = item.room.label if item.room_id else (
         "Entire house" if accommodation.type == "House" else "No specific room"
     )
+    review = getattr(item, "review", None)
+    can_review = bool(
+        item.status in ("approved", "completed")
+        and item.rental_end
+        and item.rental_end < timezone.localdate()
+    )
     return {
         "id": item.id,
         "property_id": accommodation.id,
@@ -639,6 +646,8 @@ def seeker_booking_data(item):
         "rental_end": item.rental_end.isoformat() if item.rental_end else None,
         "status": item.status,
         "note": item.note,
+        "can_review": can_review,
+        "review": booking_review_data(review),
         "created_at": item.created_at.isoformat(),
     }
 
@@ -692,7 +701,7 @@ def seeker_dashboard(request):
     if request.user.role != "seeker":
         return error("A seeker account is required for this dashboard.", 403)
     bookings = list(
-        Booking.objects.filter(seeker=request.user).select_related("accommodation", "room")
+        Booking.objects.filter(seeker=request.user).select_related("accommodation", "room", "review")
     )
     inquiries = list(
         Inquiry.objects.filter(seeker=request.user, status="answered").select_related("accommodation")
@@ -983,7 +992,9 @@ def manage_rooms(request, aid):
     body = request_data(request)
     if body is None:
         return error("Invalid JSON request.")
-    if request.method == "POST":
+    # POST creates a room unless a room_id is supplied, in which case the
+    # documented POST/PATCH contract treats it as an update.
+    if request.method == "POST" and not body.get("room_id"):
         label = str(body.get("label", "")).strip()[:40]
         if not label:
             return error("Give the room a label.")

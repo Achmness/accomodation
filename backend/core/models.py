@@ -377,6 +377,14 @@ class Review(models.Model):
     food_drinks_rating = models.PositiveSmallIntegerField(null=True, blank=True)
     staff_service_rating = models.PositiveSmallIntegerField(null=True, blank=True)
     location_rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Seeker dashboard review flow (1-5 stars). The legacy 1-10 rating fields
+    # above remain for the listing/gallery review UI and are derived on save.
+    overall_rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    accuracy_rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    communication_rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    value_rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    tags = models.TextField(blank=True, default="")
+    comment = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     class Meta:
@@ -384,6 +392,9 @@ class Review(models.Model):
         constraints = [models.CheckConstraint(condition=Q(rating__gte=1, rating__lte=10), name="review_rating_1_10")] + [
             models.CheckConstraint(condition=Q(**{f"{field}__isnull": True}) | Q(**{f"{field}__gte": 1, f"{field}__lte": 10}), name=f"review_{field}_1_10")
             for field in ("facilities_rating", "room_comfort_rating", "cleanliness_rating", "food_drinks_rating", "staff_service_rating", "location_rating")
+        ] + [
+            models.CheckConstraint(condition=Q(**{f"{field}__isnull": True}) | Q(**{f"{field}__gte": 1, f"{field}__lte": 5}), name=f"review_{field}_1_5")
+            for field in ("overall_rating", "accuracy_rating", "communication_rating", "value_rating")
         ]
         indexes = [models.Index(fields=("accommodation", "-created_at"), name="review_accom_recent_idx"), models.Index(fields=("accommodation", "rating"), name="review_accom_rating_idx"), models.Index(fields=("accommodation", "language"), name="review_accom_lang_idx")]
 

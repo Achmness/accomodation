@@ -62,6 +62,107 @@ class ReviewSerializer(serializers.ModelSerializer):
         return bool(request and request.user.is_authenticated and request.user.id == obj.reviewer_id)
 
 
+REVIEW_TAG_LIMIT = 12
+REVIEW_5_FIELDS = (
+    "cleanliness_rating",
+    "accuracy_rating",
+    "communication_rating",
+    "location_rating",
+    "value_rating",
+)
+
+
+def _as_score(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _review_tags(raw):
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except (TypeError, ValueError):
+            raw = [part.strip() for part in raw.split(",") if part.strip()]
+    if not isinstance(raw, (list, tuple)):
+        return []
+    return [str(tag).strip()[:40] for tag in raw if str(tag).strip()][:REVIEW_TAG_LIMIT]
+
+
+def _legacy_rating(score):
+    """Store the 1-5 dashboard score on the legacy 1-10 fields."""
+    return score * 2 if score else None
+
+
+def booking_review_data(review):
+    if not review:
+        return None
+    overall = review.overall_rating or (round(review.rating / 2) if review.rating else None)
+    cleanliness = review.cleanliness_rating
+    location = review.location_rating
+    return {
+        "id": review.id,
+        "booking_id": review.booking_id,
+        "property_id": review.accommodation_id,
+        "overall_rating": overall,
+        "cleanliness_rating": round(cleanliness / 2) if cleanliness else None,
+        "accuracy_rating": review.accuracy_rating,
+        "communication_rating": review.communication_rating,
+        "location_rating": round(location / 2) if location else None,
+        "value_rating": review.value_rating,
+        "tags": _review_tags(review.tags),
+        "comment": review.comment or review.review_text,
+        "created_at": review.created_at.isoformat(),
+        "updated_at": review.updated_at.isoformat(),
+    }
+
+
+def _review_5_payload(data):
+    values = {}
+    errors = {}
+    overall = _as_score(data.get("overall_rating"))
+    if overall is None or not 1 <= overall <= 5:
+        errors["overall_rating"] = "Choose an overall rating from 1 to 5."
+    else:
+        values["overall_rating"] = overall
+    for field in REVIEW_5_FIELDS:
+        score = _as_score(data.get(field))
+        if score is None or not 1 <= score <= 5:
+            errors[field] = "Choose a rating from 1 to 5."
+        else:
+            values[field] = score
+    return values, _review_tags(data.get("tags")), str(data.get("comment") or "").strip()[:2000], errors
+
+
+def _apply_review_5(review, values, tags, comment):
+    review.overall_rating = values["overall_rating"]
+    review.rating = _legacy_rating(values["overall_rating"])
+    review.cleanliness_rating = _legacy_rating(values["cleanliness_rating"])
+    review.location_rating = _legacy_rating(values["location_rating"])
+    review.accuracy_rating = values["accuracy_rating"]
+    review.communication_rating = values["communication_rating"]
+    review.value_rating = values["value_rating"]
+    review.tags = json.dumps(tags)
+    review.comment = comment
+    review.review_text = comment or f"Rated {values['overall_rating']}/5 for this stay."
+    review.display_name = review.reviewer.name
+
+
+def _reviewable_booking(user, booking_id):
+    try:
+        booking_id = int(booking_id)
+    except (TypeError, ValueError):
+        return None
+    return Booking.objects.select_related("accommodation", "room").filter(
+        pk=booking_id, seeker=user, status__in=("approved", "completed")
+    ).first()
+
+
+def _stay_has_ended(booking):
+    return bool(booking.rental_end and booking.rental_end < timezone.localdate())
+
+
 class RentalPricingSerializer(serializers.ModelSerializer):
     class Meta:
         model = RentalPricing
@@ -283,6 +384,33 @@ def review_summary(request, aid):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+def create_booking_review(request):
+    if request.user.role != "seeker":
+        return Response({"error": "Only seekers can review a stay."}, status=403)
+    booking = _reviewable_booking(request.user, request.data.get("booking_id"))
+    if not booking:
+        return Response({"error": "Booking not found."}, status=404)
+    if not _stay_has_ended(booking):
+        return Response({"error": "You can review this stay after checkout."}, status=403)
+    if Review.objects.filter(booking=booking).exists():
+        return Response({"error": "This stay has already been reviewed."}, status=409)
+    values, tags, comment, errors = _review_5_payload(request.data)
+    if errors:
+        return Response(errors, status=400)
+    with transaction.atomic():
+        review = Review(
+            booking=booking,
+            accommodation=booking.accommodation,
+            reviewer=request.user,
+            language="English",
+        )
+        _apply_review_5(review, values, tags, comment)
+        review.save()
+    return Response({"review": booking_review_data(review)}, status=201)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def create_review(request, aid):
     if request.user.role != "seeker":
         return Response({"error": "Only seekers can submit reviews."}, status=403)
@@ -328,6 +456,18 @@ def review_detail(request, rid):
     if request.method == "DELETE":
         review.delete()
         return Response(status=204)
+    if "overall_rating" in request.data:
+        booking = review.booking
+        if booking.seeker_id != request.user.id:
+            return Response({"error": "You may only manage your own review."}, status=403)
+        if booking.status not in ("approved", "completed") or not _stay_has_ended(booking):
+            return Response({"error": "This stay is not eligible for a review yet."}, status=403)
+        values, tags, comment, errors = _review_5_payload(request.data)
+        if errors:
+            return Response(errors, status=400)
+        _apply_review_5(review, values, tags, comment)
+        review.save()
+        return Response({"review": booking_review_data(review)})
     editable = ("rating", "review_text", "language", "display_name", "facilities_rating", "room_comfort_rating",
                 "cleanliness_rating", "food_drinks_rating", "staff_service_rating", "location_rating")
     serializer = ReviewSerializer(review, data={key: request.data[key] for key in editable if key in request.data}, partial=request.method == "PATCH")
@@ -476,7 +616,7 @@ def _payment_data(payment):
         "room": payment.booking.room.label if payment.booking.room_id else None,
         "due_date": schedule.due_date, "schedule_status": schedule.status,
         "amount_due": str(schedule.amount_due), "amount_paid": str(paid_amount),
-        "balance": str(max(Decimal("0"), balance)), "currency": "PHP",
+        "balance": str(max(Decimal("0"), balance).quantize(Decimal("0.01"))), "currency": "PHP",
     }
 
 

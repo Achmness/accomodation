@@ -353,7 +353,24 @@ identity block (avatar, name, email) and a Log out button.
   surfaces. Favorites show a full auto-fill grid with a heart Remove
   action and View property. Recently viewed shows a card grid with Clear
   history. Bookings is a horizontally scrollable table (property and
-  location, space, monthly rate, move-in, status badge, View property).
+  location, space, monthly rate, move-in, status badge, actions).
+- Bookings reviews are available only after a stay has fully ended: an
+  approved or completed booking whose rental_end is before today.
+  Pending, declined, cancelled, terminated, and ongoing stays never show a
+  review action. An eligible unrated stay shows a terracotta "★ Rate
+  stay" pill beside View property; a rated stay replaces it with a beige
+  badge of terracotta stars, the numeric score, and a subtle Edit link.
+- Rate stay and Edit open a centered review modal over the table rather
+  than navigating away. The warm-ivory card uses a serif title, the
+  property/space/stay dates in the header, a large five-star Overall
+  Experience control, five category rows (Cleanliness & Maintenance,
+  Accuracy of Listing, Landlord / Caretaker Communication, Location &
+  Safety, Value for Money), optional quick-tag pills, and an optional
+  comment textarea. Stars are terracotta when filled and warm beige when
+  empty. Submitting saves through the review API and updates the row in
+  place; Cancel, the × button, Escape, and a backdrop click close it.
+  Below 560px the modal narrows, category rows stack, and actions become
+  full-width.
 - Notifications are warm-ivory rows with a terracotta unread dot and a
   tinted unread background; each row offers View property and Mark read,
   with Mark all as read in the header.

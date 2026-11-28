@@ -1,0 +1,253 @@
+/* Seeker booking review modal — warm editorial surfaces and terracotta stars. */
+
+.review-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(43, 26, 15, 0.58);
+  backdrop-filter: blur(2px);
+}
+
+.review-modal {
+  width: min(640px, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: 1.6rem;
+  border: 1px solid #e2d3c2;
+  border-radius: 22px;
+  background: #faf6f0;
+  color: #352214;
+  box-shadow: 0 28px 70px rgba(43, 26, 15, 0.32);
+}
+
+.review-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #e6d8c8;
+}
+
+.review-modal-head .eyebrow {
+  color: #a65f3b;
+}
+
+.review-modal-head h2 {
+  margin: 0.15rem 0 0.35rem;
+  font: 400 clamp(1.6rem, 3vw, 2.1rem) / 1.1 var(--serif);
+}
+
+.review-modal-property {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.review-modal-property strong {
+  font-size: 0.95rem;
+}
+
+.review-modal-property span {
+  color: #786b60;
+  font-size: 0.8rem;
+}
+
+.review-modal-close {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #e2d3c2;
+  border-radius: 50%;
+  background: #f3ece1;
+  color: #352214;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.review-modal-close:hover {
+  background: #ede2d3;
+}
+
+.review-modal-form {
+  display: grid;
+  gap: 1.15rem;
+  padding-top: 1.1rem;
+}
+
+/* The global section rule adds 6rem of vertical padding; reset it inside the dialog. */
+.review-modal-form section {
+  padding: 0;
+}
+
+.review-overall {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #e6d8c8;
+  border-radius: 14px;
+  background: #f3ece1;
+}
+
+.review-overall h3,
+.review-categories h3,
+.review-tags-section h3 {
+  font: 400 1.15rem/1.2 var(--serif);
+}
+
+.review-overall p,
+.review-tags-section p {
+  margin-top: 0.15rem;
+  color: #786b60;
+  font-size: 0.78rem;
+}
+
+.review-stars {
+  display: inline-flex;
+  gap: 0.15rem;
+}
+
+.review-stars button {
+  padding: 0.05rem;
+  border: 0;
+  background: none;
+  color: #d9c8b6;
+  font-size: 1.75rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.12s ease, transform 0.12s ease;
+}
+
+.review-stars button:hover {
+  transform: scale(1.12);
+}
+
+.review-stars button.on {
+  color: #c86d3b;
+}
+
+.review-stars--sm button {
+  font-size: 1.35rem;
+}
+
+.review-categories {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.review-category-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px dashed #e6d8c8;
+}
+
+.review-category-row:last-child {
+  border-bottom: 0;
+}
+
+.review-category-row > span {
+  color: #4a3628;
+  font-size: 0.84rem;
+}
+
+.review-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+}
+
+.review-tag {
+  padding: 0.32rem 0.7rem;
+  border: 1px solid #e2d3c2;
+  border-radius: 999px;
+  background: #faf6f0;
+  color: #4a3628;
+  font-size: 0.76rem;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.review-tag:hover {
+  border-color: #c86d3b;
+}
+
+.review-tag.on {
+  border-color: #c86d3b;
+  background: rgba(200, 109, 59, 0.14);
+  color: #a65f3b;
+  font-weight: 600;
+}
+
+.review-comment {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.review-comment span {
+  color: #4a3628;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.review-comment textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #e2d3c2;
+  border-radius: 12px;
+  background: #fffdf9;
+  color: #352214;
+  font: inherit;
+  resize: vertical;
+}
+
+.review-comment textarea:focus {
+  border-color: #c86d3b;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(200, 109, 59, 0.22);
+}
+
+.review-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 0.2rem;
+}
+
+@media (max-width: 560px) {
+  .review-modal {
+    padding: 1.1rem;
+    border-radius: 18px;
+  }
+
+  .review-overall {
+    align-items: flex-start;
+  }
+
+  .review-category-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .review-modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .review-modal-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

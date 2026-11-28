@@ -5,6 +5,7 @@ import { api } from "../../services/api.js";
 import Notice from "../../components/common/Notice.jsx";
 import LogoMark from "../../components/layout/LogoMark.jsx";
 import StatusBadge from "../../components/dashboard/StatusBadge.jsx";
+import BookingReviewModal from "../../components/seeker/BookingReviewModal.jsx";
 import PaymentDashboardPage from "../PaymentDashboardPage.jsx";
 import { firstName, formatPrice, initials } from "../../utils/app.js";
 import {
@@ -213,6 +214,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [avatarPreview, setAvatarPreview] = useState("");
   const [removeAvatar, setRemoveAvatar] = useState(false);
   const [passwords, setPasswords] = useState(emptyPassword);
+  const [reviewBooking, setReviewBooking] = useState(null);
   const fileInputRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -360,6 +362,27 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
     }
   };
 
+  const saveReview = (review) => {
+    if (!review) {
+      setError("The review could not be saved.");
+      return;
+    }
+    const bookingId = reviewBooking?.id;
+    setError("");
+    setData((current) =>
+      current
+        ? {
+            ...current,
+            bookings: current.bookings.map((item) =>
+              item.id === bookingId ? { ...item, review, can_review: true } : item,
+            ),
+          }
+        : current,
+    );
+    setReviewBooking(null);
+    setNotice("Your review has been saved.");
+  };
+
   if (!user || user.role !== "seeker") {
     return <Navigate to={user ? "/dashboard" : "/login"} replace />;
   }
@@ -387,6 +410,9 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
           <Link to="/" className="logo">
             <LogoMark />
             <span>Staybnb</span>
+          </Link>
+          <Link to="/" className="seeker-back">
+            ← Back to site
           </Link>
         </div>
 
@@ -698,7 +724,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
             <ViewHead
               eyebrow="Stays"
               title="Bookings"
-              subtitle="Your booking requests and active rentals."
+              subtitle="Your booking requests, active rentals, and reviews."
             />
             {data.bookings.length ? (
               <div className="seeker-table-wrap">
@@ -730,9 +756,35 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                           />
                         </td>
                         <td>
-                          <Link className="btn btn-line btn-sm" to={`/properties/${booking.property_id}`}>
-                            View property
-                          </Link>
+                          <div className="seeker-row-actions">
+                            <Link className="btn btn-line btn-sm" to={`/properties/${booking.property_id}`}>
+                              View property
+                            </Link>
+                            {booking.review ? (
+                              <span className="seeker-review-badge">
+                                <span className="seeker-review-stars" aria-hidden="true">
+                                  {"★".repeat(Math.round(booking.review.overall_rating || 0))}
+                                  {"☆".repeat(5 - Math.round(booking.review.overall_rating || 0))}
+                                </span>
+                                <strong>{Number(booking.review.overall_rating || 0).toFixed(1)}</strong>
+                                <button
+                                  type="button"
+                                  className="seeker-review-edit"
+                                  onClick={() => setReviewBooking(booking)}
+                                >
+                                  Edit
+                                </button>
+                              </span>
+                            ) : booking.can_review ? (
+                              <button
+                                type="button"
+                                className="btn btn-accent btn-sm seeker-rate-btn"
+                                onClick={() => setReviewBooking(booking)}
+                              >
+                                ★ Rate stay
+                              </button>
+                            ) : null}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -812,6 +864,13 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
           </section>
         )}
       </main>
+      {reviewBooking && (
+        <BookingReviewModal
+          booking={reviewBooking}
+          onClose={() => setReviewBooking(null)}
+          onSaved={saveReview}
+        />
+      )}
     </div>
   );
 }

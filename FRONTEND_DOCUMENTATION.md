@@ -50,7 +50,8 @@ The frontend code does not configure or directly connect to SQLite/PostgreSQL. I
 | `src/pages/LoginPage.jsx` | Thin wrapper rendering shared `AuthPage` in login mode. |
 | `src/pages/RegisterPage.jsx` | Thin wrapper rendering shared `AuthPage` in registration mode. |
 | `src/pages/PaymentDashboardPage.jsx` | Seeker payment schedule/history, cash and PayMongo checkout actions, receipt links, and checkout cancellation request. |
-| `src/pages/dashboard/SeekerDashboardPage.jsx` | Seeker personal area at `/my-staybnb`: URL-driven tabs for overview, personal info, account security, favorites, recently viewed, bookings, and notifications; profile/avatar update and password change. |
+| `src/pages/dashboard/SeekerDashboardPage.jsx` | Seeker personal area at `/my-staybnb`: URL-driven tabs for overview, personal info, account security, favorites, recently viewed, bookings, rental payments, and notifications; profile/avatar update, password change, and post-checkout review actions. |
+| `src/components/seeker/BookingReviewModal.jsx` | Centered post-checkout review dialog for the Bookings tab: overall and five category star ratings, quick tags, optional comment, and create/update submission. |
 | `src/pages/dashboard/DashboardPage.jsx` | Staff/owner/admin dashboard shell, tab navigation, dashboard loading, property/room/photo operations, request status changes, and subcomponent composition. |
 | `src/components/auth/AuthPage.jsx` | Shared login/registration form, API submission, client-side password fields, authenticated-user callback, and role-based redirects (staff to `/dashboard`, seekers to `/` after login). |
 | `src/components/common/Notice.jsx` | Small accessible status/error message wrapper. |
@@ -92,7 +93,7 @@ The repository also has assets and Django files outside `frontend/`; those are n
 | `/my-staybnb` | `SeekerDashboardPage` | Waits for auth bootstrap. A seeker renders the personal area; staff roles redirect to `/dashboard` and signed-out visitors to `/login`. Tabs use the `?tab=` query parameter. |
 | `*` | Not-found view | Link back to `/`. |
 
-At startup `App` fetches `/api/csrf/`, then `/api/auth/me/`; it stores `data.user` in `user` state and marks `authLoaded` true whether the lookup succeeds or fails. Login/registration uses `/api/auth/{mode}/`, refreshes the CSRF token, calls `onAuthenticated`, then sends staff roles to `/dashboard` and seekers to `/my-staybnb` (or a safe non-auth `next` path). Logout posts `/api/auth/logout/`, refreshes CSRF, clears local user state, and navigates home. This is session-cookie authentication: the frontend does not store a bearer token.
+At startup `App` fetches `/api/csrf/`, then `/api/auth/me/`; it stores `data.user` in `user` state and marks `authLoaded` true whether the lookup succeeds or fails. Login/registration uses `/api/auth/{mode}/`, refreshes the CSRF token, calls `onAuthenticated`, then sends staff roles to `/dashboard`, a safe non-auth `next` path when present, otherwise seeker login to `/` and seeker registration to `/my-staybnb`. Logout posts `/api/auth/logout/`, refreshes CSRF, clears local user state, and navigates home. This is session-cookie authentication: the frontend does not store a bearer token.
 
 The header is omitted on `/login`, `/register`, `/my-staybnb`, and all `/dashboard...` routes. Payments and property details retain the public header. React role checks control presentation/navigation only; Django must enforce every sensitive operation.
 
@@ -177,9 +178,23 @@ Property creation/update posts multipart data to `/api/dashboard/accommodations/
 
 `Overview` summarizes role-dependent counts and property map/recent booking rows. `Requests` shows booking details and inquiry content, and calls its `onChange` prop for approve/decline/answered operations. `Users` handles account create/role/active UI but currently has the missing `useState` import noted above. `System` calls `onLoad()` on mount and displays count and database information.
 
+### Seeker dashboard
+
+`SeekerDashboardPage` (rendered at `/my-staybnb` for seekers) GETs `/api/seeker/` for the profile, bookings, and derived notifications, plus `/api/properties/` to resolve favorite and recently viewed IDs into property cards. The active view is selected by `?tab=overview|profile|security|favorites|recent|bookings|payments|notifications`; unknown values fall back to overview. The sidebar keeps the Staybnb logo, a Back to site link, the tab nav, and the identity/logout footer. The Rental payments tab embeds `PaymentDashboardPage` instead of navigating away.
+
+Favorites and recently viewed are browser-local. `utils/stays.js` reads/writes the existing `staybnb-favorite-{id}` keys, `staybnb-recently-viewed`, and `staybnb-notifications-read`; `PropertiesPage`, `PropertyDetailsPage`, and `GalleryModal` record opened properties, and the dashboard listens for focus/storage events to refresh counts. Notifications are derived by Django from the seeker's bookings and answered inquiries; read state stays in localStorage.
+
+Personal info PATCH/POSTs `/api/auth/profile/` (JSON, or multipart when an avatar file is selected) and Account security POSTs `/api/auth/password/`; both refresh the shared `user` through `onUserUpdate`.
+
+#### Bookings and stay reviews
+
+The Bookings table lists property/location, space, monthly rate, move-in, status, and actions. Each `/api/seeker/` booking includes `can_review` and a `review` object. `can_review` is true only for approved/completed bookings whose `rental_end` is before today; the frontend does not offer a review action for pending, declined, cancelled, terminated, or ongoing stays. Eligible unrated rows show a ★ Rate stay button; rated rows show a star/score badge and Edit link.
+
+`BookingReviewModal` posts a new review to `/api/reviews/` with `booking_id`, `overall_rating`, the five category scores, `tags`, and `comment`, or PUTs an existing review to `/api/reviews/{id}/`. The backend verifies the booking belongs to the seeker, is approved/completed, has ended, and has no other review (one review per booking via the `Review` OneToOne). The response updates the row in place, so no reload is needed. The modal closes on Cancel, ×, Escape, or backdrop click, and locks page scrolling while open.
+
 ### Authentication pages
 
-`LoginPage` and `RegisterPage` delegate to `AuthPage` with `mode`. Registration exposes seeker/owner roles, full name, email, password and confirmation fields. Login uses email and password. `AuthPage` extracts the form into a JSON object, POSTs to `/api/auth/login/` or `/api/auth/register/`, refreshes CSRF after the session changes, then passes the returned user to `App`. It chooses `/dashboard` for staff roles; otherwise it uses a validated same-origin local `next` path. Client-side required/min-length controls improve usability but do not replace server validation.
+`LoginPage` and `RegisterPage` delegate to `AuthPage` with `mode`. Registration exposes seeker/owner roles, full name, email, password and confirmation fields. Login uses email and password. `AuthPage` extracts the form into a JSON object, POSTs to `/api/auth/login/` or `/api/auth/register/`, refreshes CSRF after the session changes, then passes the returned user to `App`. It chooses `/dashboard` for staff roles, a validated same-origin `next` path when present, and otherwise sends seeker login to `/` and seeker registration to `/my-staybnb`. Client-side required/min-length controls improve usability but do not replace server validation.
 
 ## 6. API call index
 
@@ -191,6 +206,9 @@ The following table documents API paths called by the frontend. URL routing and 
 | GET | `/api/auth/me/` | `App` | Restore current session user. |
 | POST | `/api/auth/logout/` | `App` | End current session. |
 | POST | `/api/auth/login/`, `/api/auth/register/` | `AuthPage` | Authenticate or create account. |
+| PATCH, POST | `/api/auth/profile/` | `SeekerDashboardPage` | Update name, email, phone, and optional avatar (JSON or multipart). |
+| POST | `/api/auth/password/` | `SeekerDashboardPage` | Change password after verifying the current one. |
+| GET | `/api/seeker/` | `SeekerDashboardPage` | Seeker profile, bookings, and derived notifications. |
 | GET | `/api/home/` | `HomePage` | Landing metrics, featured properties, categories, map markers. |
 | GET | `/api/properties/` with query string | `PropertiesPage` | Search/filter/sort listings. Summary payload includes `rating`, `review_count`, and `room_types` alongside image, price, location, and room counts. |
 | GET | `/api/properties/{id}/` | `PropertyDetailsPage` | Property, rooms, images and pricing detail data. |
@@ -204,7 +222,8 @@ The following table documents API paths called by the frontend. URL routing and 
 | GET | `/api/properties/{id}/reviews/eligible/` | `GalleryModal` | Seeker's eligible completed bookings. |
 | POST | `/api/properties/{id}/reviews/submit/` | `GalleryModal` | Submit verified review. |
 | POST | `/api/properties/{id}/reviews/helpful/` | `GalleryModal` | Record helpful/not-helpful choice. |
-| PATCH, DELETE | `/api/reviews/{id}/` | `GalleryModal` | Edit or delete current user's review. |
+| POST | `/api/reviews/` | `BookingReviewModal` | Create a post-checkout stay review from a booking ID (1–5 overall and category scores, tags, comment). |
+| PUT, PATCH, DELETE | `/api/reviews/{id}/` | `BookingReviewModal`, `GalleryModal` | Update or delete the current user's review. A 1–5 payload updates the stay-review fields and re-checks checkout eligibility. |
 | GET | `/api/payments/` | `PaymentDashboardPage` | Seeker schedules and payment history. |
 | POST | `/api/payments/schedules/{id}/cash/` | `PaymentDashboardPage` | Create pending cash payment. |
 | POST | `/api/payments/schedules/{id}/paymongo/` | `PaymentDashboardPage` | Create checkout; browser redirects to returned URL. |
@@ -353,7 +372,7 @@ npm run build
 npm run preview
 ```
 
-`npm run dev` expects Django at `127.0.0.1:8000` for proxied endpoints. The build was run after the property detail hook correction and succeeded with 126 modules transformed. It emitted the unresolved image URL warnings listed above. No end-to-end browser test or live API/database verification was performed for this documentation task.
+`npm run dev` expects Django at `127.0.0.1:8000` for proxied endpoints. The current build succeeds with the unresolved image URL warnings listed above. The seeker dashboard, avatar menu, and post-checkout review flow were also checked in a headless Chrome session against the running Django API. Backend tests run against PostgreSQL and require the configured role to have `CREATEDB` (Django creates `test_<DB_NAME>`); with that privilege the full `manage.py test core` suite passes.
 
 ## 12. Change-impact guide
 
@@ -362,6 +381,8 @@ npm run preview
 | Property detail fields/booking form | `PropertyDetailsPage.jsx`, `PropertyCard.jsx`, `GalleryModal.jsx`, `app.css` | Property serializer, booking serializer/view, validation and permission rules. |
 | Gallery categories/upload/delete | `GalleryModal.jsx`, `PropertyEditor.jsx`, `DashboardPage.jsx`, `app.css` | Image model/serializer, media URL behavior, image endpoint verbs and ownership/staff access. |
 | Review eligibility/filter/summary | `GalleryModal.jsx`, `app.css` | Review and booking models, review endpoints, pagination/filter vocabulary, privacy and permissions. |
+| Seeker dashboard tabs/profile/avatar | `pages/dashboard/SeekerDashboardPage.jsx`, `Header.jsx`, `utils/stays.js`, `utils/app.js`, `app.css` | `/api/seeker/`, `/api/auth/profile/`, `/api/auth/password/`, `User.phone`/`User.avatar`, role gating. |
+| Post-checkout stay reviews | `BookingReviewModal.jsx`, `pages/dashboard/SeekerDashboardPage.jsx` | `/api/reviews/` create and `/api/reviews/{id}/` update, booking ownership/status/checkout validation, one review per booking, 1–5 category fields. |
 | Rental rates and estimates | `RentalPricingEditor.jsx`, `PropertyDetailsPage.jsx`, `PropertyEditor.jsx` | Pricing uniqueness/constraints and booking price calculation. |
 | Payments/receipts | `PaymentDashboardPage.jsx`, `PaymentManagement.jsx`, dashboard tab in `DashboardPage.jsx`, `Header.jsx`, `app.css` | Payment state transitions, PayMongo/webhook validation, scoped owner/staff permission, receipt download. |
 | Authentication/navigation | `App.jsx`, `AuthPage.jsx`, `Header.jsx`, `services/api.js` | Session/cookie/CSRF behavior, auth response schema, role names, route permissions. |
