@@ -52,7 +52,7 @@ The frontend code does not configure or directly connect to SQLite/PostgreSQL. I
 | `src/pages/PaymentDashboardPage.jsx` | Seeker payment schedule/history, cash and PayMongo checkout actions, receipt links, and checkout cancellation request. |
 | `src/pages/dashboard/SeekerDashboardPage.jsx` | Seeker personal area at `/my-staybnb`: URL-driven tabs for overview, personal info, account security, favorites, recently viewed, bookings, and notifications; profile/avatar update and password change. |
 | `src/pages/dashboard/DashboardPage.jsx` | Staff/owner/admin dashboard shell, tab navigation, dashboard loading, property/room/photo operations, request status changes, and subcomponent composition. |
-| `src/components/auth/AuthPage.jsx` | Shared login/registration form, API submission, client-side password fields, authenticated-user callback, and redirect selection. |
+| `src/components/auth/AuthPage.jsx` | Shared login/registration form, API submission, client-side password fields, authenticated-user callback, and role-based redirects (staff to `/dashboard`, seekers to `/` after login). |
 | `src/components/common/Notice.jsx` | Small accessible status/error message wrapper. |
 | `src/components/layout/Header.jsx` | Main navigation, browse search/filter controls, signed-in avatar account dropdown, signed-out Log in/Sign up actions, and mobile menu toggle. |
 | `src/components/layout/SiteFooter.jsx` | Public-site footer links and branding. |

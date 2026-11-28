@@ -33,7 +33,12 @@ function AuthPage({ mode, onAuthenticated }) {
           ? next
           : null;
       navigate(
-        staffRole(result.user) ? "/dashboard" : returnPath || "/my-staybnb",
+        staffRole(result.user)
+          ? "/dashboard"
+          : returnPath ||
+              (mode === "login" && result.user.role === "seeker"
+                ? "/"
+                : "/my-staybnb"),
       );
     } catch (requestError) {
       setError(requestError.message);
