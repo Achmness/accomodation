@@ -24,18 +24,26 @@ def rental_end_date(start, period, duration):
 
 
 @transaction.atomic
-def create_installment_schedule(booking):
-    if booking.payment_schedules.exists():
-        return list(booking.payment_schedules.all())
+def create_move_in_payment(booking):
+    """Return the booking's single full-rent payment, due before move-in."""
     due = booking.move_in - timedelta(days=1)
-    return list(PaymentSchedule.objects.bulk_create([
-        PaymentSchedule(
-            booking=booking,
-            installment_number=1,
-            amount_due=booking.rental_total_amount,
-            due_date=due,
-        )
-    ]))
+    schedule = booking.payment_schedules.order_by("due_date", "id").first()
+    if schedule:
+        updates = []
+        if booking.rental_total_amount and schedule.amount_due != booking.rental_total_amount:
+            schedule.amount_due = booking.rental_total_amount
+            updates.append("amount_due")
+        if schedule.due_date != due:
+            schedule.due_date = due
+            updates.append("due_date")
+        if updates:
+            schedule.save(update_fields=updates)
+        return schedule
+    return PaymentSchedule.objects.create(
+        booking=booking,
+        amount_due=booking.rental_total_amount,
+        due_date=due,
+    )
 
 
 @transaction.atomic
@@ -46,6 +54,8 @@ def mark_payment_paid(payment, verified_by=None, provider_payment_id=None):
         return payment
     if payment.status != "pending":
         raise ValueError("Only pending payments can be marked paid.")
+    if payment.amount < payment.schedule.amount_due:
+        raise ValueError("Payment does not cover the full move-in payment.")
     payment.status = "paid"
     payment.paid_at = timezone.now()
     payment.verified_by = verified_by

@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from core.demo_accounts import DEMO_ACCOUNTS
 from core.models import Accommodation, Booking, Inquiry, Room, StaffAssignment, StaffPermission, User
 
 
@@ -17,11 +18,13 @@ class Command(BaseCommand):
         def user(name, email, password, role):
             return User.objects.create_user(name=name, email=email, password=password, role=role)
 
-        user("Site Admin", "admin@staybnb.test", "Admin#2026", "admin")
-        maria = user("Maria Santos", "maria@staybnb.test", "Owner#2026", "owner")
+        for account in DEMO_ACCOUNTS:
+            user(account["label"], account["email"], account["password"], account["role"])
+
+        maria = User.objects.get(email="maria@staybnb.test")
         juan = user("Juan Dela Cruz", "juan@staybnb.test", "Owner#2026", "owner")
-        pedro = user("Pedro Reyes", "pedro@staybnb.test", "Staff#2026", "staff")
-        ana = user("Ana Lopez", "ana@staybnb.test", "Seeker#2026", "seeker")
+        pedro = User.objects.get(email="pedro@staybnb.test")
+        ana = User.objects.get(email="ana@staybnb.test")
         luis = user("Luis Tan", "luis@staybnb.test", "Seeker#2026", "seeker")
 
         def accommodation(owner, name, property_type, address, city, price, lat, lng, featured=False):

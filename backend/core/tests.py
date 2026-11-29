@@ -8,11 +8,11 @@ from decimal import Decimal
 from unittest.mock import patch
 from types import SimpleNamespace
 
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
 from .models import Accommodation, Booking, Inquiry, Payment, PaymentReceipt, PaymentSchedule, PropertyImage, RentalPricing, Review, Room, StaffAssignment, StaffPermission, User
-from .rental import add_months, create_installment_schedule
+from .rental import add_months, create_move_in_payment
 
 
 class StaybnbApiTests(TestCase):
@@ -290,13 +290,58 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(booking.rental_period, "monthly")
         self.assertEqual(booking.rental_total_amount, Decimal("375"))
         self.assertEqual(booking.rental_end, add_months(start, 3))
-        self.assertEqual(booking.first_installment_due, "before_move_in")
         booking.status = "approved"
         booking.save(update_fields=["status"])
-        rows = create_installment_schedule(booking)
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(sum((row.amount_due for row in rows), Decimal("0")), booking.rental_total_amount)
-        self.assertEqual(rows[0].due_date, start - timedelta(days=1))
+        payment = create_move_in_payment(booking)
+        self.assertEqual(PaymentSchedule.objects.filter(booking=booking).count(), 1)
+        self.assertEqual(payment.amount_due, booking.rental_total_amount)
+        self.assertEqual(payment.due_date, start - timedelta(days=1))
+
+    def test_move_in_payment_is_full_rent_and_blocks_late_payment(self):
+        booking = Booking.objects.create(
+            accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today() + timedelta(days=5), rental_total_amount=Decimal("1500"),
+            status="approved",
+        )
+        payment = create_move_in_payment(booking)
+        self.assertEqual(payment.amount_due, Decimal("1500"))
+        self.assertEqual(payment.due_date, booking.move_in - timedelta(days=1))
+        self.assertEqual(PaymentSchedule.objects.filter(booking=booking).count(), 1)
+
+        self.client.force_login(self.seeker)
+        accepted = self.post_json(f"/api/payments/bookings/{booking.id}/cash/", {})
+        self.assertEqual(accepted.status_code, 201, accepted.content)
+        self.assertEqual(Payment.objects.get(booking=booking).amount, Decimal("1500"))
+
+        switched = self.post_json(f"/api/payments/bookings/{booking.id}/paymongo/", {})
+        self.assertEqual(switched.status_code, 409)
+        self.assertIn("already pending", switched.json()["error"])
+
+        late = Booking.objects.create(
+            accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today() - timedelta(days=1), rental_total_amount=Decimal("500"),
+            status="approved",
+        )
+        rejected = self.post_json(f"/api/payments/bookings/{late.id}/cash/", {})
+        self.assertEqual(rejected.status_code, 409)
+        self.assertIn("move-in date has passed", rejected.json()["error"])
+
+    def test_payments_list_backfills_a_missing_move_in_payment(self):
+        booking = Booking.objects.create(
+            accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today() + timedelta(days=5), rental_total_amount=Decimal("900"),
+            status="approved",
+        )
+        self.assertFalse(PaymentSchedule.objects.filter(booking=booking).exists())
+
+        self.client.force_login(self.seeker)
+        response = self.client.get("/api/payments/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "no-store")
+        row = next(item for item in response.json()["bookings"] if item["id"] == booking.id)
+        self.assertEqual(Decimal(row["amount_due"]), Decimal("900"))
+        self.assertTrue(row["can_pay"])
+        self.assertEqual(PaymentSchedule.objects.filter(booking=booking).count(), 1)
 
     def test_calendar_month_clamping(self):
         self.assertEqual(add_months(date(2027, 1, 31), 1), date(2027, 2, 28))
@@ -373,7 +418,7 @@ class StaybnbApiTests(TestCase):
             status="approved",
         )
         schedule = PaymentSchedule.objects.create(
-            booking=other_booking, installment_number=1,
+            booking=other_booking,
             amount_due=Decimal("1000"), due_date=date.today(),
         )
         Payment.objects.create(
@@ -403,7 +448,7 @@ class StaybnbApiTests(TestCase):
             move_in=date.today(), rental_total_amount=Decimal("500"), status="approved",
         )
         schedule = PaymentSchedule.objects.create(
-            booking=booking, installment_number=1, amount_due=Decimal("500"), due_date=date.today(),
+            booking=booking, amount_due=Decimal("500"), due_date=date.today(),
         )
         Payment.objects.create(
             booking=booking, schedule=schedule, tenant=self.seeker, amount=Decimal("500"),
@@ -456,7 +501,7 @@ class StaybnbApiTests(TestCase):
     def test_cash_payment_requires_owner_or_explicit_staff_permission(self):
         booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
             move_in=date.today(), rental_end=date.today()+timedelta(days=1), rental_total_amount=Decimal("500"), status="approved")
-        schedule = PaymentSchedule.objects.create(booking=booking, installment_number=1, amount_due=Decimal("500"), due_date=date.today())
+        schedule = PaymentSchedule.objects.create(booking=booking, amount_due=Decimal("500"), due_date=date.today())
         payment = Payment.objects.create(booking=booking, schedule=schedule, tenant=self.seeker, amount=schedule.amount_due,
             method="cash", reference_number="CASH-TEST-1", idempotency_key="test-cash-1")
         self.client.force_login(self.staff)
@@ -477,7 +522,7 @@ class StaybnbApiTests(TestCase):
     def test_paymongo_webhook_signature_amount_and_idempotency(self):
         booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
             move_in=date.today(), rental_end=date.today()+timedelta(days=1), rental_total_amount=Decimal("500"), status="approved")
-        schedule = PaymentSchedule.objects.create(booking=booking, installment_number=1, amount_due=Decimal("500"), due_date=date.today())
+        schedule = PaymentSchedule.objects.create(booking=booking, amount_due=Decimal("500"), due_date=date.today())
         payment = Payment.objects.create(booking=booking, schedule=schedule, tenant=self.seeker, amount=Decimal("500"),
             method="paymongo", status="pending", reference_number="ONLINE-TEST-1", idempotency_key="test-online-1", paymongo_checkout_id="cs_test_1")
         payload = {"data": {"id": "evt_test_1", "type": "event", "attributes": {"type": "checkout_session.payment.paid", "livemode": False,
@@ -499,7 +544,7 @@ class StaybnbApiTests(TestCase):
         other = Accommodation.objects.create(owner=self.owner, name="Other House")
         booking = Booking.objects.create(accommodation=other, seeker=self.seeker, move_in=date.today(),
             rental_end=date.today()+timedelta(days=1), rental_total_amount=Decimal("100"), status="approved")
-        schedule = PaymentSchedule.objects.create(booking=booking, installment_number=1, amount_due=Decimal("100"), due_date=date.today())
+        schedule = PaymentSchedule.objects.create(booking=booking, amount_due=Decimal("100"), due_date=date.today())
         payment = Payment.objects.create(booking=booking, schedule=schedule, tenant=self.seeker, amount=Decimal("100"),
             method="cash", reference_number="CASH-TEST-2", idempotency_key="test-cash-2")
         self.client.force_login(self.staff)
@@ -508,14 +553,14 @@ class StaybnbApiTests(TestCase):
 
     @patch.dict(os.environ, {"PAYMONGO_SECRET_KEY": "sk_test_checkout", "PAYMONGO_MODE": "test", "PAYMONGO_PAYMENT_METHOD_TYPES": "gcash,qrph"})
     @patch("core.feature_views.requests.post")
-    def test_paymongo_checkout_is_created_for_server_calculated_installment(self, post):
+    def test_paymongo_checkout_is_created_for_server_calculated_move_in_payment(self, post):
         booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
             move_in=date.today(), rental_end=date.today()+timedelta(days=7), rental_total_amount=Decimal("1250.50"), status="approved")
-        schedule = PaymentSchedule.objects.create(booking=booking, installment_number=1, amount_due=Decimal("1250.50"), due_date=date.today())
+        schedule = PaymentSchedule.objects.create(booking=booking, amount_due=Decimal("1250.50"), due_date=date.today())
         response_obj = SimpleNamespace(status_code=201, json=lambda: {"data": {"id": "cs_mock_1", "attributes": {"checkout_url": "https://checkout.paymongo.com/mock"}}}, raise_for_status=lambda: None)
         post.return_value = response_obj
         self.client.force_login(self.seeker)
-        response = self.post_json(f"/api/payments/schedules/{schedule.id}/paymongo/", {})
+        response = self.post_json(f"/api/payments/bookings/{booking.id}/paymongo/", {})
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(response.json()["checkout_url"], "https://checkout.paymongo.com/mock")
         payment = Payment.objects.get(schedule=schedule)
@@ -777,6 +822,35 @@ class BookingReviewTests(TestCase):
         self.assertTrue(rows[self.ended.id]["can_review"])
         self.assertFalse(rows[self.ongoing.id]["can_review"])
         self.assertIsNone(rows[self.ended.id]["review"])
+
+
+class DemoAccountTests(TestCase):
+    @override_settings(DEBUG=True)
+    def test_demo_accounts_only_lists_seeded_matching_accounts(self):
+        from .demo_accounts import DEMO_ACCOUNTS
+
+        for account in DEMO_ACCOUNTS:
+            User.objects.create_user(
+                email=account["email"],
+                name=account["label"],
+                password=account["password"],
+                role=account["role"],
+            )
+
+        response = self.client.get("/api/auth/demo-accounts/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [account["role"] for account in response.json()["accounts"]],
+            ["Admin", "Owner", "Staff", "Seeker"],
+        )
+
+    @override_settings(DEBUG=False)
+    def test_demo_accounts_are_hidden_when_debug_is_disabled(self):
+        response = self.client.get("/api/auth/demo-accounts/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["accounts"], [])
 
 
 class CsrfTests(TestCase):

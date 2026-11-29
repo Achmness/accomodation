@@ -2,30 +2,50 @@ import "./PaymentDashboardPage.css";
 import { useEffect, useState } from "react";
 import { api } from "../services/api.js";
 
+const money = (value) => `₱${Number(value || 0).toLocaleString()}`;
+const statusLabel = (value) => String(value || "unpaid").replaceAll("_", " ");
+
 export default function PaymentDashboardPage({ user, embedded = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(0);
   const load = () =>
     api("/api/payments/")
-      .then(setData)
+      .then((payload) => {
+        setData({
+          bookings: Array.isArray(payload?.bookings) ? payload.bookings : [],
+          payments: Array.isArray(payload?.payments) ? payload.payments : [],
+        });
+        setError("");
+      })
       .catch((loadError) => setError(loadError.message));
 
   useEffect(() => {
-    if (user?.role === "seeker") load();
+    if (user?.role !== "seeker") return undefined;
+    load();
+    // Approval and webhook updates can land while this tab is open.
+    const refresh = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [user?.id]);
 
   if (user?.role !== "seeker") {
     return (
       <main className="container content-page">
         <h1>Rental payments</h1>
-        <p>Sign in with a seeker account to see your payment schedules.</p>
+        <p>Sign in with a seeker account to see your move-in payments.</p>
       </main>
     );
   }
 
   if (!data) {
-    const loadingMessage = error || "Loading payment schedules…";
+    const loadingMessage = error || "Loading payments…";
     return embedded ? (
       <div className="page-loading">{loadingMessage}</div>
     ) : (
@@ -33,11 +53,11 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
     );
   }
 
-  const pay = async (schedule, method) => {
-    setBusy(schedule.id);
+  const pay = async (booking, method) => {
+    setBusy(booking.id);
     setError("");
     try {
-      const result = await api(`/api/payments/schedules/${schedule.id}/${method}/`, {
+      const result = await api(`/api/payments/bookings/${booking.id}/${method}/`, {
         method: "POST",
         body: {},
       });
@@ -54,6 +74,16 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
     }
   };
 
+  const unavailableMessage = (booking) => {
+    if (booking.status !== "approved") {
+      return "Payment opens once the property owner approves this booking.";
+    }
+    if (booking.payment_status === "overdue") {
+      return "The move-in date has passed. Contact the property owner about this payment.";
+    }
+    return "This payment is not available right now.";
+  };
+
   const Container = embedded ? "div" : "main";
 
   return (
@@ -67,66 +97,70 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
       {!embedded && <h1>Rental payments</h1>}
       {error && <p role="status">{error}</p>}
       {data.bookings.map((booking) => {
-        const paid = booking.schedule
-          .filter((schedule) => schedule.status === "paid")
-          .reduce((total, schedule) => total + Number(schedule.amount_due), 0);
-        const next = booking.schedule.find((schedule) => schedule.status !== "paid");
+        const paid = booking.payment_status === "paid";
         return (
           <section className="panel payment-booking" key={booking.id}>
-            <h2>{booking.property}</h2>
-            <p>
-              Total rent ₱{Number(booking.rental_total).toLocaleString()} · Paid ₱
-              {paid.toLocaleString()} · Remaining ₱
-              {Math.max(0, Number(booking.rental_total) - paid).toLocaleString()}
-            </p>
-            <p>
-              {booking.schedule.filter((schedule) => schedule.status === "paid").length} of{" "}
-              {booking.schedule.length} installments paid · Payment status:{" "}
-              {booking.payment_status.replace("_", " ")} · Next due {next?.due_date || "None"}
-            </p>
-            {booking.schedule.map((schedule) => (
-              <article
-                className={`installment-card status-${schedule.status}`}
-                key={schedule.id}
-              >
-                <div>
-                  <strong>Installment {schedule.installment_number}</strong>
-                  <span>₱{Number(schedule.amount_due).toLocaleString()}</span>
-                  <small>
-                    Due {schedule.due_date} · {schedule.status}
-                  </small>
-                </div>
-                {schedule.id === next?.id && schedule.status !== "paid" && (
-                  <div className="installment-actions">
+            <header className="payment-booking-head">
+              <div>
+                <h2>{booking.property}</h2>
+                <p className="muted">
+                  {booking.room || "Property rental"} · Move-in {booking.move_in}
+                </p>
+              </div>
+              <span className={`payment-status status-${booking.payment_status}`}>
+                {statusLabel(booking.payment_status)}
+              </span>
+            </header>
+
+            <article className={`move-in-payment status-${booking.payment_status}`}>
+              <div className="move-in-payment-amount">
+                <span>{paid ? "Rent paid" : "Full rent due"}</span>
+                <strong>{money(booking.amount_due)}</strong>
+                <small>Due {booking.due_date} · before move-in</small>
+              </div>
+              <div className="move-in-payment-actions">
+                {paid ? (
+                  <p>Paid in full. Your receipt is in the payment history below.</p>
+                ) : booking.can_pay ? (
+                  <>
                     <button
-                      disabled={busy === schedule.id}
-                      onClick={() => pay(schedule, "cash")}
+                      disabled={busy === booking.id}
+                      onClick={() => pay(booking, "cash")}
                     >
                       Pay cash
                     </button>
                     <button
                       className="btn btn-dark btn-sm"
-                      disabled={busy === schedule.id}
-                      onClick={() => pay(schedule, "paymongo")}
+                      disabled={busy === booking.id}
+                      onClick={() => pay(booking, "paymongo")}
                     >
                       Pay online
                     </button>
-                  </div>
+                  </>
+                ) : (
+                  <p>{unavailableMessage(booking)}</p>
                 )}
-              </article>
-            ))}
+              </div>
+            </article>
           </section>
         );
       })}
+      {!data.bookings.length && (
+        <section className="panel">
+          <p className="empty">
+            No move-in payments yet. Approved bookings will appear here.
+          </p>
+        </section>
+      )}
       <section className="panel">
         <h2>Payment history</h2>
         {data.payments.map((payment) => (
           <article className="payment-history-row" key={payment.id}>
             <span>
-              {payment.reference_number} · Installment {payment.installment_number}
+              {payment.reference_number} · {payment.property}
             </span>
             <span>
-              ₱{Number(payment.amount).toLocaleString()} · {payment.method} · {payment.status}
+              {money(payment.amount)} · {payment.method} · {payment.status}
             </span>
             {payment.status === "paid" && (
               <a href={`/api/payments/${payment.id}/receipt/?download=1`}>

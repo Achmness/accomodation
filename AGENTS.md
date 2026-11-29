@@ -78,7 +78,7 @@ Never add a SQLite fallback: `staybnb/settings.py` deliberately raises
 │       ├── urls.py         every /api/ route
 │       ├── permissions.py  permissions_for(user, accommodation)
 │       ├── auth.py         legacy password hash backend
-│       ├── rental.py       rental dates, installments, payment transitions
+│       ├── rental.py       rental dates, move-in payments, payment transitions
 │       ├── tests.py        TestCase suites
 │       ├── migrations/     schema history
 │       └── management/commands/seed_demo.py
@@ -154,17 +154,20 @@ never trust role/owner/amount values sent by the client.
   Price always comes from `RentalPricing` (a legacy monthly row is created
   when only the old `Room`/`Accommodation` price exists). `Booking` stores
   snapshots: `rental_unit_price_snapshot`, `rental_total_amount`,
-  `monthly_rent_snapshot` (legacy), `rental_end`, `first_installment_due`.
+  `monthly_rent_snapshot` (legacy), `rental_end`.
 - Approval: inside a transaction with `select_for_update`; the room must
   still be `available`, becomes `occupied`, other pending bookings for that
-  room are declined, and installments are created. Room-less bookings can
-  be approved without occupying a room.
-- Installments (`rental.py`): one per rental period, amounts balanced to the
-  cent so the sum equals the booking total; `add_months` clamps month-end.
-- Payments: seekers pay their own approved booking's schedule, earliest
-  installment first; one pending and one paid payment per schedule
-  (DB-enforced). Cash stays pending until confirmed by an admin, the owner,
-  or staff with `confirm_cash_payments`. PayMongo uses hosted checkout from
+  room are declined, and one full-rent move-in payment is created. Room-less
+  bookings can be approved without occupying a room.
+- Move-in payments (`rental.py`): one `PaymentSchedule` row per approved
+  booking for the full `rental_total_amount`, due the day before move-in;
+  `add_months` clamps month-end.
+- Payments: seekers pay their own approved booking's full move-in payment
+  before the move-in date; the API flags it overdue after the due date and
+  stops new payments once move-in has passed. One pending and one paid
+  payment per payment record (DB-enforced). Cash stays pending until
+  confirmed by an admin, the owner, or staff with `confirm_cash_payments`.
+  PayMongo uses hosted checkout from
   the server; the return URL must never mutate payment state. The webhook is
   the source of truth: HMAC signature over timestamp + raw body, 5-minute
   replay window, test/live mode match, reference/currency/net-amount checks,
@@ -242,8 +245,8 @@ the intended constraints and indexes, and
   alone unless a task explicitly asks for cleanup.
 - `README.md` demo credentials (`admin@staybnb.test` etc.) are public demo
   accounts; never use them in a deployed environment.
-- Overdue schedules and expired PayMongo checkouts are refreshed lazily when
-  a relevant endpoint is read; there is no background worker yet.
+- Overdue move-in payments and expired PayMongo checkouts are refreshed lazily
+  when a relevant endpoint is read; there is no background worker yet.
 - Photo handling exists in both API layers:
   `/dashboard/accommodations/<id>/photos/` (legacy) and
   `/properties/<id>/images/` (DRF). The frontend uses both. Prefer the DRF
@@ -285,8 +288,8 @@ GET,POST,PATCH /api/dashboard/users/       (admin)
 GET    /api/dashboard/system/              (admin)
 GET    /api/dashboard/payments/
 GET    /api/payments/                      GET /api/payments/<id>/
-POST   /api/payments/schedules/<sid>/cash/
-POST   /api/payments/schedules/<sid>/paymongo/
+POST   /api/payments/bookings/<bid>/cash/
+POST   /api/payments/bookings/<bid>/paymongo/
 POST   /api/payments/<id>/cash-confirm/    POST /api/payments/<id>/expire/
 GET    /api/payments/<id>/receipt/?download=1
 POST   /api/webhooks/paymongo/

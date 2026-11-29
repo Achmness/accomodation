@@ -18,19 +18,19 @@ Summary data is computed from real reviews. The response includes overall averag
 
 ### Rates and booking snapshots
 
-`RentalPricing` stores daily, weekly, or monthly prices for a property or one of its rooms, the minimum period count, whether the first installment is due before move-in or on move-in, and whether the rate is active. Partial unique constraints allow one active row per property/period and room/period. A request amount is calculated only by Django. `Booking` snapshots the chosen period, duration, unit rate, total, currency, guest count, due-date policy, and end date. The old `monthly_rent_snapshot` stays for compatibility with existing screens and historical records. The owner form defaults to a monthly period, one minimum period, and first installment due before move-in. A whole-property rate is used for entire-house bookings and the public listing; room bookings use that room's rate, or the room's monthly price when no room rate exists. Dormitory totals multiply the rate by occupants; Boarding House and Apartment totals apply the rate once per booking.
+`RentalPricing` stores daily, weekly, or monthly prices for a property or one of its rooms, the minimum period count, and whether the rate is active. Partial unique constraints allow one active row per property/period and room/period. A request amount is calculated only by Django. `Booking` snapshots the chosen period, duration, unit rate, total, currency, guest count, and end date. The old `monthly_rent_snapshot` stays for compatibility with existing screens and historical records. The owner form defaults to a monthly period and one minimum period. A whole-property rate is used for entire-house bookings and the public listing; room bookings use that room's rate, or the room's monthly price when no room rate exists. Dormitory totals multiply the rate by occupants; Boarding House and Apartment totals apply the rate once per booking.
 
-`add_months()` clamps to the last valid day of the target month. Approved bookings receive one installment per rental period. The installment amounts are integer-cent balanced so their sum always equals the booking total. Approval and schedule creation run inside a transaction. When an approval fills a room, other pending requests for that room are declined; when capacity remains, they stay pending and are rechecked at approval time.
+`add_months()` clamps to the last valid day of the target month. Each approved booking receives one full-rent move-in payment (`PaymentSchedule`) for `rental_total_amount`, due the day before move-in. Approval and payment creation run inside a transaction. When an approval fills a room, other pending requests for that room are declined; when capacity remains, they stay pending and are rechecked at approval time.
 
 ### Payments
 
-`PaymentSchedule`, `Payment`, `PaymentReceipt`, and `PaymentWebhookEvent` are separate records. Database constraints enforce positive amounts, valid status/method values, unique references, at most one pending payment and one paid payment per installment, and one receipt per successful payment. Financial references use `PROTECT` so deleting a user, booking, schedule, or payment cannot erase accounting history.
+`PaymentSchedule`, `Payment`, `PaymentReceipt`, and `PaymentWebhookEvent` are separate records. `PaymentSchedule` is retained internally as the single full-rent move-in payment record for each booking; the public API and UI no longer expose installment numbers. Database constraints enforce positive amounts, valid status/method values, unique references, at most one pending payment and one paid payment per payment record, and one receipt per successful payment. Financial references use `PROTECT` so deleting a user, booking, payment record, or payment cannot erase accounting history.
 
 Cash requests stay pending until an owner, administrator, or staff member with the new `confirm_cash_payments` permission confirms the receipt. Staff payment views are restricted to assigned accommodations; confirmation checks the explicit permission for the payment's accommodation.
 
-PayMongo uses the hosted `/v2/checkout_sessions` API from Django. Amounts are converted to cents on the server. The session reference and checkout ID are stored before return. The return URL never changes payment state. A webhook verifies the `Paymongo-Signature` HMAC over timestamp plus raw request bytes, enforces a five-minute replay window and configured test/live mode, checks checkout reference, currency, paid attempt, and net amount, locks the payment row, then updates the schedule and creates a receipt atomically. Verified event IDs are recorded for idempotency. PayMongo's webhook remains the source of truth. Their v2 hosted-checkout request and event shape are documented at [Hosted Checkout](https://docs.paymongo.com/docs/payment-channels-hosted-checkout) and [Quick start](https://docs.paymongo.com/docs/payment-channels-hosted-checkout-quick-start); signature details are in [Webhook setup](https://docs.paymongo.com/docs/developer-tools-webhook-setup-management).
+PayMongo uses the hosted `/v2/checkout_sessions` API from Django. Amounts are converted to cents on the server. The session reference and checkout ID are stored before return. The return URL never changes payment state. A webhook verifies the `Paymongo-Signature` HMAC over timestamp plus raw request bytes, enforces a five-minute replay window and configured test/live mode, checks checkout reference, currency, paid attempt, and net amount, locks the payment row, then updates the move-in payment record and creates a receipt atomically. Verified event IDs are recorded for idempotency. PayMongo's webhook remains the source of truth. Their v2 hosted-checkout request and event shape are documented at [Hosted Checkout](https://docs.paymongo.com/docs/payment-channels-hosted-checkout) and [Quick start](https://docs.paymongo.com/docs/payment-channels-hosted-checkout-quick-start); signature details are in [Webhook setup](https://docs.paymongo.com/docs/developer-tools-webhook-setup-management).
 
-The first version marks schedules overdue when a tenant or team dashboard reads them. It does not yet include a scheduled worker to refresh overdue state in the background. PayMongo sessions can be explicitly canceled from a tenant payment history row; automatic abandonment expiration still needs a scheduled worker. PayMongo sessions do not expire on their own.
+`GET /payments/` is the seeker's single source of truth for move-in payments. It backfills a missing move-in payment for any approved booking before responding and sends `Cache-Control: no-store`, so an approval or webhook update cannot be hidden by a cached list. The first version marks move-in payments overdue when a tenant or team dashboard reads them. It does not yet include a scheduled worker to refresh overdue state in the background. PayMongo sessions can be explicitly canceled from a tenant payment history row; automatic abandonment expiration still needs a scheduled worker. PayMongo sessions do not expire on their own.
 
 ## Accommodation-type booking and capacity
 
@@ -42,7 +42,7 @@ Owners manage House facts in the existing property editor and manage rooms/units
 
 Booking lifecycle values now include `completed` and `terminated`. Only an owner or administrator can close an approved booking; completion is rejected before the rental end date. Pending requests remain approvable/rejectable/cancellable, and competing pending requests are declined when an approval fills the space. For a capacity-based Boarding House or Dormitory room that still has slots left, other pending requests remain open and are rechecked at approval time. Apartment units and Houses remain exclusive.
 
-The map and payment integrations use the existing accommodation and booking foreign keys; no payment or map table was added. Payment schedules continue to be created on approval. Cancelled bookings with payment records are blocked so an existing payment trail is not erased; termination preserves it.
+The map and payment integrations use the existing accommodation and booking foreign keys; no payment or map table was added. The move-in payment continues to be created on approval. Cancelled bookings with payment records are blocked so an existing payment trail is not erased; termination preserves it.
 
 ## Owner accommodation UI and service-area validation
 
@@ -67,9 +67,9 @@ All routes are under `/api/` and use the existing Django session authentication.
 | PUT, PATCH, DELETE | `/reviews/<rid>/` | Review owner edits/deletes their own review. |
 | POST | `/properties/<aid>/reviews/helpful/` | Authenticated user creates/updates one summary vote per property. |
 | GET, POST, PUT, PATCH, DELETE | `/properties/<aid>/pricing/` | Public active prices; authorized owner/detail staff create/update/deactivate rates. |
-| GET | `/payments/` | Seeker schedules, balances, and payment history. |
-| POST | `/payments/schedules/<id>/cash/` | Seeker creates pending cash payment for the next due installment. |
-| POST | `/payments/schedules/<id>/paymongo/` | Seeker creates or reuses hosted-checkout payment for the next due installment. |
+| GET | `/payments/` | Seeker move-in payments, balances, and payment history. |
+| POST | `/payments/bookings/<id>/cash/` | Seeker creates a pending cash payment for the booking's full move-in payment. |
+| POST | `/payments/bookings/<id>/paymongo/` | Seeker creates or reuses a hosted-checkout payment for the booking's full move-in payment. |
 | GET | `/payments/<id>/` | Tenant, assigned property team, or admin reads payment details. |
 | POST | `/payments/<id>/expire/` | Tenant explicitly expires their pending PayMongo checkout session through PayMongo. |
 | POST | `/payments/<id>/cash-confirm/` | Owner/admin or explicitly permitted assigned staff confirms physical cash. |
@@ -86,9 +86,11 @@ Migrations added:
 - `0006_payment_paymentreceipt_paymentschedule_and_more.py`: image room association, rental snapshots, pricing/payment/review schema, backfills existing monthly prices and booking totals/end dates.
 - `0007_remove_staffpermission_staff_permission_code_valid_and_more.py`: adds the cash-confirmation staff permission code.
 - `0008_remove_review_summary_helpful_and_more.py`: normalizes summary votes into one row per user/property.
-- `0009_payment_unique_pending_schedule_payment_and_more.py`: prevents duplicate pending/paid payment rows per installment.
+- `0009_payment_unique_pending_schedule_payment_and_more.py`: historical constraint that prevented duplicate pending/paid payment rows per installment.
 - `0010_remove_rentalpricing_unique_property_rental_period_and_more.py`: limits rental-price uniqueness to active rows, allowing deactivated rates to be replaced while retaining history.
 - `0012_remove_booking_booking_status_valid_and_more.py`: adds accommodation/room capacity and layout fields, database capacity checks, and completed/terminated booking statuses.
+- `0015_collapse_move_in_payments.py`: data migration that collapses legacy installment rows into one full-rent move-in payment per booking, normalizes due dates to the day before move-in, preserves paid receipts, and expires superseded partial checkouts.
+- `0016_move_in_payment_schema.py`: removes `installment_number`, `first_installment_due`, and their constraints; adds the renamed move-in payment amount/status checks. Split from `0015` so PostgreSQL commits the data changes before `ALTER TABLE`.
 
 Install requirements and migrate:
 

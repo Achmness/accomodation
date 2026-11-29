@@ -24,7 +24,7 @@ from .models import (Accommodation, Booking, Payment, PaymentReceipt, PaymentSch
                      PaymentWebhookEvent, RentalPricing, Review, Room, StaffAssignment,
                      ReviewSummaryFeedback)
 from .permissions import permissions_for
-from .rental import booking_payment_status, mark_payment_paid, refresh_overdue_schedules
+from .rental import booking_payment_status, create_move_in_payment, mark_payment_paid, refresh_overdue_schedules
 
 
 class ReviewSerializer(serializers.ModelSerializer):
@@ -166,7 +166,7 @@ def _stay_has_ended(booking):
 class RentalPricingSerializer(serializers.ModelSerializer):
     class Meta:
         model = RentalPricing
-        fields = ("id", "accommodation", "room", "period", "price", "minimum_duration", "first_installment_due", "is_active")
+        fields = ("id", "accommodation", "room", "period", "price", "minimum_duration", "is_active")
         read_only_fields = ("id", "accommodation")
 
     def validate(self, attrs):
@@ -192,7 +192,7 @@ def _can_manage(user, property_obj, permission="details"):
 def _pricing_payload(row):
     return {"id": row.id, "accommodation_id": row.accommodation_id, "room_id": row.room_id,
             "period": row.period, "price": str(row.price), "minimum_duration": row.minimum_duration,
-            "first_installment_due": row.first_installment_due, "is_active": row.is_active}
+            "is_active": row.is_active}
 
 
 @api_view(["GET", "POST"])
@@ -515,7 +515,6 @@ def rental_pricing(request, aid):
                     "period": "monthly",
                     "price": str(price),
                     "minimum_duration": 1,
-                    "first_installment_due": "before_move_in",
                     "is_active": True,
                 })
         return Response({"pricing": pricing})
@@ -546,7 +545,6 @@ def rental_pricing(request, aid):
                 defaults={
                     "price": price,
                     "minimum_duration": 1,
-                    "first_installment_due": "before_move_in",
                     "is_active": True,
                 },
             )
@@ -587,9 +585,8 @@ def rental_pricing(request, aid):
         row.price = price
         row.period = "monthly"
         row.minimum_duration = 1
-        row.first_installment_due = "before_move_in"
         row.is_active = True
-        row.save(update_fields=("price", "period", "minimum_duration", "first_installment_due", "is_active", "updated_at"))
+        row.save(update_fields=("price", "period", "minimum_duration", "is_active", "updated_at"))
     return Response(_pricing_payload(row), status=200)
 
 
@@ -604,26 +601,38 @@ def _payment_data(payment):
     paid_amount = payment.amount if payment.status == "paid" else Decimal("0")
     balance = schedule.amount_due - paid_amount
     return {
-        "id": payment.id, "booking_id": payment.booking_id, "schedule_id": schedule.id,
+        "id": payment.id, "booking_id": payment.booking_id,
         "tenant": payment.tenant.name, "tenant_email": payment.tenant.email,
         "amount": str(payment.amount), "method": payment.method,
         "status": payment.status, "reference_number": payment.reference_number,
-        "installment_number": schedule.installment_number, "paid_at": payment.paid_at,
+        "paid_at": payment.paid_at,
         "created_at": payment.created_at,
         "receipt_number": getattr(getattr(payment, "receipt", None), "receipt_number", None),
         "property_id": payment.booking.accommodation_id,
         "property": payment.booking.accommodation.name,
         "room": payment.booking.room.label if payment.booking.room_id else None,
-        "due_date": schedule.due_date, "schedule_status": schedule.status,
+        "due_date": schedule.due_date, "due_status": schedule.status,
         "amount_due": str(schedule.amount_due), "amount_paid": str(paid_amount),
         "balance": str(max(Decimal("0"), balance).quantize(Decimal("0.01"))), "currency": "PHP",
     }
 
 
 def _payment_context(request):
-    schedules = PaymentSchedule.objects.filter(booking__seeker=request.user).select_related("booking__accommodation", "booking__room")
+    # An approved booking must always expose its move-in payment. Backfill any
+    # record that is missing one (for example, approval raced an older deploy).
+    missing = Booking.objects.filter(
+        seeker=request.user,
+        status="approved",
+        rental_total_amount__gt=0,
+        payment_schedules__isnull=True,
+    )
+    for booking in missing:
+        create_move_in_payment(booking)
+    schedules = PaymentSchedule.objects.filter(booking__seeker=request.user).select_related(
+        "booking__accommodation", "booking__room"
+    )
     refresh_overdue_schedules(schedules)
-    schedules = schedules.order_by("due_date", "installment_number")
+    schedules = schedules.order_by("due_date", "id")
     return schedules
 
 
@@ -633,45 +642,77 @@ def tenant_payments(request):
     if request.user.role != "seeker":
         return Response({"error": "Seeker account required."}, status=403)
     schedules = _payment_context(request)
-    booking_ids = schedules.values_list("booking_id", flat=True).distinct()
-    bookings = Booking.objects.filter(pk__in=booking_ids).prefetch_related("payment_schedules")
+    bookings = []
+    seen_bookings = set()
+    for schedule in schedules:
+        booking = schedule.booking
+        if booking.id in seen_bookings:
+            # Legacy paid-history rows may leave an extra schedule attached.
+            continue
+        seen_bookings.add(booking.id)
+        bookings.append({
+            "id": booking.id,
+            "property": booking.accommodation.name,
+            "room": booking.room.label if booking.room_id else None,
+            "rental_total": str(booking.rental_total_amount),
+            "currency": booking.currency,
+            "payment_status": booking_payment_status(booking),
+            "amount_due": str(schedule.amount_due),
+            "due_date": schedule.due_date.isoformat(),
+            "move_in": booking.move_in.isoformat(),
+            "can_pay": (
+                booking.status == "approved"
+                and schedule.status != "paid"
+                and timezone.localdate() <= booking.move_in
+            ),
+            "status": booking.status,
+        })
     payments = Payment.objects.filter(tenant=request.user).select_related("booking__accommodation", "schedule", "tenant").prefetch_related("receipt").order_by("-created_at")
-    return Response({"bookings": [{"id": b.id, "property": b.accommodation.name, "rental_total": str(b.rental_total_amount),
-        "currency": b.currency, "payment_status": booking_payment_status(b), "schedule": [{"id": row.id,
-        "installment_number": row.installment_number, "amount_due": str(row.amount_due), "due_date": row.due_date,
-        "status": row.status} for row in b.payment_schedules.all()]} for b in bookings],
-        "payments": [_payment_data(p) for p in payments]})
+    response = Response({"bookings": bookings, "payments": [_payment_data(p) for p in payments]})
+    # Payment state changes on approval/webhook; never let the browser reuse a
+    # stale list that was cached before the booking was approved.
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-def create_payment(request, schedule_id, method):
+def create_payment(request, booking_id, method):
     if request.user.role != "seeker" or method not in ("cash", "paymongo"):
         return Response({"error": "A seeker account and supported payment method are required."}, status=403)
     with transaction.atomic():
-        schedule = PaymentSchedule.objects.select_for_update().select_related("booking").filter(pk=schedule_id, booking__seeker=request.user, booking__status="approved").first()
-        if not schedule:
-            return Response({"error": "Installment not found."}, status=404)
+        booking = Booking.objects.select_for_update().select_related("accommodation").filter(
+            pk=booking_id, seeker=request.user, status="approved"
+        ).first()
+        if not booking:
+            return Response({"error": "Approved booking not found."}, status=404)
+        if timezone.localdate() > booking.move_in:
+            return Response({"error": "The move-in date has passed. Contact the property owner about this payment."}, status=409)
+        schedule = create_move_in_payment(booking)
         refresh_overdue_schedules(PaymentSchedule.objects.filter(pk=schedule.pk))
+        schedule.refresh_from_db(fields=("status",))
+        if schedule.status == "paid" or Payment.objects.filter(booking=booking, status="paid").exists():
+            return Response({"error": "This booking is already paid."}, status=409)
         if schedule.status not in ("pending", "overdue"):
-            return Response({"error": "This installment is not payable."}, status=409)
-        earlier = PaymentSchedule.objects.filter(booking=schedule.booking, installment_number__lt=schedule.installment_number).exclude(status="paid").exists()
-        if earlier:
-            return Response({"error": "Pay earlier installments first."}, status=409)
-        if Payment.objects.filter(schedule=schedule, status="paid").exists():
-            return Response({"error": "This installment is already paid."}, status=409)
-        existing = Payment.objects.filter(schedule=schedule, method=method, status="pending").first()
+            return Response({"error": "This move-in payment is not payable."}, status=409)
+        # Superseded installment checkouts must not block the full-rent payment.
+        Payment.objects.filter(schedule=schedule, status="pending").exclude(
+            amount=schedule.amount_due
+        ).update(status="expired")
+        existing = Payment.objects.filter(schedule=schedule, status="pending").first()
         if existing:
-            return Response({"payment": _payment_data(existing), "checkout_url": existing.checkout_url or None,
-                             "message": "A payment of this method is already pending."})
+            if existing.method == method:
+                return Response({"payment": _payment_data(existing), "checkout_url": existing.checkout_url or None,
+                                 "message": "A payment of this method is already pending."})
+            return Response({"error": f"A {existing.method} payment is already pending. Cancel it before choosing another method."}, status=409)
         reference = f"STB-{secrets.token_hex(12).upper()}"
-        idem = f"staybnb-{schedule.pk}-{method}-{secrets.token_hex(8)}"
+        idem = f"staybnb-booking-{booking.pk}-{method}-{secrets.token_hex(8)}"
         try:
             with transaction.atomic():
-                payment = Payment.objects.create(booking=schedule.booking, schedule=schedule, tenant=request.user,
+                payment = Payment.objects.create(booking=booking, schedule=schedule, tenant=request.user,
                     amount=schedule.amount_due, method=method, reference_number=reference, idempotency_key=idem)
         except IntegrityError:
-            return Response({"error": "A payment is already pending for this installment."}, status=409)
+            return Response({"error": "A payment is already pending for this move-in payment."}, status=409)
     if method == "cash":
         return Response({"payment": _payment_data(payment), "message": "Pending cash payment created. Pay the owner or authorized staff in person."}, status=201)
     secret_key = os.getenv("PAYMONGO_SECRET_KEY", "")
@@ -694,7 +735,7 @@ def create_payment(request, schedule_id, method):
         cents = int((payment.amount * 100).quantize(Decimal("1")))
         response = requests.post("https://api.paymongo.com/v2/checkout_sessions", auth=(secret_key, ""), timeout=20,
             headers={"Idempotency-Key": idem}, json={"data": {"attributes": {
-                "line_items": [{"name": f"Staybnb installment {schedule.installment_number}", "amount": cents, "currency": "PHP", "quantity": 1}],
+                "line_items": [{"name": f"Staybnb move-in payment - {booking.accommodation.name}", "amount": cents, "currency": "PHP", "quantity": 1}],
                 "payment_method_types": [method.strip() for method in os.getenv("PAYMONGO_PAYMENT_METHOD_TYPES", "gcash,qrph,card").split(",") if method.strip()],
                 "success_url": f"{frontend_url}/payments?payment=return", "cancel_url": f"{frontend_url}/payments?payment=cancel",
                 "reference_number": reference, "metadata": {"staybnb_payment_id": str(payment.pk)}}}})
@@ -774,7 +815,7 @@ def payment_receipt(request, payment_id):
     receipt = {"brand": "Staybnb", "receipt_number": payment.receipt.receipt_number,
         "tenant": payment.tenant.name, "accommodation": payment.booking.accommodation.name,
         "booking_reference": f"STB-BOOKING-{payment.booking_id}", "payment_reference": payment.reference_number,
-        "installment_number": payment.schedule.installment_number, "amount": str(payment.amount), "currency": "PHP",
+        "due_date": payment.schedule.due_date, "amount": str(payment.amount), "currency": "PHP",
         "method": payment.method, "payment_date": payment.paid_at, "verified_by": payment.verified_by.name if payment.verified_by_id else None,
         "status": payment.status}
     if request.query_params.get("download") == "1":

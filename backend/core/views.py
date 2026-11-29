@@ -1,10 +1,11 @@
 import json
 import re
 import secrets
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout, update_session_auth_hash
 from django.core.files.storage import default_storage
 from django.db import transaction
@@ -17,9 +18,10 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
 from .models import Accommodation, Booking, Inquiry, PropertyImage, Room, StaffAssignment, StaffPermission, User
+from .demo_accounts import DEMO_ACCOUNTS
 from .feature_views import booking_review_data
 from .permissions import permissions_for
-from .rental import rental_end_date, create_installment_schedule
+from .rental import rental_end_date, create_move_in_payment
 from .models import RentalPricing
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -134,7 +136,7 @@ def booking_request_data(item):
         "rental_end": item.rental_end.isoformat() if item.rental_end else None,
         "rental_unit_price_snapshot": str(item.rental_unit_price_snapshot),
         "rental_total_amount": str(item.rental_total_amount),
-        "first_installment_due": item.first_installment_due,
+        "payment_due_date": (item.move_in - timedelta(days=1)).isoformat(),
         "currency": item.currency,
     }
 
@@ -208,7 +210,7 @@ def accommodation_data(accommodation, include_rooms=False):
         data["images"] = [property_image_data(item) for item in images]
         data["rental_pricing"] = [
             {"id": row.id, "room_id": row.room_id, "period": row.period, "price": str(row.price),
-             "minimum_duration": row.minimum_duration, "first_installment_due": row.first_installment_due}
+             "minimum_duration": row.minimum_duration}
             for row in accommodation.rental_pricing.filter(is_active=True).order_by("room_id", "period")
         ]
     return data
@@ -374,6 +376,27 @@ def csrf(request):
 @require_http_methods(["GET"])
 def current_user(request):
     return JsonResponse({"user": user_data(request.user)})
+
+
+@require_http_methods(["GET"])
+def demo_accounts(request):
+    if not settings.DEBUG:
+        return JsonResponse({"accounts": []})
+
+    accounts = []
+    for demo in DEMO_ACCOUNTS:
+        user = User.objects.filter(
+            email=demo["email"],
+            role=demo["role"],
+            is_active=True,
+        ).first()
+        if user and user.check_password(demo["password"]):
+            accounts.append({
+                "role": demo["label"],
+                "email": demo["email"],
+                "password": demo["password"],
+            })
+    return JsonResponse({"accounts": accounts})
 
 
 @require_http_methods(["POST"])
@@ -582,15 +605,13 @@ def create_booking(request, aid):
             defaults={
                 "price": unit_price,
                 "minimum_duration": 1,
-                "first_installment_due": "before_move_in",
             },
         )
         if not pricing.is_active or pricing.price != unit_price:
             pricing.price = unit_price
             pricing.minimum_duration = 1
-            pricing.first_installment_due = "before_move_in"
             pricing.is_active = True
-            pricing.save(update_fields=("price", "minimum_duration", "first_installment_due", "is_active", "updated_at"))
+            pricing.save(update_fields=("price", "minimum_duration", "is_active", "updated_at"))
     booking = Booking.objects.create(
         accommodation=accommodation,
         room=room,
@@ -604,7 +625,6 @@ def create_booking(request, aid):
         rental_unit_price_snapshot=unit_price,
         rental_total_amount=total,
         guest_count=guests,
-        first_installment_due="before_move_in",
     )
     return JsonResponse({"ok": True, "id": booking.id, "rental_total_amount": str(total), "currency": "PHP",
                          "rental_end": rental_end.isoformat()}, status=201)
@@ -1234,7 +1254,7 @@ def manage_requests(request):
                 booking.status = "approved"
                 booking.save(update_fields=["status"])
                 if booking.rental_total_amount > 0:
-                    create_installment_schedule(booking)
+                    create_move_in_payment(booking)
             else:
                 booking.status = requested_status
                 booking.save(update_fields=["status"])

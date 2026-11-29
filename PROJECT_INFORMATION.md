@@ -11,7 +11,7 @@ This document summarizes the current code and the project materials available in
 
 **Official project name:** Staybnb Real Estate (also referred to as Staybnb Real Estate Accommodation Finder). **Verified** in `DESIGN.md`, `README.md`, and the UI.
 
-**What it does:** Staybnb is a web marketplace for finding rental accommodations. Visitors and seekers browse active properties, compare prices, photos, facilities, rooms and locations, contact a property team, and request a stay. Owners and authorized staff maintain listings and handle inquiries/booking requests. Admins manage accounts and system-wide data. Approved bookings can have installment schedules and payments through cash or PayMongo hosted checkout.
+**What it does:** Staybnb is a web marketplace for finding rental accommodations. Visitors and seekers browse active properties, compare prices, photos, facilities, rooms and locations, contact a property team, and request a stay. Owners and authorized staff maintain listings and handle inquiries/booking requests. Admins manage accounts and system-wide data. Approved bookings require one full-rent move-in payment through cash or PayMongo hosted checkout.
 
 **Project framing:** The implemented problem is the fragmented process of finding a place, judging its location and information, and communicating with its property team. This phrasing is derived from the product and website copy; no separate formal thesis problem-statement document was found in the inspected root files.
 
@@ -21,7 +21,7 @@ This document summarizes the current code and the project materials available in
 
 ## 2. Project Background and Rationale
 
-The product emphasizes actionable listing information: rent, room availability, map pins, photos, rules and facilities. It adds account-based management for owners/staff and moves beyond a static directory by allowing inquiries, booking decisions, rental pricing, installment schedules, payment verification, receipts, and booking-based reviews.
+The product emphasizes actionable listing information: rent, room availability, map pins, photos, rules and facilities. It adds account-based management for owners/staff and moves beyond a static directory by allowing inquiries, booking decisions, rental pricing, move-in payments, payment verification, receipts, and booking-based reviews.
 
 The design direction is warm earthy/terracotta: cream and beige surfaces, dark chocolate-brown text, terracotta emphasis, and a serif/sans-serif pairing. `DESIGN.md` is the visual source of truth. It prohibits gradients. The map itself retains OpenStreetMap’s map colors.
 
@@ -39,7 +39,7 @@ The following are product objectives derived from current behavior, not a separa
 2. Show location using owner-provided coordinates and Leaflet/OpenStreetMap.
 3. Let seekers submit inquiries and booking requests.
 4. Let property teams maintain accommodation/room data and decide eligible requests according to their permissions.
-5. Support daily, weekly and monthly rates, booking price snapshots, installments and auditable payment records.
+5. Support daily, weekly and monthly rates, booking price snapshots, move-in payments and auditable payment records.
 6. Collect reviews only from seekers with completed approved bookings.
 7. Keep the public discovery scope initially within Minglanilla, Cebu.
 
@@ -51,7 +51,7 @@ The following are product objectives derived from current behavior, not a separa
 - Public browsing, URL-driven property filters/sorting, property detail experience, image gallery, reviews, map and property inquiries.
 - Seeker booking requests for a room or without a selected room; owners/admins approve or decline.
 - Owner/admin/staff dashboards, role-based data scope, staff permissions, room management and staff assignments.
-- Accommodation/room rental rates by day, week or month; server-calculated totals and payment schedules.
+- Accommodation/room rental rates by day, week or month; server-calculated totals and move-in payment records.
 - Cash payment requests and confirmation; PayMongo hosted checkout and signed webhook handling.
 - Session-cookie authentication, CSRF protection, PostgreSQL schema/migrations, media uploads.
 
@@ -62,7 +62,7 @@ The following are product objectives derived from current behavior, not a separa
 - **Seed-data conflict:** `backend/core/management/commands/seed_demo.py` directly inserts demo properties in Mandaue City, Cebu City and Lapu-Lapu City. Those rows bypass request validation and are excluded from public search under the current Minglanilla-only query. Update or replace the seed data before using it to demonstrate the current delimitation.
 - Visitors can browse public listings; booking requires an authenticated seeker. Contact inquiries accept visitor-submitted name/email/message as well as an optional logged-in seeker association.
 - No automatic accommodation discovery exists. Map markers are built from stored accommodation coordinates.
-- No notifications model, email/SMS delivery pipeline, or background job worker was found. UI notices are inline status/error messages. Overdue schedules are refreshed lazily on relevant reads.
+- No notifications model, email/SMS delivery pipeline, or background job worker was found. UI notices are inline status/error messages. Overdue move-in payments are refreshed lazily on relevant reads.
 - No verified production host/provider, backup policy, monitoring setup, or deployment automation was found. `README.md` contains deployment guidance, not proof of deployment.
 
 ## 6. Target Users and User Roles
@@ -70,7 +70,7 @@ The following are product objectives derived from current behavior, not a separa
 | Role | Responsibilities and access | Restrictions / implementation |
 |---|---|---|
 | Visitor | Browse home, search active properties, view public details, photos and reviews, send an inquiry. | No dashboard access and cannot book or submit a verified review. Django sessions still identify an anonymous request. |
-| Seeker | Register/sign in, search/view, send inquiries, request a booking, view own schedules/history/receipts, make cash or PayMongo payment, review an eligible completed stay. | Cannot manage property data or approve bookings. Payment endpoints scope to the authenticated tenant and next eligible installment. |
+| Seeker | Register/sign in, search/view, send inquiries, request a booking, view own move-in payments/history/receipts, make cash or PayMongo payment, review an eligible completed stay. | Cannot manage property data or approve bookings. Payment endpoints scope to the authenticated tenant's approved booking and stop accepting payment after move-in. |
 | Owner | Manage owned accommodations, rooms, photos, rental rates, assigned staff, inquiries and booking decisions; view/confirm own property payments. | Server checks ownership through `permissions_for()` and property-scoped queries. Cannot act on other owners’ data. |
 | Staff | Work only on assigned properties, see scoped dashboard requests/payments, edit details/location when granted, confirm cash only when explicitly granted. | `manage` is always false for staff. They cannot create/delete properties, delete rooms, or decide bookings. Permission codes are `edit_details`, `edit_location`, and `confirm_cash_payments`. |
 | Admin | System-wide property access, account/user management, staff and booking administration, payment oversight. | Sensitive actions remain on Django endpoints; hiding a React tab is not authorization. |
@@ -88,7 +88,7 @@ The following are product objectives derived from current behavior, not a separa
 - Server-derived review averages, rating bands and category samples; language filter values come from actual rows; paginated reviews.
 - Booking request validation and status transitions; approval of a room booking marks that room occupied and declines other pending requests for the same room.
 - Booking status includes `cancelled`; owner/admin can cancel a still-pending request. Later decisions on a non-pending request return a conflict. No seeker-facing booking-cancel route is registered.
-- Daily/weekly/monthly pricing and installment generation based on approved booking snapshots.
+- Daily/weekly/monthly pricing and one full-rent move-in payment based on approved booking snapshots.
 - Cash remains pending until an authorized person confirms receipt; successful payments create a receipt.
 - PayMongo hosted checkout session creation and webhook processing with signature, amount, currency, reference, mode, locking and idempotency checks in source.
 - Admin account management; owner-managed staff assignments and per-property permission rows.
@@ -111,9 +111,9 @@ The following are product objectives derived from current behavior, not a separa
 | Search and map | `Header` stores query filters in URL search params; `PropertiesPage` reloads `/api/properties/` and renders results plus `LocationMap`. | Public; backend filters active Minglanilla rows; map uses stored coordinates and OSM tiles. |
 | Property details | `PropertyDetailsPage` loads one detail payload; displays location, rates, gallery, facilities, rules, rooms and booking/inquiry forms. Its `GalleryModal` can open at Photos/Prices/Reviews/Info/Map. | Public; booking requires seeker session; property response joins related database records. |
 | Image gallery/management | `PropertyImage` stores media path and metadata; files go through Django `default_storage` under media. Owners and appropriately authorized staff can upload/update/delete. Gallery categories/counts derive from image rows. | Owner/staff manage; public view. Room images use optional `room` FK while retaining the accommodation FK. |
-| Booking lifecycle | Seeker request uses server rental pricing and snapshots; owner/admin decision is transactional. For a room, approval locks/checks availability, occupies it, declines competing pending requests and creates schedules. | Seeker, owner, admin; depends on room status, rates, booking and schedules. Staff cannot decide. |
-| Rental pricing | Owner/authorized detail staff maintain active rates for property or room by period, minimum duration, and first-installment due policy. | Owner/staff; serializer ensures selected room belongs to the accommodation. |
-| Payment and receipt | Payment rows link tenant, booking and schedule. Cash awaits manual confirmation; PayMongo state changes after signed webhook. Paid transition marks schedule paid and creates one receipt. | Seeker and scoped property team/admin; depends on approved booking schedule and payment permissions. |
+| Booking lifecycle | Seeker request uses server rental pricing and snapshots; owner/admin decision is transactional. For a room, approval locks/checks availability, occupies it, declines competing pending requests and creates the move-in payment. | Seeker, owner, admin; depends on room status, rates, booking and the move-in payment. Staff cannot decide. |
+| Rental pricing | Owner/authorized detail staff maintain active rates for property or room by period and minimum duration. | Owner/staff; serializer ensures selected room belongs to the accommodation. |
+| Payment and receipt | Payment rows link tenant, booking and the internal move-in payment record. Cash awaits manual confirmation; PayMongo state changes after signed webhook. Paid transition marks the move-in payment paid and creates one receipt. | Seeker and scoped property team/admin; depends on the approved booking and payment permissions. |
 | Reviews | Review records link one-to-one to Booking; backend checks completed approved booking ownership. Summary endpoint computes dynamic values; feedback is one per user/property. | Public read; seeker submit/edit/delete own review. Owner/staff read only. |
 | Dashboard | `DashboardPage` loads role-scoped data and composes Overview, accommodations/editor, requests, staff access, user/system management and payment management. Current worktree UI also includes request/payment filters, detail modals, status badges, payment summaries and transaction history. | Admin/owner/staff; endpoint scope enforced server side. |
 
@@ -131,10 +131,10 @@ The following are product objectives derived from current behavior, not a separa
 
 1. Seeker submits rental period, duration, move-in date, optional room, guest count and note.
 2. Django checks seeker role, property, date, period, quantity, room availability and configured rate. It calculates the total and stores a rent/rental snapshot; the client’s displayed estimate is not authoritative.
-3. Owner/admin approves or declines. Approval is transactional; a room must still be available. Approval creates one schedule row per rental period.
-4. The seeker dashboard displays paid/remaining balances and schedules. The server makes only the next eligible installment payable.
+3. Owner/admin approves or declines. Approval is transactional; a room must still be available. Approval creates one full-rent move-in payment due the day before move-in.
+4. The seeker dashboard displays the full amount, due date, paid/remaining balance, and history. The server makes the payment payable only while the booking is approved, unpaid, and the move-in date has not passed.
 5. Cash selection creates a pending payment; an owner/admin/authorized staff member verifies cash. PayMongo selection creates/reuses a hosted checkout session. Return URLs do not mark a payment paid.
-6. Signed PayMongo webhook validates event/payment details and idempotency, then transitions payment/schedule and issues receipt. The UI reads current state from `/api/payments/`.
+6. Signed PayMongo webhook validates event/payment details and idempotency, then transitions payment and move-in payment state and issues receipt. The UI reads current state from `/api/payments/`.
 
 ### Owner/staff operations
 
@@ -185,9 +185,9 @@ The source schema lives in `backend/core/models.py`; migrations are in `backend/
 | `StaffPermission` | assignment, constrained permission `code` | Assignment cascade; unique assignment/code; code check. |
 | `PropertyImage` | accommodation, optional room, media path, caption, category, sort order, cover flag, created time | Accommodation cascade; room deletion sets room null; one cover per accommodation via conditional unique constraint; category check/order index. |
 | `Inquiry` | accommodation, optional seeker, name/email/message/status/time | Property delete cascades; seeker delete sets null; status check and property/status index. |
-| `Booking` | accommodation, optional room, seeker, move-in/note/status, monthly rent snapshot, rental period/duration/end, unit/total snapshots, currency, guests, first-due policy, time | Property/seeker deletion cascades; room deletion sets null. One property/status and room/status index; checks period, status, amounts, duration and guest count. |
-| `RentalPricing` | accommodation, optional room, period, decimal price, minimum duration, first-due policy, active, timestamps | Property/room cascade. Partial unique active property-period or room-period; model validation checks room belongs to property. |
-| `PaymentSchedule` | booking, installment number, decimal amount, due date/status/paid time | Booking delete protected; unique booking/installment; positive amount/number and status checks; status/due-date index. |
+| `Booking` | accommodation, optional room, seeker, move-in/note/status, monthly rent snapshot, rental period/duration/end, unit/total snapshots, currency, guests, time | Property/seeker deletion cascades; room deletion sets null. One property/status and room/status index; checks period, status, amounts, duration and guest count. |
+| `RentalPricing` | accommodation, optional room, period, decimal price, minimum duration, active, timestamps | Property/room cascade. Partial unique active property-period or room-period; model validation checks room belongs to property. |
+| `PaymentSchedule` | booking, decimal amount, due date/status/paid time | Internal single full-rent move-in payment record. Booking delete protected; positive amount and status checks; status/due-date index. |
 | `Payment` | booking, schedule, tenant, decimal amount, method/status, unique public reference, unique optional idempotency/provider IDs, checkout URL, verifier, paid/expiry/timestamps | Related financial records use `PROTECT`; positive amount/method/status checks; at most one pending and one paid payment per schedule; tenant recent and status/method indexes. |
 | `PaymentReceipt` | one-to-one payment, unique receipt number, issued time | Payment delete protected; one receipt per payment. |
 | `PaymentWebhookEvent` | unique event ID, type, processing state, payload hash, received/processed times, error | Event idempotency record; status/received index. |
@@ -259,7 +259,7 @@ backend/
     views.py                   legacy JSON endpoints and dashboard workflows
     feature_views.py           DRF images/reviews/rates/payments/webhook endpoints
     permissions.py             role and property scope helper
-    rental.py                  date math, schedules, payment state transitions
+    rental.py                  date math, move-in payments, payment state transitions
     auth.py                    Django auth plus legacy password compatibility
     urls.py                    /api route registry
     tests.py                   Django backend tests
@@ -308,8 +308,8 @@ All paths below are prefixed `/api/`. Full route registrations are in `backend/c
 | `GET,POST,PATCH,DELETE /dashboard/accommodations/<aid>/staff/` | Manage staff assignments and permission rows. |
 | `GET,POST /dashboard/requests/` | Read scoped booking/inquiry queue; owners/admins decide bookings, authorized role updates inquiry status. |
 | `GET,POST,PATCH /dashboard/users/`, `GET /dashboard/system/` | Admin account management and system counts. |
-| `GET /payments/`, `GET /payments/<payment_id>/` | Seeker schedule/history and authorized payment detail. |
-| `POST /payments/schedules/<id>/cash/`, `POST /payments/schedules/<id>/paymongo/` | Create/reuse payment for next eligible schedule; server determines amount. |
+| `GET /payments/`, `GET /payments/<payment_id>/` | Seeker move-in payment/history and authorized payment detail. |
+| `POST /payments/bookings/<id>/cash/`, `POST /payments/bookings/<id>/paymongo/` | Create/reuse payment for the booking's full move-in payment; server determines amount. |
 | `POST /payments/<id>/cash-confirm/`, `POST /payments/<id>/expire/` | Authorized cash verification; tenant-expired checkout flow. |
 | `GET /payments/<id>/receipt/` | Authorized receipt view/download, only for paid payment. |
 | `GET /dashboard/payments/` | Owner/admin aggregates; staff scoped to assignments and payment permission. |
@@ -328,7 +328,7 @@ Routes in `frontend/src/App.jsx`:
 | `/` | Home/landing sections, featured listings, categories, map, contact CTA/footer. |
 | `/properties` | Search results, query filters, listing cards and map. |
 | `/properties/:id` | Property detail, gallery, rates, rooms, map, booking/inquiry. |
-| `/payments` | Seeker payment schedules, payment history and receipts. |
+| `/payments` | Seeker move-in payments, payment history and receipts. |
 | `/login`, `/register` | Shared `AuthPage` with mode-specific form. |
 | `/dashboard` | Role-specific admin/owner/staff dashboard, protected in React and backend. |
 | `*` | Not-found fallback. |
@@ -354,7 +354,7 @@ Dashboard-specific current files include `Overview.jsx` (summary cards, availabi
 
 ## 17. Project Status and Progress
 
-**Implemented in source:** PostgreSQL-only settings, role-based UI/API, property/room/booking lifecycle, multi-photo gallery, rates/installments, reviews, payments/PayMongo logic, and warm earthy design.
+**Implemented in source:** PostgreSQL-only settings, role-based UI/API, property/room/booking lifecycle, multi-photo gallery, rates/move-in payments, reviews, payments/PayMongo logic, and warm earthy design.
 
 **Recent conversation decisions reflected in the worktree:** multiple property photos and rent snapshots; applied database constraints/indexes; no-gradient design; listing-card image presentation; Minglanilla default map and service area; current map defaults at 10.268/123.79 zoom 13. These are distinguished from independently tested production behavior.
 
@@ -364,14 +364,14 @@ The current worktree also contains an untracked `backend/core/migrations/0011_re
 
 **Verification available from this review:** Django model-state command reported `No changes detected`, but warned that it could not connect to PostgreSQL on `127.0.0.1:5432`; therefore migration history/data are unverified. A prior Django system check and frontend builds completed successfully during recent tasks. Build output has warned about static-image references left for runtime and a large JS chunk; it still completes.
 
-**User-reported incident (not diagnosed here):** the user previously showed a PayMongo QRPh success screen while the tenant page still displayed zero paid installments. The source architecture requires the webhook to mark the payment/schedule paid; the success return screen alone intentionally does not. Without PostgreSQL/API/webhook logs and the relevant payment rows, the cause and resolution of that specific incident remain unknown.
+**User-reported incident (not diagnosed here):** the user previously showed a PayMongo QRPh success screen while the tenant page still displayed the payment as unpaid. The source architecture requires the webhook to mark the payment and move-in payment record paid; the success return screen alone intentionally does not. Without PostgreSQL/API/webhook logs and the relevant payment rows, the cause and resolution of that specific incident remain unknown.
 
 ## 18. Missing Requirements, Conflicts, and Risks
 
 1. **Exact service-area boundary:** city string plus rectangular coordinate envelope is not a true Minglanilla municipal polygon. Add a versioned authoritative polygon source, validate every submitted pin with point-in-polygon on the backend, use the same data for marker filters, and document its provenance/license. This is the highest-priority delimitation gap.
 2. **Seed data mismatch:** `seed_demo.py` populates out-of-area Cebu properties. Align demo fixtures with Minglanilla and create in-scope pins before demos/tests.
 3. **Database runtime and engine enforcement unknown:** PostgreSQL server/database, applied migrations, production records and backups could not be inspected in this environment. In addition, `DATABASE_URL` currently accepts a SQLite scheme, contrary to the stated PostgreSQL-only rule. Enforce the parsed backend vendor as PostgreSQL and confirm the selected local engine before deployment/schema claims.
-4. **PayMongo account/webhook unknown:** code paths and environment variable names exist, but credentials, enabled channels, configured webhook, provider logs, and live/test transaction behavior are unverified. The reported QRPh/installment discrepancy needs a trace from payment row → webhook event row → schedule row and Django logs.
+4. **PayMongo account/webhook unknown:** code paths and environment variable names exist, but credentials, enabled channels, configured webhook, provider logs, and live/test transaction behavior are unverified. The reported QRPh/payment discrepancy needs a trace from payment row → webhook event row → move-in payment row and Django logs.
 5. **Lazy schedule state:** overdue calculation only happens on reads; a user who does not open a dashboard may not see an updated status until next read. A scheduled worker and retry/monitoring policy are future work.
 6. **No active checkout expiry worker:** code supports explicit checkout expiration, but abandoned sessions need scheduled reconciliation.
 7. **Review summary language:** “AI-style” was requested but actual implementation is deterministic aggregation and review excerpts, not AI. This is safer and avoids invented reviews; describe it as data-derived summary unless an AI requirement is separately approved.
@@ -385,15 +385,15 @@ The current worktree also contains an untracked `backend/core/migrations/0011_re
 
 **Immediate:** enforce PostgreSQL after parsing `DATABASE_URL`; establish a sourced Minglanilla polygon and unify backend/frontend scope rules; make demo seed data in-scope; inspect actual database and payment webhook records in a permitted environment; add tests for service-area boundaries, marker inclusion, role access, booking/payment transitions and webhook idempotency.
 
-**Next:** add scheduled jobs for overdue schedules and checkout reconciliation; log/alert on payment event failures; document backup/restore and retention; decide review relevance ranking and display-name policy; consolidate photo API behavior; measure PostgreSQL search before enabling trigram indexes; run browser checks at desktop/tablet/mobile sizes and accessibility review.
+**Next:** add scheduled jobs for overdue move-in payments and checkout reconciliation; log/alert on payment event failures; document backup/restore and retention; decide review relevance ranking and display-name policy; consolidate photo API behavior; measure PostgreSQL search before enabling trigram indexes; run browser checks at desktop/tablet/mobile sizes and accessibility review.
 
 **Before defense/deployment:** replace demo credentials, configure HTTPS and production secrets, validate PayMongo test mode end-to-end with a real webhook, confirm map tile attribution/network expectations, and ensure the uploaded-media directory survives deployments.
 
 ## 20. Complete Project Summary
 
-Staybnb is a Django + React rental accommodation marketplace backed by PostgreSQL. Its core flow connects public property discovery to owner/team listing management, seeker inquiries and booking requests, owner/admin booking decisions, booking-derived installment schedules, cash/PayMongo payments, receipts and reviews from completed stays. The frontend uses session/CSRF-aware same-origin API calls; Django owns validation, authorization, pricing, database operations and payment state. Uploaded photos are files in media storage with metadata in PostgreSQL. Leaflet displays owner-entered coordinates on OpenStreetMap tiles.
+Staybnb is a Django + React rental accommodation marketplace backed by PostgreSQL. Its core flow connects public property discovery to owner/team listing management, seeker inquiries and booking requests, owner/admin booking decisions, booking-derived move-in payments, cash/PayMongo payments, receipts and reviews from completed stays. The frontend uses session/CSRF-aware same-origin API calls; Django owns validation, authorization, pricing, database operations and payment state. Uploaded photos are files in media storage with metadata in PostgreSQL. Leaflet displays owner-entered coordinates on OpenStreetMap tiles.
 
-The strongest architectural decisions are server-side permission checks, booking price snapshots, transactional room approval, payment schedule/payment separation, PayMongo webhook verification, relational constraints, and session/CSRF auth. Key follow-up items are exact Minglanilla polygon enforcement, correcting out-of-area demo fixtures, runtime PostgreSQL/PayMongo verification, and scheduled reconciliation of overdue/expired payment state.
+The strongest architectural decisions are server-side permission checks, booking price snapshots, transactional room approval, move-in payment/payment separation, PayMongo webhook verification, relational constraints, and session/CSRF auth. Key follow-up items are exact Minglanilla polygon enforcement, correcting out-of-area demo fixtures, runtime PostgreSQL/PayMongo verification, and scheduled reconciliation of overdue/expired payment state.
 
 ### Source and evidence index
 
@@ -405,4 +405,4 @@ The strongest architectural decisions are server-side permission checks, booking
 - **Demo fixture:** `backend/core/management/commands/seed_demo.py`.
 - **Verification/tests:** `backend/core/tests.py`; frontend currently defines only `dev`, `build`, and `preview` scripts.
 - **Current worktree additions:** migration `backend/core/migrations/0011_remove_booking_booking_status_valid_and_more.py`, component `frontend/src/components/dashboard/StatusBadge.jsx`, and modified payment/dashboard source/tests; some are not tracked yet.
-- **Conversation decisions:** user requests in this Staybnb thread, including warm earthy palette, multi-photo support, booking snapshots, installment/cash/PayMongo requirements, and Minglanilla-only scope. Screenshots are visual/incident references, not evidence of backend state.
+- **Conversation decisions:** user requests in this Staybnb thread, including warm earthy palette, multi-photo support, booking snapshots, move-in payment/cash/PayMongo requirements, and Minglanilla-only scope. Screenshots are visual/incident references, not evidence of backend state.

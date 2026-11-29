@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { api } from "../../services/api.js";
 import Notice from "../../components/common/Notice.jsx";
+import ErrorBoundary from "../../components/ErrorBoundary.jsx";
 import LogoMark from "../../components/layout/LogoMark.jsx";
 import StatusBadge from "../../components/dashboard/StatusBadge.jsx";
 import BookingReviewModal from "../../components/seeker/BookingReviewModal.jsx";
@@ -805,9 +806,11 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
             <ViewHead
               eyebrow="Payments"
               title="Rental payments"
-              subtitle="Review your installment schedule and payment history."
+              subtitle="Pay your full rent before move-in and review your payment history."
             />
-            <PaymentDashboardPage user={user} embedded />
+            <ErrorBoundary>
+              <PaymentDashboardPage user={user} embedded />
+            </ErrorBoundary>
           </section>
         )}
 

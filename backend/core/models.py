@@ -227,7 +227,6 @@ class Inquiry(models.Model):
 class Booking(models.Model):
     STATUS_CHOICES = [(status, status.title()) for status in ("pending", "approved", "declined", "cancelled", "completed", "terminated")]
     RENTAL_PERIOD_CHOICES = [(period, period.title()) for period in ("daily", "weekly", "monthly")]
-    FIRST_DUE_CHOICES = [(value, value.replace("_", " ").title()) for value in ("before_move_in", "on_move_in")]
 
     accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="bookings", db_index=False)
     room = models.ForeignKey(Room, null=True, blank=True, on_delete=models.SET_NULL, related_name="bookings", db_index=False)
@@ -242,7 +241,6 @@ class Booking(models.Model):
     rental_total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     currency = models.CharField(max_length=3, default="PHP")
     guest_count = models.PositiveSmallIntegerField(default=1)
-    first_installment_due = models.CharField(max_length=16, choices=FIRST_DUE_CHOICES, default="on_move_in")
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -271,7 +269,6 @@ class RentalPricing(models.Model):
     period = models.CharField(max_length=8, choices=PERIOD_CHOICES)
     price = models.DecimalField(max_digits=12, decimal_places=2)
     minimum_duration = models.PositiveSmallIntegerField(default=1)
-    first_installment_due = models.CharField(max_length=16, choices=Booking.FIRST_DUE_CHOICES, default="on_move_in")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -281,7 +278,6 @@ class RentalPricing(models.Model):
             models.CheckConstraint(condition=Q(period__in=("daily", "weekly", "monthly")), name="pricing_period_valid"),
             models.CheckConstraint(condition=Q(price__gt=0), name="pricing_price_positive"),
             models.CheckConstraint(condition=Q(minimum_duration__gte=1), name="pricing_min_duration_positive"),
-            models.CheckConstraint(condition=Q(first_installment_due__in=("before_move_in", "on_move_in")), name="pricing_first_due_valid"),
             models.UniqueConstraint(fields=("accommodation", "period"), condition=Q(room__isnull=True, is_active=True), name="unique_property_rental_period"),
             models.UniqueConstraint(fields=("room", "period"), condition=Q(room__isnull=False, is_active=True), name="unique_room_rental_period"),
         ]
@@ -294,21 +290,20 @@ class RentalPricing(models.Model):
 
 
 class PaymentSchedule(models.Model):
+    """The single full-rent payment required before a booking's move-in date."""
+
     STATUS_CHOICES = [(status, status.title()) for status in ("pending", "paid", "overdue")]
     booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name="payment_schedules")
-    installment_number = models.PositiveSmallIntegerField()
     amount_due = models.DecimalField(max_digits=12, decimal_places=2)
     due_date = models.DateField()
     status = models.CharField(max_length=8, choices=STATUS_CHOICES, default="pending")
     paid_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     class Meta:
-        ordering = ("installment_number",)
+        ordering = ("due_date", "id")
         constraints = [
-            models.UniqueConstraint(fields=("booking", "installment_number"), name="unique_booking_installment"),
-            models.CheckConstraint(condition=Q(installment_number__gte=1), name="installment_number_positive"),
-            models.CheckConstraint(condition=Q(amount_due__gt=0), name="installment_amount_positive"),
-            models.CheckConstraint(condition=Q(status__in=("pending", "paid", "overdue")), name="installment_status_valid"),
+            models.CheckConstraint(condition=Q(amount_due__gt=0), name="move_in_payment_amount_positive"),
+            models.CheckConstraint(condition=Q(status__in=("pending", "paid", "overdue")), name="move_in_payment_status_valid"),
         ]
         indexes = [models.Index(fields=("status", "due_date"), name="schedule_status_due_idx")]
 

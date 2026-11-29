@@ -1,6 +1,6 @@
 import "./AuthPage.css";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, refreshCsrf } from "../../services/api.js";
 import Notice from "../common/Notice.jsx";
 import LogoMark from "../layout/LogoMark.jsx";
@@ -11,13 +11,20 @@ function AuthPage({ mode, onAuthenticated }) {
   const [searchParams] = useSearchParams();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const submit = async (event) => {
-    event.preventDefault();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [demoAccounts, setDemoAccounts] = useState([]);
+
+  useEffect(() => {
+    if (mode !== "login") return;
+    api("/api/auth/demo-accounts/")
+      .then((data) => setDemoAccounts(data.accounts || []))
+      .catch(() => setDemoAccounts([]));
+  }, [mode]);
+
+  const authenticate = async (values) => {
     setBusy(true);
     setError("");
-    const values = Object.fromEntries(
-      new FormData(event.currentTarget).entries(),
-    );
     try {
       const result = await api(`/api/auth/${mode}/`, {
         method: "POST",
@@ -45,6 +52,23 @@ function AuthPage({ mode, onAuthenticated }) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const values = Object.fromEntries(
+      new FormData(event.currentTarget).entries(),
+    );
+    await authenticate(values);
+  };
+
+  const useDemoAccount = async (account) => {
+    setEmail(account.email);
+    setPassword(account.password);
+    await authenticate({
+      email: account.email,
+      password: account.password,
+    });
   };
   return (
     <main className="auth-page">
@@ -113,6 +137,8 @@ function AuthPage({ mode, onAuthenticated }) {
                 name="email"
                 type="email"
                 autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
                 required
               />
             </div>
@@ -125,6 +151,8 @@ function AuthPage({ mode, onAuthenticated }) {
                 autoComplete={
                   mode === "login" ? "current-password" : "new-password"
                 }
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
                 minLength="8"
                 required
               />
@@ -150,6 +178,33 @@ function AuthPage({ mode, onAuthenticated }) {
                   : "Create account"}
             </button>
           </form>
+          {mode === "login" && demoAccounts.length > 0 && (
+            <section className="demo-accounts" aria-labelledby="demo-accounts-title">
+              <div className="demo-accounts-heading">
+                <h2 id="demo-accounts-title">Demo Accounts</h2>
+                <p>Log in immediately.</p>
+              </div>
+              <div className="demo-account-list">
+                {demoAccounts.map((account) => (
+                  <article className="demo-account" key={account.email}>
+                    <div className="demo-account-details">
+                      <strong>{account.role}</strong>
+                      <span>{account.email}</span>
+                      <code>{account.password}</code>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-beige demo-account-button"
+                      onClick={() => useDemoAccount(account)}
+                      disabled={busy}
+                    >
+                      {busy ? "Logging in…" : "Use demo account"}
+                    </button>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
           <p className="switch">
             {mode === "login" ? (
               <>

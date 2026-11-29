@@ -59,7 +59,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
       if (tab === "pending" && payment.status !== "pending") return false;
       if (tab === "failed" && payment.status !== "failed") return false;
       if (tab === "refunded" && payment.status !== "refunded") return false;
-      if (tab === "overdue" && (payment.schedule_status !== "overdue" || payment.status === "paid")) {
+      if (tab === "overdue" && (payment.due_status !== "overdue" || payment.status === "paid")) {
         return false;
       }
       if (propertyId && String(payment.property_id) !== String(propertyId)) return false;
@@ -119,7 +119,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
         <SummaryCard
           label="Overdue payments"
           value={money(totals?.overdue_amount)}
-          hint={`${totals?.overdue || 0} installment${totals?.overdue === 1 ? "" : "s"} past due`}
+          hint={`${totals?.overdue || 0} payment${totals?.overdue === 1 ? "" : "s"} past due`}
           tone="danger"
         />
         <SummaryCard
@@ -241,7 +241,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                       <td>
                         <div className="pay-statuses">
                           <StatusBadge status={payment.status} />
-                          {payment.schedule_status === "overdue" && payment.status !== "paid" && (
+                          {payment.due_status === "overdue" && payment.status !== "paid" && (
                             <StatusBadge status="overdue" />
                           )}
                         </div>
@@ -305,7 +305,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
             <p className="empty">
               {payments.length
                 ? "No payment transactions match these filters."
-                : "No payment transactions yet. Approved bookings will create installments here."}
+                : "No payment transactions yet. Approved bookings will create move-in payments here."}
             </p>
             {payments.length > 0 && (
               <button
@@ -329,7 +329,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
       <section className="panel pay-panel">
         <div className="pay-panel-head">
           <div>
-            <h2 className="h-sm">Upcoming installments</h2>
+            <h2 className="h-sm">Upcoming move-in payments</h2>
             <p className="muted">Due within the next 30 days.</p>
           </div>
         </div>
@@ -357,7 +357,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
             </table>
           </div>
         ) : (
-          <p className="empty">No installments are due in the next 30 days.</p>
+          <p className="empty">No move-in payments are due in the next 30 days.</p>
         )}
       </section>
 
@@ -393,10 +393,10 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
             <div className="dash-modal-body">
               <div className="pay-detail-status">
                 <StatusBadge status={detail.status} />
-                {detail.schedule_status === "overdue" && detail.status !== "paid" && (
+                {detail.due_status === "overdue" && detail.status !== "paid" && (
                   <StatusBadge status="overdue" />
                 )}
-                <small>Installment {detail.installment_number}</small>
+                <small>Full rent · before move-in</small>
               </div>
               <dl className="req-detail-grid">
                 <div>
@@ -422,8 +422,8 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                   <dd>#{detail.booking_id}</dd>
                 </div>
                 <div>
-                  <dt>Installment</dt>
-                  <dd>{detail.installment_number}</dd>
+                  <dt>Payment</dt>
+                  <dd>Full rent before move-in</dd>
                 </div>
                 <div>
                   <dt>Amount due</dt>

@@ -49,7 +49,7 @@ The frontend code does not configure or directly connect to SQLite/PostgreSQL. I
 | `src/pages/PropertyDetailsPage.jsx` | Loads one property, displays location/photos/prices/facilities/rules/rooms/owner, booking and inquiry forms, and opens `GalleryModal` in full or photos-only mode. |
 | `src/pages/LoginPage.jsx` | Thin wrapper rendering shared `AuthPage` in login mode. |
 | `src/pages/RegisterPage.jsx` | Thin wrapper rendering shared `AuthPage` in registration mode. |
-| `src/pages/PaymentDashboardPage.jsx` | Seeker payment schedule/history, cash and PayMongo checkout actions, receipt links, and checkout cancellation request. |
+| `src/pages/PaymentDashboardPage.jsx` | Seeker move-in payment/history, cash and PayMongo checkout actions, receipt links, and checkout cancellation request. |
 | `src/pages/dashboard/SeekerDashboardPage.jsx` | Seeker personal area at `/my-staybnb`: URL-driven tabs for overview, personal info, account security, favorites, recently viewed, bookings, rental payments, and notifications; profile/avatar update, password change, and post-checkout review actions. |
 | `src/components/seeker/BookingReviewModal.jsx` | Centered post-checkout review dialog for the Bookings tab: overall and five category star ratings, quick tags, optional comment, and create/update submission. |
 | `src/pages/dashboard/DashboardPage.jsx` | Staff/owner/admin dashboard shell, tab navigation, dashboard loading, property/room/photo operations, request status changes, and subcomponent composition. |
@@ -69,7 +69,7 @@ The frontend code does not configure or directly connect to SQLite/PostgreSQL. I
 | `src/components/dashboard/StaffAccess.jsx` | Per-property staff assignment and toggles for detail, location, and cash-payment permissions. |
 | `src/components/dashboard/Users.jsx` | Admin account creation/listing, role changes, activation, and deactivation. **Current source uses `useState` but does not import it, so rendering this component raises a runtime `ReferenceError`.** |
 | `src/components/dashboard/System.jsx` | Admin system counts/database display; invokes the supplied loader on mount. |
-| `src/components/dashboard/PaymentManagement.jsx` | Owner/staff payment list, aggregates, pending cash confirmation, upcoming installments, and receipt links. |
+| `src/components/dashboard/PaymentManagement.jsx` | Owner/staff payment list, aggregates, pending cash confirmation, upcoming move-in payments, and receipt links. |
 
 ### Stylesheet organization
 
@@ -150,7 +150,7 @@ For the Map tab, `LocationMap` filters points to the Minglanilla service-area en
 
 ### Rental pricing editor
 
-`RentalPricingEditor({property})` loads `/api/properties/{property.id}/pricing/`, submits a new pricing row via POST, and deactivates by DELETE with the row ID. Its form accepts a whole-property or room scope, daily/weekly/monthly period, PHP price, minimum duration, and first installment due option. The form defaults to Monthly, one minimum period, and First due before move-in. Rows display the scope, period, per-period price, minimum duration, and due timing. The copy explains that whole-property rates are used for entire-house bookings and the public listing, room bookings use the room rate or room monthly price, Dormitory totals multiply by occupants, and Boarding House/Apartment totals apply once per booking. `DashboardPage` renders it in the property management modal when the property permissions allow details or management. Server validation is authoritative.
+`RentalPricingEditor({property})` loads `/api/properties/{property.id}/pricing/`, submits a new pricing row via POST, and deactivates by DELETE with the row ID. Its form accepts a whole-property or room scope, daily/weekly/monthly period, PHP price, and minimum duration. The form defaults to Monthly and one minimum period. Rows display the scope, period, per-period price, and minimum duration. The copy explains that whole-property rates are used for entire-house bookings and the public listing, room bookings use the room rate or room monthly price, Dormitory totals multiply by occupants, and Boarding House/Apartment totals apply once per booking. `DashboardPage` renders it in the property management modal when the property permissions allow details or management. Server validation is authoritative.
 
 ### Accommodation cards and room manager
 
@@ -164,9 +164,9 @@ The Add Room form no longer includes a manual Availability selector. New rooms s
 
 ### Payment pages
 
-`PaymentDashboardPage({user})` loads `/api/payments/` when the user is a seeker. For each booking it totals paid schedule entries, computes remaining balance for display, shows installment cards and history, and offers controls for the first schedule entry whose status is not paid. Cash selection POSTs `/api/payments/schedules/{scheduleId}/cash/`; the UI explicitly says payment remains pending until physical payment is confirmed. PayMongo selection POSTs `/api/payments/schedules/{scheduleId}/paymongo/` and navigates to the returned `checkout_url`. A pending PayMongo payment can request `/api/payments/{id}/expire/`. A paid payment links to `/api/payments/{id}/receipt/?download=1`.
+`PaymentDashboardPage({user})` loads `/api/payments/` when the user is a seeker. Each approved booking has one full-rent move-in payment with `amount_due`, `due_date`, `move_in`, `payment_status`, and `can_pay`. The page shows one payment card per booking with an unpaid/overdue/paid badge and Pay cash / Pay online controls only when the booking is approved, unpaid, and the move-in date has not passed. Cash selection POSTs `/api/payments/bookings/{bookingId}/cash/`; the UI explicitly says payment remains pending until physical payment is confirmed. PayMongo selection POSTs `/api/payments/bookings/{bookingId}/paymongo/` and navigates to the returned `checkout_url`. A pending PayMongo payment can request `/api/payments/{id}/expire/`. A paid payment links to `/api/payments/{id}/receipt/?download=1`.
 
-`PaymentManagement` GETs `/api/dashboard/payments/` and lists totals, payments, upcoming installments, and conditionally rendered cash confirmation controls (`can_confirm`). Confirmation POSTs `/api/payments/{id}/cash-confirm/`. `PaymentManagement` refreshes after confirmation. Whether an owner/staff is authorized for a specific property must be decided by backend permission checks; hiding a button is not sufficient security.
+`PaymentManagement` GETs `/api/dashboard/payments/` and lists totals, payments, upcoming move-in payments, and conditionally rendered cash confirmation controls (`can_confirm`). Confirmation POSTs `/api/payments/{id}/cash-confirm/`. `PaymentManagement` refreshes after confirmation. Whether an owner/staff is authorized for a specific property must be decided by backend permission checks; hiding a button is not sufficient security.
 
 ### Owner, staff, and admin dashboard
 
@@ -224,9 +224,9 @@ The following table documents API paths called by the frontend. URL routing and 
 | POST | `/api/properties/{id}/reviews/helpful/` | `GalleryModal` | Record helpful/not-helpful choice. |
 | POST | `/api/reviews/` | `BookingReviewModal` | Create a post-checkout stay review from a booking ID (1–5 overall and category scores, tags, comment). |
 | PUT, PATCH, DELETE | `/api/reviews/{id}/` | `BookingReviewModal`, `GalleryModal` | Update or delete the current user's review. A 1–5 payload updates the stay-review fields and re-checks checkout eligibility. |
-| GET | `/api/payments/` | `PaymentDashboardPage` | Seeker schedules and payment history. |
-| POST | `/api/payments/schedules/{id}/cash/` | `PaymentDashboardPage` | Create pending cash payment. |
-| POST | `/api/payments/schedules/{id}/paymongo/` | `PaymentDashboardPage` | Create checkout; browser redirects to returned URL. |
+| GET | `/api/payments/` | `PaymentDashboardPage` | Seeker move-in payments and payment history. |
+| POST | `/api/payments/bookings/{id}/cash/` | `PaymentDashboardPage` | Create pending cash payment for the booking's full move-in payment. |
+| POST | `/api/payments/bookings/{id}/paymongo/` | `PaymentDashboardPage` | Create checkout; browser redirects to returned URL. |
 | POST | `/api/payments/{id}/expire/` | `PaymentDashboardPage` | Cancel/expire pending checkout request. |
 | POST | `/api/payments/{id}/cash-confirm/` | `PaymentManagement` | Confirm received cash. |
 | GET | `/api/payments/{id}/receipt/?download=1` | Payment pages | Download/view receipt. |
@@ -427,7 +427,7 @@ const result = await api(`/api/properties/${property.id}/${endpoint}/`, {
 The payment dashboard likewise sends no client-calculated amount:
 
 ```js
-const result = await api(`/api/payments/schedules/${schedule.id}/${method}/`, {
+const result = await api(`/api/payments/bookings/${booking.id}/${method}/`, {
   method: "POST",
   body: {},
 });

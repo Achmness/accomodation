@@ -520,10 +520,10 @@ form becomes the single-column view.
 Seeker pages
 There is no separate seeker dashboard route. Seekers use public browsing,
 property detail pages, and the Rental payments tab at /my-staybnb?tab=payments
-(also available at /payments). Payment schedule cards use
+(also available at /payments). Move-in payment cards use
 warm-ivory surfaces with rounded borders and colored left rails: green
-for paid, ochre for pending, red for overdue. Payment history is
-presented as compact rows. Installment cards stack their actions below
+for paid, ochre for pending/unpaid, red for overdue. Payment history is
+presented as compact rows. Payment cards stack their actions below
 760px.
 Owner dashboard
 Owners use a dedicated /dashboard page within the shared dashboard shell.
@@ -616,8 +616,8 @@ than one centralized breakpoint scale.
   auth hides the image panel at 860px.
 - Mobile: result cards stack; header search moves below the logo;
   detail tabs and gallery filters scroll horizontally; gallery modal
-  fills the viewport with reduced outer padding; installment/payment
-  rows stack; dashboard forms and actions wrap; home value and CTA
+  fills the viewport with reduced outer padding; move-in payment and
+  payment-history rows stack; dashboard forms and actions wrap; home value and CTA
   sections become single-column.
 - Owner accommodations: the card grid drops to one column as space
   narrows, but each card keeps the 16:10 media frame and equal-height
@@ -659,8 +659,8 @@ cards, responsive listing layout.
   src/pages/PropertyDetailsPage.css                 Detail panels/sidebar/gallery and
 legacy property-modal styles.
 
-  src/pages/PaymentDashboardPage.css                Installment cards, payment history,
-responsive payment layout.
+  src/pages/PaymentDashboardPage.css                Move-in payment cards, payment
+history, responsive payment layout.
 
  src/pages/dashboard/DashboardPage.css             Shared dashboard content styles,
 page grids, forms,

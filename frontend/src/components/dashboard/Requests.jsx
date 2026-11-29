@@ -395,12 +395,8 @@ function Requests({ dashboard, onChange, busy, user }) {
                   <dd>{money(detail.rental_total_amount)}</dd>
                 </div>
                 <div>
-                  <dt>First installment</dt>
-                  <dd>
-                    {detail.first_installment_due === "before_move_in"
-                      ? "Before move-in"
-                      : "On move-in"}
-                  </dd>
+                  <dt>Payment due</dt>
+                  <dd>{dateOnly(detail.payment_due_date)} · before move-in</dd>
                 </div>
                 <div>
                   <dt>Request date</dt>
