@@ -152,6 +152,31 @@ API because PostgreSQL CHECK constraints cannot safely aggregate related rows.
 The migration preserves existing booking statuses; automatic conflict handling
 applies to approvals after migration.
 
+## Online payment provider migration
+
+Migration `0017_replace_paymongo_with_maya.py` leaves all applied migrations
+unchanged. It renames the two former provider-ID columns to
+`legacy_online_checkout_id` and `legacy_online_payment_id`, retaining their
+values, and converts existing `Payment.method="paymongo"` records to
+`legacy_online`. It adds a nullable unique `maya_payment_id`, permits the
+`maya` and `legacy_online` payment methods, and adds the `cancelled` payment
+status. Existing payment amounts, references, status history, receipts, booking
+foreign keys, and payment schedule links are preserved. The data migration has
+a reverse operation for the previous method value.
+
+New Maya transactions remain ordinary `Payment` rows linked to their existing
+`Booking` and `PaymentSchedule`; no parallel Maya-specific ledger is created.
+The returned Maya `checkoutId` is stored as `maya_payment_id`, while receipts
+remain one-to-one with successful Payment rows. `PaymentWebhookEvent` continues
+to store provider event idempotency keys and processing results.
+
+Before deploying, configure `MAYA_MODE`, the public and secret API keys, and
+both webhook signature public keys for the same Maya environment. Do not edit
+the real `.env` using repository automation or place credentials in source.
+Apply the new migration during a backed-up deployment using
+`python backend/manage.py migrate`; the migration only renames/populates
+provider metadata and expands the accepted method/status values.
+
 ## Files involved
 
 - `backend/core/models.py` — models, constraints, indexes, photo categories,

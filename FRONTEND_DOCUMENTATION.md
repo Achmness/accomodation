@@ -49,7 +49,7 @@ The frontend code does not configure or directly connect to SQLite/PostgreSQL. I
 | `src/pages/PropertyDetailsPage.jsx` | Loads one property, displays location/photos/prices/facilities/rules/rooms/owner, booking and inquiry forms, and opens `GalleryModal` in full or photos-only mode. |
 | `src/pages/LoginPage.jsx` | Thin wrapper rendering shared `AuthPage` in login mode. |
 | `src/pages/RegisterPage.jsx` | Thin wrapper rendering shared `AuthPage` in registration mode. |
-| `src/pages/PaymentDashboardPage.jsx` | Seeker move-in payment/history, cash and PayMongo checkout actions, receipt links, and checkout cancellation request. |
+| `src/pages/PaymentDashboardPage.jsx` | Seeker move-in payment/history, cash and Maya Checkout actions, receipt links, and checkout cancellation request. |
 | `src/pages/dashboard/SeekerDashboardPage.jsx` | Seeker personal area at `/my-staybnb`: URL-driven tabs for overview, personal info, account security, favorites, recently viewed, bookings, rental payments, and notifications; profile/avatar update, password change, and post-checkout review actions. |
 | `src/components/seeker/BookingReviewModal.jsx` | Centered post-checkout review dialog for the Bookings tab: overall and five category star ratings, quick tags, optional comment, and create/update submission. |
 | `src/pages/dashboard/DashboardPage.jsx` | Staff/owner/admin dashboard shell, tab navigation, dashboard loading, property/room/photo operations, request status changes, and subcomponent composition. |
@@ -164,7 +164,7 @@ The Add Room form no longer includes a manual Availability selector. New rooms s
 
 ### Payment pages
 
-`PaymentDashboardPage({user})` loads `/api/payments/` when the user is a seeker. Each approved booking has one full-rent move-in payment with `amount_due`, `due_date`, `move_in`, `payment_status`, and `can_pay`. The page shows one payment card per booking with an unpaid/overdue/paid badge and Pay cash / Pay online controls only when the booking is approved, unpaid, and the move-in date has not passed. Cash selection POSTs `/api/payments/bookings/{bookingId}/cash/`; the UI explicitly says payment remains pending until physical payment is confirmed. PayMongo selection POSTs `/api/payments/bookings/{bookingId}/paymongo/` and navigates to the returned `checkout_url`. A pending PayMongo payment can request `/api/payments/{id}/expire/`. A paid payment links to `/api/payments/{id}/receipt/?download=1`.
+`PaymentDashboardPage({user})` loads `/api/payments/` when the user is a seeker. When the browser returns with `?payment=return`, it requests `/api/payments/?refresh_maya=1`; Django retrieves and validates the transaction using the configured Maya secret key before updating any records. Each approved booking has one full-rent move-in payment with `amount_due`, `due_date`, `move_in`, `payment_status`, and `can_pay`. The page shows one payment card per booking with an unpaid/overdue/paid badge and Pay cash / Pay online controls only when the booking is approved, unpaid, and the move-in date has not passed. Cash selection POSTs `/api/payments/bookings/{bookingId}/cash/`; the UI explicitly says payment remains pending until physical payment is confirmed. Maya selection POSTs `/api/payments/bookings/{bookingId}/maya/` and navigates to the returned `checkout_url`. A pending Maya payment can request `/api/payments/{id}/cancel/`. A paid payment links to `/api/payments/{id}/receipt/?download=1`.
 
 `PaymentManagement` GETs `/api/dashboard/payments/` and lists totals, payments, upcoming move-in payments, and conditionally rendered cash confirmation controls (`can_confirm`). Confirmation POSTs `/api/payments/{id}/cash-confirm/`. `PaymentManagement` refreshes after confirmation. Whether an owner/staff is authorized for a specific property must be decided by backend permission checks; hiding a button is not sufficient security.
 
@@ -224,10 +224,10 @@ The following table documents API paths called by the frontend. URL routing and 
 | POST | `/api/properties/{id}/reviews/helpful/` | `GalleryModal` | Record helpful/not-helpful choice. |
 | POST | `/api/reviews/` | `BookingReviewModal` | Create a post-checkout stay review from a booking ID (1–5 overall and category scores, tags, comment). |
 | PUT, PATCH, DELETE | `/api/reviews/{id}/` | `BookingReviewModal`, `GalleryModal` | Update or delete the current user's review. A 1–5 payload updates the stay-review fields and re-checks checkout eligibility. |
-| GET | `/api/payments/` | `PaymentDashboardPage` | Seeker move-in payments and payment history. |
+| GET | `/api/payments/` | `PaymentDashboardPage` | Seeker move-in payments and payment history; `?refresh_maya=1` retrieves pending Maya statuses from the server-side API on checkout return. |
 | POST | `/api/payments/bookings/{id}/cash/` | `PaymentDashboardPage` | Create pending cash payment for the booking's full move-in payment. |
-| POST | `/api/payments/bookings/{id}/paymongo/` | `PaymentDashboardPage` | Create checkout; browser redirects to returned URL. |
-| POST | `/api/payments/{id}/expire/` | `PaymentDashboardPage` | Cancel/expire pending checkout request. |
+| POST | `/api/payments/bookings/{id}/maya/` | `PaymentDashboardPage` | Create Maya Checkout; browser redirects to returned URL. |
+| POST | `/api/payments/{id}/cancel/` | `PaymentDashboardPage` | Cancel a pending Maya payment through Django. |
 | POST | `/api/payments/{id}/cash-confirm/` | `PaymentManagement` | Confirm received cash. |
 | GET | `/api/payments/{id}/receipt/?download=1` | Payment pages | Download/view receipt. |
 | GET | `/api/dashboard/` | `DashboardPage` | Role-scoped dashboard aggregates. |
@@ -307,21 +307,21 @@ flowchart LR
 sequenceDiagram
   participant Tenant as PaymentDashboardPage
   participant Django
-  participant PayMongo
-  Tenant->>Django: POST schedule/{id}/cash or /paymongo
+  participant Maya
+  Tenant->>Django: POST schedule/{id}/cash or /maya
   alt Cash
     Django-->>Tenant: pending payment response
     Tenant->>Tenant: show in-person payment instruction
     Django-->>Django: authorized owner/staff later confirms cash
-  else PayMongo
-    Django->>PayMongo: create hosted checkout session
-    PayMongo-->>Django: checkout URL
+  else Maya
+    Django->>Maya: create hosted checkout
+    Maya-->>Django: checkoutId and redirectUrl
     Django-->>Tenant: checkout URL
-    Tenant->>PayMongo: browser navigates to checkout
+    Tenant->>Maya: browser navigates to checkout
   end
 ```
 
-The frontend does not itself verify PayMongo webhooks or mark a payment paid. Those are backend responsibilities.
+The frontend does not itself verify Maya webhooks or mark a payment paid. Those are backend responsibilities; Django verifies the signed notification and retrieves the provider payment before transitioning records.
 
 ## 8. UI behavior, layout, and accessibility
 
@@ -338,7 +338,7 @@ Styling is class-based CSS rather than a component library or CSS-in-JS. The UI 
 | `leaflet`, `react-leaflet` | Interactive map rendering, markers, popups, tile layer, and map click events. |
 | `vite`, `@vitejs/plugin-react` | Development server, JSX transformation, API proxy, and production bundling. |
 
-There is no direct frontend PayMongo SDK dependency; the frontend asks Django to create a checkout session and then redirects to the server-returned hosted URL. There is no client-side database package.
+There is no direct frontend Maya SDK dependency; the frontend asks Django to create a Maya Checkout session and then redirects to the server-returned hosted URL. There is no client-side database package.
 
 ## 10. Verified issues, limitations, and risks
 
@@ -384,7 +384,7 @@ npm run preview
 | Seeker dashboard tabs/profile/avatar | `pages/dashboard/SeekerDashboardPage.jsx`, `Header.jsx`, `utils/stays.js`, `utils/app.js`, `app.css` | `/api/seeker/`, `/api/auth/profile/`, `/api/auth/password/`, `User.phone`/`User.avatar`, role gating. |
 | Post-checkout stay reviews | `BookingReviewModal.jsx`, `pages/dashboard/SeekerDashboardPage.jsx` | `/api/reviews/` create and `/api/reviews/{id}/` update, booking ownership/status/checkout validation, one review per booking, 1–5 category fields. |
 | Rental rates and estimates | `RentalPricingEditor.jsx`, `PropertyDetailsPage.jsx`, `PropertyEditor.jsx` | Pricing uniqueness/constraints and booking price calculation. |
-| Payments/receipts | `PaymentDashboardPage.jsx`, `PaymentManagement.jsx`, dashboard tab in `DashboardPage.jsx`, `Header.jsx`, `app.css` | Payment state transitions, PayMongo/webhook validation, scoped owner/staff permission, receipt download. |
+| Payments/receipts | `PaymentDashboardPage.jsx`, `PaymentManagement.jsx`, dashboard tab in `DashboardPage.jsx`, `Header.jsx`, `app.css` | Payment state transitions, Maya webhook validation, scoped owner/staff permission, receipt download. |
 | Authentication/navigation | `App.jsx`, `AuthPage.jsx`, `Header.jsx`, `services/api.js` | Session/cookie/CSRF behavior, auth response schema, role names, route permissions. |
 | Map/pin | `LocationMap.jsx`, `LocationPicker.jsx`, `PropertyEditor.jsx`, `PropertyDetailsPage.jsx` | Latitude/longitude fields and validation. |
 | Global styling/layout | `main.jsx`, `src/app.css`, co-located component/page CSS | No database contract; inspect asset serving and Vite/Django static configuration. |
@@ -431,7 +431,7 @@ const result = await api(`/api/payments/bookings/${booking.id}/${method}/`, {
   method: "POST",
   body: {},
 });
-if (method === "paymongo") location.assign(result.checkout_url);
+if (method === "maya") location.assign(result.checkout_url);
 ```
 
 These excerpts are shortened from the current source and show the data boundary, not replacement implementation code.

@@ -135,7 +135,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
           <div>
             <h2 className="h-sm">Payment transactions</h2>
             <p className="muted">
-              Statuses come from verified cash confirmations and the PayMongo webhook.
+              Statuses come from verified cash confirmations and Maya payment notifications.
             </p>
           </div>
           <div className="pay-actions">
@@ -234,7 +234,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                       <td>{money(payment.amount_due)}</td>
                       <td>{money(payment.amount_paid)}</td>
                       <td>{money(payment.balance)}</td>
-                      <td>{payment.method === "paymongo" ? "PayMongo" : "Cash"}</td>
+                      <td>{payment.method === "maya" ? "Maya" : payment.method === "legacy_online" ? "Legacy online" : "Cash"}</td>
                       <td className="pay-reference">{payment.reference_number}</td>
                       <td>{dateOnly(payment.due_date)}</td>
                       <td>{transactionDate(payment)}</td>
@@ -439,7 +439,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                 </div>
                 <div>
                   <dt>Payment method</dt>
-                  <dd>{detail.method === "paymongo" ? "PayMongo" : "Cash"}</dd>
+                  <dd>{detail.method === "maya" ? "Maya" : detail.method === "legacy_online" ? "Legacy online" : "Cash"}</dd>
                 </div>
                 <div>
                   <dt>Reference number</dt>
@@ -460,7 +460,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
               </dl>
               <p className="pay-detail-note">
                 Owners can monitor verified transactions and confirm cash receipts. Online
-                payments are confirmed only by the PayMongo webhook.
+                Maya payments are confirmed only after verified Maya notifications.
               </p>
               <div className="dash-modal-actions">
                 {detail.receipt_number && detail.status === "paid" && (

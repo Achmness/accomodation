@@ -7,18 +7,19 @@ const LABELS = {
   pending: "Pending",
   approved: "Approved",
   declined: "Rejected",
-  cancelled: "Cancelled",
   completed: "Completed",
   terminated: "Terminated",
   paid: "Paid",
   failed: "Failed",
   expired: "Expired",
+  cancelled: "Cancelled",
   refunded: "Refunded",
   overdue: "Overdue",
   new: "New",
   answered: "Answered",
   cash: "Cash",
-  paymongo: "PayMongo",
+  maya: "Maya",
+  legacy_online: "Legacy online",
 };
 
 function StatusBadge({ status, label }) {

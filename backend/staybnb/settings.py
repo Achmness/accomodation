@@ -7,7 +7,11 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 load_dotenv(BASE_DIR / ".env")
-PAYMONGO_SECRET_KEY = os.getenv("PAYMONGO_SECRET_KEY")
+MAYA_MODE = os.getenv("MAYA_MODE", "").lower()
+MAYA_PUBLIC_KEY = os.getenv("MAYA_PUBLIC_KEY", "")
+MAYA_SECRET_KEY = os.getenv("MAYA_SECRET_KEY", "")
+MAYA_WEBHOOK_PUBLIC_KEY_1 = os.getenv("MAYA_WEBHOOK_PUBLIC_KEY_1", "")
+MAYA_WEBHOOK_PUBLIC_KEY_2 = os.getenv("MAYA_WEBHOOK_PUBLIC_KEY_2", "")
 
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-change-me")
 DEBUG = os.getenv("DEBUG", "true").lower() == "true"

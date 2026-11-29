@@ -58,8 +58,9 @@ frontend work with `npm run build` and manual browser checks.
 A `.env` file at the repo root is required (copy `.env.example`). Keys:
 `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`,
 `DB_NAME`/`DB_USER`/`DB_PASSWORD`/`DB_HOST`/`DB_PORT` (or `DATABASE_URL`),
-`PAYMONGO_MODE`, `PAYMONGO_SECRET_KEY`, `PAYMONGO_WEBHOOK_SECRET`,
-`PAYMONGO_PAYMENT_METHOD_TYPES`, `FRONTEND_BASE_URL`.
+`MAYA_MODE`, `MAYA_PUBLIC_KEY`, `MAYA_SECRET_KEY`,
+`MAYA_WEBHOOK_PUBLIC_KEY_1`, `MAYA_WEBHOOK_PUBLIC_KEY_2`,
+`FRONTEND_BASE_URL`.
 
 Never add a SQLite fallback: `staybnb/settings.py` deliberately raises
 `ImproperlyConfigured` without PostgreSQL configuration.
@@ -117,7 +118,7 @@ root; `static/`, `instance/`, and `.env` are resolved from there.
    (`ReviewSerializer`, `RentalPricingSerializer`), a
    `PageNumberPagination`, and explicit `Response(..., status=...)`. Covers
    the image API, reviews, rental pricing, payments, receipts, and the
-   PayMongo webhook.
+   Maya webhook.
 
 Rules:
 - Put new endpoints in `feature_views.py` and follow the DRF pattern there.
@@ -167,11 +168,12 @@ never trust role/owner/amount values sent by the client.
   stops new payments once move-in has passed. One pending and one paid
   payment per payment record (DB-enforced). Cash stays pending until
   confirmed by an admin, the owner, or staff with `confirm_cash_payments`.
-  PayMongo uses hosted checkout from
-  the server; the return URL must never mutate payment state. The webhook is
-  the source of truth: HMAC signature over timestamp + raw body, 5-minute
-  replay window, test/live mode match, reference/currency/net-amount checks,
-  row locking, and idempotency via `PaymentWebhookEvent`.
+  Maya Checkout is created by Django; the browser return URL never mutates
+  payment state. Maya webhook signatures use RSA-SHA256 over Maya's canonical
+  flattened payload plus nonce, a five-minute timestamp window, either of two
+  configured public keys, a canonical payment retrieval through Maya's API,
+  reference/currency/amount checks, row locking, and event idempotency through
+  `PaymentWebhookEvent`. Pre-Maya provider records remain `legacy_online`.
 - Reviews: seekers only, one per approved booking whose `rental_end` has
   passed; ratings are 1–10. Aggregate summaries stay hidden until three
   reviews exist. Owners/staff can read but not write reviews.
@@ -245,8 +247,9 @@ the intended constraints and indexes, and
   alone unless a task explicitly asks for cleanup.
 - `README.md` demo credentials (`admin@staybnb.test` etc.) are public demo
   accounts; never use them in a deployed environment.
-- Overdue move-in payments and expired PayMongo checkouts are refreshed lazily
-  when a relevant endpoint is read; there is no background worker yet.
+- Overdue move-in payment schedules are refreshed lazily when a relevant
+  endpoint is read; there is no background worker yet. Maya Checkout sessions
+  expire after one hour and can be canceled using Maya's payment API.
 - Photo handling exists in both API layers:
   `/dashboard/accommodations/<id>/photos/` (legacy) and
   `/properties/<id>/images/` (DRF). The frontend uses both. Prefer the DRF
@@ -289,10 +292,10 @@ GET    /api/dashboard/system/              (admin)
 GET    /api/dashboard/payments/
 GET    /api/payments/                      GET /api/payments/<id>/
 POST   /api/payments/bookings/<bid>/cash/
-POST   /api/payments/bookings/<bid>/paymongo/
-POST   /api/payments/<id>/cash-confirm/    POST /api/payments/<id>/expire/
+POST   /api/payments/bookings/<bid>/maya/
+POST   /api/payments/<id>/cash-confirm/    POST /api/payments/<id>/cancel/
 GET    /api/payments/<id>/receipt/?download=1
-POST   /api/webhooks/paymongo/
+POST   /api/webhooks/maya/
 ```
 
 ## 9. Change checklist

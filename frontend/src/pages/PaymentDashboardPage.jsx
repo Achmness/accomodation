@@ -9,16 +9,19 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(0);
-  const load = () =>
-    api("/api/payments/")
+  const load = () => {
+    const returnedFromMaya = new URLSearchParams(window.location.search).get("payment") === "return";
+    return api(`/api/payments/${returnedFromMaya ? "?refresh_maya=1" : ""}`)
       .then((payload) => {
         setData({
           bookings: Array.isArray(payload?.bookings) ? payload.bookings : [],
           payments: Array.isArray(payload?.payments) ? payload.payments : [],
+          mayaVerificationPending: Boolean(payload?.maya_verification_pending),
         });
         setError("");
       })
       .catch((loadError) => setError(loadError.message));
+  };
 
   useEffect(() => {
     if (user?.role !== "seeker") return undefined;
@@ -61,7 +64,15 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
         method: "POST",
         body: {},
       });
-      if (method === "paymongo") {
+      if (method === "maya") {
+        if (!result.checkout_url) {
+          setError(
+            result.message ||
+              "A pending online payment exists without a checkout link. Cancel it and try again.",
+          );
+          await load();
+          return;
+        }
         location.assign(result.checkout_url);
       } else {
         await load();
@@ -96,6 +107,12 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
     >
       {!embedded && <h1>Rental payments</h1>}
       {error && <p role="status">{error}</p>}
+      {data.mayaVerificationPending &&
+        new URLSearchParams(window.location.search).get("payment") === "return" && (
+          <p className="notice" role="status">
+            We are still verifying your Maya payment. Your booking will show as paid only after Maya confirms the transaction.
+          </p>
+        )}
       {data.bookings.map((booking) => {
         const paid = booking.payment_status === "paid";
         return (
@@ -132,7 +149,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                     <button
                       className="btn btn-dark btn-sm"
                       disabled={busy === booking.id}
-                      onClick={() => pay(booking, "paymongo")}
+                      onClick={() => pay(booking, "maya")}
                     >
                       Pay online
                     </button>
@@ -167,11 +184,11 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                 Download receipt
               </a>
             )}
-            {payment.method === "paymongo" && payment.status === "pending" && (
+            {payment.method === "maya" && payment.status === "pending" && (
               <button
                 onClick={async () => {
                   try {
-                    await api(`/api/payments/${payment.id}/expire/`, {
+                    await api(`/api/payments/${payment.id}/cancel/`, {
                       method: "POST",
                       body: {},
                     });

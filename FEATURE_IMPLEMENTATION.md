@@ -28,9 +28,9 @@ Summary data is computed from real reviews. The response includes overall averag
 
 Cash requests stay pending until an owner, administrator, or staff member with the new `confirm_cash_payments` permission confirms the receipt. Staff payment views are restricted to assigned accommodations; confirmation checks the explicit permission for the payment's accommodation.
 
-PayMongo uses the hosted `/v2/checkout_sessions` API from Django. Amounts are converted to cents on the server. The session reference and checkout ID are stored before return. The return URL never changes payment state. A webhook verifies the `Paymongo-Signature` HMAC over timestamp plus raw request bytes, enforces a five-minute replay window and configured test/live mode, checks checkout reference, currency, paid attempt, and net amount, locks the payment row, then updates the move-in payment record and creates a receipt atomically. Verified event IDs are recorded for idempotency. PayMongo's webhook remains the source of truth. Their v2 hosted-checkout request and event shape are documented at [Hosted Checkout](https://docs.paymongo.com/docs/payment-channels-hosted-checkout) and [Quick start](https://docs.paymongo.com/docs/payment-channels-hosted-checkout-quick-start); signature details are in [Webhook setup](https://docs.paymongo.com/docs/developer-tools-webhook-setup-management).
+Maya Checkout is the hosted one-time-payment product. Django calls `POST /checkout/v1/checkouts` with the configured public key, server-calculated PHP amount, and a unique payment reference; it stores the returned `checkoutId` (Maya payment ID) and `redirectUrl`. The frontend only redirects to the hosted URL. A browser return never changes payment state. On a signed Maya webhook, Django validates the RSA-SHA256 signature against either configured Maya webhook public key and checks the five-minute timestamp window, retrieves the payment from Maya using the secret key, then checks status, payment ID, reference when present, PHP currency, and exact amount. The state change and receipt creation occur inside a database transaction with row locks; duplicate `payment ID + status` events are idempotent. Failed, expired, and cancelled statuses do not mark a schedule paid. Payments from the retired online provider are preserved as `legacy_online` records with their original provider identifiers retained in legacy fields. See Maya's [Checkout guide](https://developers.maya.ph/reference/accept-one-time-payment-using-maya-checkout), [Create Checkout API](https://developers.maya.ph/reference/createv1checkout), [Webhook security specification](https://developers.maya.ph/reference/webhook-security), and [payment statuses](https://developers.maya.ph/reference/understanding-payment-statuses-in-maya-checkout).
 
-`GET /payments/` is the seeker's single source of truth for move-in payments. It backfills a missing move-in payment for any approved booking before responding and sends `Cache-Control: no-store`, so an approval or webhook update cannot be hidden by a cached list. The first version marks move-in payments overdue when a tenant or team dashboard reads them. It does not yet include a scheduled worker to refresh overdue state in the background. PayMongo sessions can be explicitly canceled from a tenant payment history row; automatic abandonment expiration still needs a scheduled worker. PayMongo sessions do not expire on their own.
+`GET /payments/` is the seeker's single source of truth for move-in payments. It backfills a missing move-in payment for any approved booking before responding and sends `Cache-Control: no-store`, so an approval or webhook update cannot be hidden by a cached list. Returning from Maya Checkout triggers `GET /payments/?refresh_maya=1`, which retrieves up to five of the seeker's pending Maya payments directly from Maya and applies only a matching, authenticated status response. The return URL itself never changes payment state. The first version marks move-in payments overdue when a tenant or team dashboard reads them. It does not yet include a scheduled worker to refresh overdue state in the background. Maya Checkout sessions are valid for one hour and can be explicitly canceled from a tenant payment history row; automatic reconciliation of abandoned checkouts still needs a scheduled worker.
 
 ## Accommodation-type booking and capacity
 
@@ -69,13 +69,13 @@ All routes are under `/api/` and use the existing Django session authentication.
 | GET, POST, PUT, PATCH, DELETE | `/properties/<aid>/pricing/` | Public active prices; authorized owner/detail staff create/update/deactivate rates. |
 | GET | `/payments/` | Seeker move-in payments, balances, and payment history. |
 | POST | `/payments/bookings/<id>/cash/` | Seeker creates a pending cash payment for the booking's full move-in payment. |
-| POST | `/payments/bookings/<id>/paymongo/` | Seeker creates or reuses a hosted-checkout payment for the booking's full move-in payment. |
+| POST | `/payments/bookings/<id>/maya/` | Seeker creates or reuses a Maya hosted-checkout payment for the booking's full move-in payment. |
 | GET | `/payments/<id>/` | Tenant, assigned property team, or admin reads payment details. |
-| POST | `/payments/<id>/expire/` | Tenant explicitly expires their pending PayMongo checkout session through PayMongo. |
+| POST | `/payments/<id>/cancel/` | Tenant cancels their pending Maya payment through Maya's documented cancel API. |
 | POST | `/payments/<id>/cash-confirm/` | Owner/admin or explicitly permitted assigned staff confirms physical cash. |
 | GET | `/payments/<id>/receipt/` | Authorized user reads a receipt; only paid payments have one. |
 | GET | `/dashboard/payments/` | Owner/admin payment aggregates; staff only see assigned property payments. |
-| POST | `/webhooks/paymongo/` | Public PayMongo callback; signature verification is mandatory. |
+| POST | `/webhooks/maya/` | Public Maya callback; timestamp and RSA-SHA256 signature verification are mandatory. |
 
 The existing booking endpoint remains `POST /api/properties/<aid>/bookings/`; new request values are `rental_period`, `rental_duration`, `move_in`, optional `room_id`, and `guest_count`. `note` remains supported. The response returns the server-calculated total and rental end date.
 
@@ -91,6 +91,7 @@ Migrations added:
 - `0012_remove_booking_booking_status_valid_and_more.py`: adds accommodation/room capacity and layout fields, database capacity checks, and completed/terminated booking statuses.
 - `0015_collapse_move_in_payments.py`: data migration that collapses legacy installment rows into one full-rent move-in payment per booking, normalizes due dates to the day before move-in, preserves paid receipts, and expires superseded partial checkouts.
 - `0016_move_in_payment_schema.py`: removes `installment_number`, `first_installment_due`, and their constraints; adds the renamed move-in payment amount/status checks. Split from `0015` so PostgreSQL commits the data changes before `ALTER TABLE`.
+- `0017_replace_paymongo_with_maya.py`: preserves historical online provider identifiers in renamed legacy columns, changes historical method values to `legacy_online`, and adds Maya's payment identifier plus the `cancelled` status. Earlier migrations remain unchanged.
 
 Install requirements and migrate:
 
@@ -102,17 +103,20 @@ Install requirements and migrate:
 
 The app must be configured with its existing PostgreSQL environment (`DATABASE_URL` or `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`). Do not set a SQLite URL.
 
-PayMongo variables for online checkout:
+Maya variables for hosted online checkout:
 
 ```dotenv
-PAYMONGO_MODE=test
-PAYMONGO_SECRET_KEY=sk_test_...
-PAYMONGO_WEBHOOK_SECRET=whsk_...
-PAYMONGO_PAYMENT_METHOD_TYPES=gcash,qrph,card
+MAYA_MODE=sandbox
+MAYA_PUBLIC_KEY=pk-...
+MAYA_SECRET_KEY=sk-...
+MAYA_WEBHOOK_PUBLIC_KEY_1=-----BEGIN PUBLIC KEY-----...
+MAYA_WEBHOOK_PUBLIC_KEY_2=-----BEGIN PUBLIC KEY-----...
 FRONTEND_BASE_URL=http://localhost:5173
 ```
 
-Use a publicly reachable HTTPS webhook URL in PayMongo's test dashboard: `https://<your-domain>/api/webhooks/paymongo/`. Subscribe to `checkout_session.payment.paid`. The webhook signing secret is distinct from the API secret. For local webhook testing, expose the local backend using a trusted HTTPS tunnel and configure its URL in the PayMongo test dashboard.
+Configure Maya Checkout webhooks for the payment success, failure, expiry, and cancellation events and point them to `https://<your-domain>/api/webhooks/maya/`. Copy both webhook-signing public keys for the matching Maya environment into the environment variables above. Maya recommends allowlisting its environment-specific webhook source IP addresses at the hosting/network layer. Do not infer sandbox or production from API key prefixes; set `MAYA_MODE` explicitly. The user's current Maya credentials and webhook-dashboard access have not yet been verified, so live checkout has not been established.
+
+Maya documents `PAYMENT_SUCCESS` as semi-final because a later void/refund can still change the financial outcome. This application does not yet provide a refund/void workflow or scheduled reconciliation for post-success reversals; owners should reconcile those cases in Maya and the Staybnb ledger until that workflow is implemented. The payment webhook expects the `PAYMENT_SUCCESS`, `PAYMENT_FAILED`, `PAYMENT_EXPIRED`, and `PAYMENT_CANCELLED` events.
 
 ## Verification
 
@@ -126,4 +130,6 @@ Run:
 npm --prefix frontend run build
 ```
 
-The dashboard read currently refreshes overdue schedule statuses lazily. Production should add a scheduled worker for due dates and a coordinated PayMongo checkout-session expiry policy before relying on unattended expiration. PayMongo test/live credentials and an enabled webhook must be configured to exercise real hosted checkout; tests stub the provider-facing callback and do not charge money.
+The dashboard read currently refreshes overdue schedule statuses lazily. Production should add a scheduled worker for due dates and abandoned Maya payment reconciliation before relying on unattended expiration. Maya credentials, matching environment public keys, and enabled webhook subscriptions must be configured to exercise a real hosted checkout; automated tests use generated local signing keys and mocked provider responses and do not charge money.
+
+For the Maya replacement, `manage.py check` passed, migration state reported no model changes, all 45 backend tests passed against a temporary PostgreSQL test database, and `npm run build` passed. The production bundle still reports the existing unresolved-at-build-time `/static/images/...` runtime references and a JavaScript chunk over 500 kB. No real Maya credentials were configured for this verification, so no live/sandbox checkout or actual Maya webhook delivery was claimed or performed.

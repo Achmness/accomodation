@@ -309,18 +309,19 @@ class PaymentSchedule(models.Model):
 
 
 class Payment(models.Model):
-    METHOD_CHOICES = [(value, value.title()) for value in ("cash", "paymongo")]
-    STATUS_CHOICES = [(value, value.title()) for value in ("pending", "paid", "failed", "expired", "refunded")]
+    METHOD_CHOICES = [(value, value.replace("_", " ").title()) for value in ("cash", "maya", "legacy_online")]
+    STATUS_CHOICES = [(value, value.title()) for value in ("pending", "paid", "failed", "expired", "cancelled", "refunded")]
     booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name="payments")
     schedule = models.ForeignKey(PaymentSchedule, on_delete=models.PROTECT, related_name="payments")
     tenant = models.ForeignKey(User, on_delete=models.PROTECT, related_name="payments")
     amount = models.DecimalField(max_digits=12, decimal_places=2)
-    method = models.CharField(max_length=10, choices=METHOD_CHOICES)
+    method = models.CharField(max_length=20, choices=METHOD_CHOICES)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
     reference_number = models.CharField(max_length=40, unique=True)
     idempotency_key = models.CharField(max_length=80, unique=True, null=True, blank=True)
-    paymongo_checkout_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
-    paymongo_payment_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
+    legacy_online_checkout_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
+    legacy_online_payment_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
+    maya_payment_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
     checkout_url = models.URLField(max_length=500, blank=True, default="")
     verified_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="verified_payments")
     paid_at = models.DateTimeField(null=True, blank=True)
@@ -330,8 +331,8 @@ class Payment(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(condition=Q(amount__gt=0), name="payment_amount_positive"),
-            models.CheckConstraint(condition=Q(method__in=("cash", "paymongo")), name="payment_method_valid"),
-            models.CheckConstraint(condition=Q(status__in=("pending", "paid", "failed", "expired", "refunded")), name="payment_status_valid"),
+            models.CheckConstraint(condition=Q(method__in=("cash", "maya", "legacy_online")), name="payment_method_valid"),
+            models.CheckConstraint(condition=Q(status__in=("pending", "paid", "failed", "expired", "cancelled", "refunded")), name="payment_status_valid"),
             models.UniqueConstraint(fields=("schedule",), condition=Q(status="pending"), name="unique_pending_schedule_payment"),
             models.UniqueConstraint(fields=("schedule",), condition=Q(status="paid"), name="unique_paid_schedule_payment"),
         ]

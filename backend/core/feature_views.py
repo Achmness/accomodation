@@ -1,6 +1,6 @@
 import hashlib
-import hmac
 import json
+import logging
 import os
 import secrets
 import time
@@ -8,6 +8,8 @@ from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 import requests
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, Q, Sum
 from django.http import JsonResponse, HttpResponse
@@ -25,6 +27,67 @@ from .models import (Accommodation, Booking, Payment, PaymentReceipt, PaymentSch
                      ReviewSummaryFeedback)
 from .permissions import permissions_for
 from .rental import booking_payment_status, create_move_in_payment, mark_payment_paid, refresh_overdue_schedules
+
+logger = logging.getLogger(__name__)
+
+
+def _maya_mode_config():
+    mode = os.getenv("MAYA_MODE", "").strip().lower()
+    if mode not in ("sandbox", "production"):
+        raise ValueError("MAYA_MODE must be sandbox or production.")
+    base = "https://pg-sandbox.paymaya.com" if mode == "sandbox" else "https://pg.maya.ph"
+    return mode, base
+
+
+def _maya_error_message(status_code):
+    if status_code == 401:
+        return "Maya online payment could not authenticate. Check the configured Maya environment and API keys."
+    if status_code == 429:
+        return "Maya checkout is busy right now. Please try again shortly or choose cash."
+    return "Maya checkout could not be created. Please try again or choose cash."
+
+
+def _maya_flatten(value, prefix=""):
+    """Flatten payload per Maya's Webhook Signature Version 1 specification."""
+    result = []
+    if not isinstance(value, dict):
+        return result
+    for key, item in value.items():
+        name = f"{prefix}.{key}" if prefix else str(key)
+        if item is None or item == "" or item == [] or item == {}:
+            continue
+        if isinstance(item, (dict, list)):
+            result.extend(_maya_flatten(item, name) if isinstance(item, dict) else
+                          [entry for index, nested in enumerate(item)
+                           for entry in _maya_flatten({str(index): nested}, name)])
+        elif isinstance(item, bool):
+            result.append(f"{name}={str(item).lower()}")
+        else:
+            result.append(f"{name}={item}")
+    return result
+
+
+def _verify_maya_signature(payload, signature_header, timestamp_header):
+    try:
+        timestamp = int(timestamp_header)
+        if abs(time.time() - timestamp / 1000) > 300:
+            return False
+        parts = dict(part.strip().split("=", 1) for part in signature_header.split(",") if "=" in part)
+        nonce, signature = parts["nonce"], bytes.fromhex(parts["v1"])
+        message = ("&".join(sorted(_maya_flatten(payload))) + f"&nonce={nonce}").encode()
+    except (KeyError, TypeError, ValueError):
+        return False
+    for key_env in ("MAYA_WEBHOOK_PUBLIC_KEY_1", "MAYA_WEBHOOK_PUBLIC_KEY_2"):
+        key_text = os.getenv(key_env, "").strip().replace("\\n", "\n")
+        if not key_text:
+            continue
+        try:
+            public_key = serialization.load_pem_public_key(key_text.encode())
+            public_key.verify(signature, message, padding.PKCS1v15(), hashes.SHA256())
+            return True
+        except Exception:
+            continue
+    return False
 
 
 class ReviewSerializer(serializers.ModelSerializer):
@@ -617,6 +680,51 @@ def _payment_data(payment):
     }
 
 
+def _refresh_maya_payment(payment):
+    """Reconcile one pending payment from Maya's authenticated status API.
+
+    This is an explicit return-from-checkout fallback; it never trusts a
+    browser return URL or frontend-supplied payment result.
+    """
+    if payment.method != "maya" or payment.status != "pending" or not payment.maya_payment_id:
+        return
+    secret_key = os.getenv("MAYA_SECRET_KEY", "")
+    if not secret_key:
+        return
+    try:
+        _, api_base = _maya_mode_config()
+        response = requests.get(
+            f"{api_base}/payments/v1/payments/{payment.maya_payment_id}",
+            auth=(secret_key, ""), timeout=5,
+        )
+        response.raise_for_status()
+        verified = response.json()
+        if not isinstance(verified, dict):
+            return
+        provider_id = str(verified.get("id", ""))
+        provider_status = str(verified.get("paymentStatus") or verified.get("status") or "")
+        if provider_id != payment.maya_payment_id:
+            return
+        if (str(verified.get("requestReferenceNumber", "")) != payment.reference_number or
+                str(verified.get("currency", "")).upper() != "PHP" or
+                Decimal(str(verified.get("amount", "-1"))) != payment.amount):
+            logger.warning("Maya payment reconciliation did not match local payment %s.", payment.pk)
+            return
+        with transaction.atomic():
+            locked = Payment.objects.select_for_update().select_related("schedule").get(pk=payment.pk)
+            if locked.status != "pending":
+                return
+            if provider_status == "PAYMENT_SUCCESS" and verified.get("isPaid") is True:
+                mark_payment_paid(locked, provider_payment_id=provider_id)
+            elif provider_status in ("PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"):
+                locked.status = {"PAYMENT_FAILED": "failed", "PAYMENT_EXPIRED": "expired",
+                                 "PAYMENT_CANCELLED": "cancelled"}[provider_status]
+                locked.save(update_fields=("status", "updated_at"))
+    except (requests.RequestException, ValueError, TypeError, KeyError, IntegrityError) as exc:
+        status_code = getattr(getattr(exc, "response", None), "status_code", None)
+        logger.warning("Maya payment reconciliation failed for payment %s: status=%s", payment.pk, status_code)
+
+
 def _payment_context(request):
     # An approved booking must always expose its move-in payment. Backfill any
     # record that is missing one (for example, approval raced an older deploy).
@@ -668,7 +776,16 @@ def tenant_payments(request):
             "status": booking.status,
         })
     payments = Payment.objects.filter(tenant=request.user).select_related("booking__accommodation", "schedule", "tenant").prefetch_related("receipt").order_by("-created_at")
-    response = Response({"bookings": bookings, "payments": [_payment_data(p) for p in payments]})
+    if request.query_params.get("refresh_maya") == "1":
+        pending_maya = payments.filter(method="maya", status="pending").exclude(maya_payment_id="")[:5]
+        for payment in pending_maya:
+            _refresh_maya_payment(payment)
+        payments = Payment.objects.filter(tenant=request.user).select_related(
+            "booking__accommodation", "schedule", "tenant"
+        ).prefetch_related("receipt").order_by("-created_at")
+    maya_verification_pending = payments.filter(method="maya", status="pending").exists()
+    response = Response({"bookings": bookings, "payments": [_payment_data(p) for p in payments],
+                         "maya_verification_pending": maya_verification_pending})
     # Payment state changes on approval/webhook; never let the browser reuse a
     # stale list that was cached before the booking was approved.
     response["Cache-Control"] = "no-store"
@@ -678,7 +795,7 @@ def tenant_payments(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def create_payment(request, booking_id, method):
-    if request.user.role != "seeker" or method not in ("cash", "paymongo"):
+    if request.user.role != "seeker" or method not in ("cash", "maya"):
         return Response({"error": "A seeker account and supported payment method are required."}, status=403)
     with transaction.atomic():
         booking = Booking.objects.select_for_update().select_related("accommodation").filter(
@@ -704,7 +821,13 @@ def create_payment(request, booking_id, method):
             if existing.method == method:
                 return Response({"payment": _payment_data(existing), "checkout_url": existing.checkout_url or None,
                                  "message": "A payment of this method is already pending."})
-            return Response({"error": f"A {existing.method} payment is already pending. Cancel it before choosing another method."}, status=409)
+            if method == "maya" and existing.method == "legacy_online":
+                # A pre-migration checkout can no longer be canceled through
+                # this application. Retire it locally so it cannot block Maya.
+                existing.status = "expired"
+                existing.save(update_fields=("status", "updated_at"))
+            else:
+                return Response({"error": f"A {existing.method} payment is already pending. Cancel it before choosing another method."}, status=409)
         reference = f"STB-{secrets.token_hex(12).upper()}"
         idem = f"staybnb-booking-{booking.pk}-{method}-{secrets.token_hex(8)}"
         try:
@@ -715,39 +838,44 @@ def create_payment(request, booking_id, method):
             return Response({"error": "A payment is already pending for this move-in payment."}, status=409)
     if method == "cash":
         return Response({"payment": _payment_data(payment), "message": "Pending cash payment created. Pay the owner or authorized staff in person."}, status=201)
-    secret_key = os.getenv("PAYMONGO_SECRET_KEY", "")
-    paymongo_mode = os.getenv("PAYMONGO_MODE", "test").lower()
-    if paymongo_mode not in ("test", "live"):
-        payment.status = "failed"
-        payment.save(update_fields=("status", "updated_at"))
-        return Response({"error": "PAYMONGO_MODE must be test or live."}, status=503)
-    if secret_key and ((paymongo_mode == "test" and not secret_key.startswith("sk_test_")) or
-                       (paymongo_mode == "live" and secret_key.startswith("sk_test_"))):
-        payment.status = "failed"
-        payment.save(update_fields=("status", "updated_at"))
-        return Response({"error": "PAYMONGO_SECRET_KEY does not match PAYMONGO_MODE."}, status=503)
-    frontend_url = os.getenv("FRONTEND_BASE_URL", "http://localhost:5173").rstrip("/")
-    if not secret_key:
-        payment.status = "failed"
-        payment.save(update_fields=("status", "updated_at"))
-        return Response({"error": "Online payments are not configured (PAYMONGO_SECRET_KEY is missing)."}, status=503)
+    public_key = os.getenv("MAYA_PUBLIC_KEY", "")
+    secret_key = os.getenv("MAYA_SECRET_KEY", "")
     try:
-        cents = int((payment.amount * 100).quantize(Decimal("1")))
-        response = requests.post("https://api.paymongo.com/v2/checkout_sessions", auth=(secret_key, ""), timeout=20,
-            headers={"Idempotency-Key": idem}, json={"data": {"attributes": {
-                "line_items": [{"name": f"Staybnb move-in payment - {booking.accommodation.name}", "amount": cents, "currency": "PHP", "quantity": 1}],
-                "payment_method_types": [method.strip() for method in os.getenv("PAYMONGO_PAYMENT_METHOD_TYPES", "gcash,qrph,card").split(",") if method.strip()],
-                "success_url": f"{frontend_url}/payments?payment=return", "cancel_url": f"{frontend_url}/payments?payment=cancel",
-                "reference_number": reference, "metadata": {"staybnb_payment_id": str(payment.pk)}}}})
-        response.raise_for_status()
-        result = response.json()["data"]
-        payment.paymongo_checkout_id = result["id"]
-        payment.checkout_url = result["attributes"]["checkout_url"]
-        payment.save(update_fields=("paymongo_checkout_id", "checkout_url", "updated_at"))
-    except (requests.RequestException, KeyError, ValueError) as exc:
+        _, api_base = _maya_mode_config()
+    except ValueError as exc:
         payment.status = "failed"
         payment.save(update_fields=("status", "updated_at"))
-        return Response({"error": "PayMongo checkout could not be created."}, status=502)
+        return Response({"error": str(exc)}, status=503)
+    frontend_url = os.getenv("FRONTEND_BASE_URL", "http://localhost:5173").rstrip("/")
+    if not public_key or not secret_key:
+        payment.status = "failed"
+        payment.save(update_fields=("status", "updated_at"))
+        return Response({"error": "Maya online payments are not configured (MAYA_PUBLIC_KEY or MAYA_SECRET_KEY is missing)."}, status=503)
+    try:
+        response = requests.post(f"{api_base}/checkout/v1/checkouts", auth=(public_key, ""), timeout=20,
+            json={"totalAmount": {"value": float(payment.amount), "currency": "PHP"},
+                  "redirectUrl": {"success": f"{frontend_url}/payments?payment=return",
+                                  "failure": f"{frontend_url}/payments?payment=failure",
+                                  "cancel": f"{frontend_url}/payments?payment=cancel"},
+                  "requestReferenceNumber": reference,
+                  "metadata": {"staybnb_payment_id": str(payment.pk)}})
+        response.raise_for_status()
+        result = response.json()
+        payment.maya_payment_id = result["checkoutId"]
+        payment.checkout_url = result["redirectUrl"]
+        payment.save(update_fields=("maya_payment_id", "checkout_url", "updated_at"))
+    except (requests.RequestException, KeyError, ValueError, TypeError) as exc:
+        status_code = getattr(getattr(exc, "response", None), "status_code", None)
+        # Never log credentials, request headers, or provider response bodies.
+        logger.warning("Maya checkout failed for payment %s (booking %s): status=%s", payment.pk, booking.pk, status_code)
+        payment.status = "failed"
+        payment.save(update_fields=("status", "updated_at"))
+        return Response({"error": _maya_error_message(status_code)}, status=502)
+    except Exception:
+        logger.warning("Maya checkout response was invalid for payment %s (booking %s).", payment.pk, booking.pk)
+        payment.status = "failed"
+        payment.save(update_fields=("status", "updated_at"))
+        return Response({"error": "Maya returned an invalid checkout response. Please try again or choose cash."}, status=502)
     return Response({"payment": _payment_data(payment), "checkout_url": payment.checkout_url}, status=201)
 
 
@@ -779,27 +907,27 @@ def payment_detail(request, payment_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-def expire_paymongo_payment(request, payment_id):
+def cancel_maya_payment(request, payment_id):
     payment = Payment.objects.filter(pk=payment_id, tenant=request.user,
-        method="paymongo", status="pending").first()
+        method="maya", status="pending").first()
     if not payment:
         return Response({"error": "Pending online payment not found."}, status=404)
-    if not payment.paymongo_checkout_id:
-        return Response({"error": "Checkout session has not finished setup."}, status=409)
-    key = os.getenv("PAYMONGO_SECRET_KEY", "")
+    if not payment.maya_payment_id:
+        return Response({"error": "Maya checkout has not finished setup."}, status=409)
+    key = os.getenv("MAYA_SECRET_KEY", "")
     if not key:
-        return Response({"error": "PayMongo is not configured."}, status=503)
+        return Response({"error": "Maya is not configured."}, status=503)
     try:
-        response = requests.post(f"https://api.paymongo.com/v1/checkout_sessions/{payment.paymongo_checkout_id}/expire",
-            auth=(key, ""), timeout=20)
+        _, api_base = _maya_mode_config()
+        response = requests.post(f"{api_base}/payments/v1/payments/{payment.maya_payment_id}/cancel", auth=(key, ""), timeout=20)
         response.raise_for_status()
-    except requests.RequestException:
-        return Response({"error": "PayMongo could not confirm session expiry. Check payment status before retrying."}, status=502)
+    except (requests.RequestException, ValueError):
+        return Response({"error": "Maya could not confirm cancellation. Check payment status before retrying."}, status=502)
     with transaction.atomic():
         payment = Payment.objects.select_for_update().get(pk=payment_id)
         if payment.status != "pending":
             return Response({"error": "Payment status changed while the checkout was expiring."}, status=409)
-        payment.status = "expired"
+        payment.status = "cancelled"
         payment.save(update_fields=("status", "updated_at"))
     return Response({"ok": True, "payment": _payment_data(payment)})
 
@@ -853,7 +981,7 @@ def team_payment_dashboard(request):
     today = timezone.localdate()
     paid = qs.filter(status="paid")
     collected = paid.aggregate(total=Sum("amount"), cash=Sum("amount", filter=Q(method="cash")),
-                               online=Sum("amount", filter=Q(method="paymongo")))
+                               online=Sum("amount", filter=Q(method__in=("maya", "legacy_online"))))
     monthly = paid.filter(paid_at__year=today.year, paid_at__month=today.month).aggregate(total=Sum("amount"))
     pending = qs.filter(status="pending")
     pending_amount = pending.aggregate(total=Sum("amount"))["total"]
@@ -864,7 +992,7 @@ def team_payment_dashboard(request):
         "totals": {
             "collected": str(collected["total"] or Decimal("0")),
             "cash_collected": str(collected["cash"] or Decimal("0")),
-            "paymongo_collected": str(collected["online"] or Decimal("0")),
+            "online_collected": str(collected["online"] or Decimal("0")),
             "monthly_revenue": str(monthly["total"] or Decimal("0")),
             "pending_amount": str(pending_amount or Decimal("0")),
             "pending_count": pending.count(),
@@ -893,76 +1021,93 @@ def team_payment_dashboard(request):
     })
 
 
-def _verify_paymongo_signature(raw_body, header, secret):
-    parts = {key.strip(): value.strip() for item in header.split(",") if "=" in item for key, value in [item.split("=", 1)]}
-    try:
-        timestamp = int(parts["t"])
-    except (KeyError, ValueError):
-        return False
-    if abs(time.time() - timestamp) > 300:
-        return False
-    expected = hmac.new(secret.encode(), str(timestamp).encode() + b"." + raw_body, hashlib.sha256).hexdigest()
-    supplied = parts.get("te" if os.getenv("PAYMONGO_MODE", "test").lower() == "test" else "li", "")
-    return bool(supplied) and hmac.compare_digest(expected, supplied)
-
-
 @csrf_exempt
-def paymongo_webhook(request):
+def maya_webhook(request):
     if request.method != "POST":
         return JsonResponse({"error": "POST required."}, status=405)
-    secret = os.getenv("PAYMONGO_WEBHOOK_SECRET", "")
-    if not secret or not _verify_paymongo_signature(request.body, request.headers.get("Paymongo-Signature", ""), secret):
-        return JsonResponse({"error": "Invalid webhook signature."}, status=400)
     try:
         payload = json.loads(request.body)
-        event = payload["data"]
-        attrs = event["attributes"]
-        event_id = event["id"]
-        event_type = attrs["type"]
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, TypeError):
         return JsonResponse({"error": "Invalid webhook payload."}, status=400)
-    expected_live = os.getenv("PAYMONGO_MODE", "test").lower() == "live"
-    if bool(attrs.get("livemode")) != expected_live:
-        return JsonResponse({"error": "Webhook mode does not match configured payment mode."}, status=400)
+    if not isinstance(payload, dict) or not _verify_maya_signature(
+        payload,
+        request.headers.get("X-Maya-Webhook-Signature", ""),
+        request.headers.get("X-Maya-Webhook-Timestamp", ""),
+    ):
+        return JsonResponse({"error": "Invalid webhook signature."}, status=400)
+    try:
+        provider_id = str(payload["id"])
+        provider_status = str(payload.get("paymentStatus") or payload.get("status") or "")
+        if not provider_status:
+            raise KeyError("paymentStatus")
+        event_id = f"maya:{provider_id}:{provider_status}"
+    except (KeyError, TypeError):
+        return JsonResponse({"error": "Invalid webhook payload."}, status=400)
     try:
         event_row, created = PaymentWebhookEvent.objects.get_or_create(event_id=event_id,
-            defaults={"event_type": event_type, "payload_sha256": hashlib.sha256(request.body).hexdigest()})
+            defaults={"event_type": provider_status, "payload_sha256": hashlib.sha256(request.body).hexdigest()})
     except IntegrityError:
         event_row = PaymentWebhookEvent.objects.get(event_id=event_id)
         created = False
     if not created and event_row.processing_status == "processed":
         return JsonResponse({"ok": True, "duplicate": True})
-    if event_type != "checkout_session.payment.paid":
+    if provider_status not in ("PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"):
         PaymentWebhookEvent.objects.filter(pk=event_row.pk).update(processing_status="processed", processed_at=timezone.now())
         return JsonResponse({"ok": True, "ignored": True})
     try:
+        _, api_base = _maya_mode_config()
+        secret_key = os.getenv("MAYA_SECRET_KEY", "")
+        if not secret_key:
+            return JsonResponse({"error": "Maya payment verification is not configured."}, status=503)
+        # The signed webhook is the trigger. Retrieve the canonical payment
+        # record from Maya before any local financial state transition.
+        verified_response = requests.get(
+            f"{api_base}/payments/v1/payments/{provider_id}", auth=(secret_key, ""), timeout=20
+        )
+        verified_response.raise_for_status()
+        verified = verified_response.json()
+        if not isinstance(verified, dict) or str(verified.get("id")) != provider_id:
+            raise ValueError("Maya payment retrieval did not match webhook ID.")
+        verified_status = str(verified.get("paymentStatus") or verified.get("status") or "")
+        if verified_status != provider_status:
+            raise ValueError("Maya retrieved status did not match webhook status.")
         with transaction.atomic():
             event_row = PaymentWebhookEvent.objects.select_for_update().get(pk=event_row.pk)
             if event_row.processing_status == "processed":
                 return JsonResponse({"ok": True, "duplicate": True})
-            session = attrs["data"]
-            session_attrs = session["attributes"]
-            payment = Payment.objects.select_for_update().select_related("schedule").get(
-                Q(paymongo_checkout_id=session["id"]) | Q(reference_number=session_attrs["reference_number"]), method="paymongo")
-            paid_attempts = [p for p in session_attrs.get("payments", []) if p.get("attributes", {}).get("status") == "paid"]
-            if not paid_attempts:
-                raise ValueError("No paid PayMongo payment attempt was present.")
-            attempt = paid_attempts[0]
-            attempt_attrs = attempt.get("attributes", {})
-            expected_cents = int((payment.amount * 100).quantize(Decimal("1")))
-            verified_amount = attempt_attrs.get("net_amount", attempt_attrs.get("amount", -1))
-            if session_attrs.get("reference_number") != payment.reference_number or attempt_attrs.get("currency") != "PHP" or int(verified_amount) != expected_cents:
-                raise ValueError("PayMongo session reference, amount, or currency did not match the pending payment.")
-            if payment.paymongo_checkout_id and payment.paymongo_checkout_id != session["id"]:
-                raise ValueError("PayMongo checkout ID mismatch.")
-            mark_payment_paid(payment, provider_payment_id=attempt.get("id"))
+            provider_reference = verified.get("requestReferenceNumber")
+            payment_query = Payment.objects.select_for_update().select_related("schedule").filter(method="maya")
+            payment = payment_query.filter(maya_payment_id=provider_id).first()
+            if payment is None and provider_reference:
+                payment = payment_query.filter(reference_number=provider_reference).first()
+            if payment is None:
+                raise Payment.DoesNotExist
+            if payment.maya_payment_id and payment.maya_payment_id != provider_id:
+                raise ValueError("Maya payment ID does not match the stored checkout.")
+            amount = Decimal(str(verified.get("amount", "-1")))
+            if (provider_reference and provider_reference != payment.reference_number) or \
+                    str(verified.get("currency", "")).upper() != "PHP" or amount != payment.amount:
+                raise ValueError("Maya payment reference, amount, or currency did not match the pending payment.")
+            if provider_status == "PAYMENT_SUCCESS":
+                if verified.get("isPaid") is not True or payload.get("isPaid") is not True:
+                    raise ValueError("Maya payment is not confirmed paid.")
+                if not payment.maya_payment_id:
+                    payment.maya_payment_id = provider_id
+                    payment.save(update_fields=("maya_payment_id", "updated_at"))
+                mark_payment_paid(payment, provider_payment_id=provider_id)
+            elif payment.status == "pending":
+                if not payment.maya_payment_id:
+                    payment.maya_payment_id = provider_id
+                payment.status = {"PAYMENT_FAILED": "failed", "PAYMENT_EXPIRED": "expired",
+                                  "PAYMENT_CANCELLED": "cancelled"}[provider_status]
+                payment.save(update_fields=("maya_payment_id", "status", "updated_at"))
             event_row.processing_status = "processed"
             event_row.processed_at = timezone.now()
             event_row.save(update_fields=("processing_status", "processed_at"))
     except Payment.DoesNotExist:
         PaymentWebhookEvent.objects.filter(event_id=event_id).update(processing_status="failed", error_message="No matching payment.")
         return JsonResponse({"error": "No matching pending payment."}, status=404)
-    except (ValueError, KeyError, TypeError, IntegrityError) as exc:
+    except (ValueError, KeyError, TypeError, IntegrityError, requests.RequestException) as exc:
         PaymentWebhookEvent.objects.filter(event_id=event_id).update(processing_status="failed", error_message=str(exc)[:300])
         return JsonResponse({"error": "Webhook payment verification failed."}, status=400)
     return JsonResponse({"ok": True})

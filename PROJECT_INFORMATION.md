@@ -11,7 +11,7 @@ This document summarizes the current code and the project materials available in
 
 **Official project name:** Staybnb Real Estate (also referred to as Staybnb Real Estate Accommodation Finder). **Verified** in `DESIGN.md`, `README.md`, and the UI.
 
-**What it does:** Staybnb is a web marketplace for finding rental accommodations. Visitors and seekers browse active properties, compare prices, photos, facilities, rooms and locations, contact a property team, and request a stay. Owners and authorized staff maintain listings and handle inquiries/booking requests. Admins manage accounts and system-wide data. Approved bookings require one full-rent move-in payment through cash or PayMongo hosted checkout.
+**What it does:** Staybnb is a web marketplace for finding rental accommodations. Visitors and seekers browse active properties, compare prices, photos, facilities, rooms and locations, contact a property team, and request a stay. Owners and authorized staff maintain listings and handle inquiries/booking requests. Admins manage accounts and system-wide data. Approved bookings require one full-rent move-in payment through cash or Maya Checkout hosted checkout.
 
 **Project framing:** The implemented problem is the fragmented process of finding a place, judging its location and information, and communicating with its property team. This phrasing is derived from the product and website copy; no separate formal thesis problem-statement document was found in the inspected root files.
 
@@ -52,7 +52,7 @@ The following are product objectives derived from current behavior, not a separa
 - Seeker booking requests for a room or without a selected room; owners/admins approve or decline.
 - Owner/admin/staff dashboards, role-based data scope, staff permissions, room management and staff assignments.
 - Accommodation/room rental rates by day, week or month; server-calculated totals and move-in payment records.
-- Cash payment requests and confirmation; PayMongo hosted checkout and signed webhook handling.
+- Cash payment requests and confirmation; Maya Checkout hosted checkout and signed webhook handling.
 - Session-cookie authentication, CSRF protection, PostgreSQL schema/migrations, media uploads.
 
 ### Delimitation and implementation caveats
@@ -70,7 +70,7 @@ The following are product objectives derived from current behavior, not a separa
 | Role | Responsibilities and access | Restrictions / implementation |
 |---|---|---|
 | Visitor | Browse home, search active properties, view public details, photos and reviews, send an inquiry. | No dashboard access and cannot book or submit a verified review. Django sessions still identify an anonymous request. |
-| Seeker | Register/sign in, search/view, send inquiries, request a booking, view own move-in payments/history/receipts, make cash or PayMongo payment, review an eligible completed stay. | Cannot manage property data or approve bookings. Payment endpoints scope to the authenticated tenant's approved booking and stop accepting payment after move-in. |
+| Seeker | Register/sign in, search/view, send inquiries, request a booking, view own move-in payments/history/receipts, make cash or Maya Checkout payment, review an eligible completed stay. | Cannot manage property data or approve bookings. Payment endpoints scope to the authenticated tenant's approved booking and stop accepting payment after move-in. |
 | Owner | Manage owned accommodations, rooms, photos, rental rates, assigned staff, inquiries and booking decisions; view/confirm own property payments. | Server checks ownership through `permissions_for()` and property-scoped queries. Cannot act on other owners’ data. |
 | Staff | Work only on assigned properties, see scoped dashboard requests/payments, edit details/location when granted, confirm cash only when explicitly granted. | `manage` is always false for staff. They cannot create/delete properties, delete rooms, or decide bookings. Permission codes are `edit_details`, `edit_location`, and `confirm_cash_payments`. |
 | Admin | System-wide property access, account/user management, staff and booking administration, payment oversight. | Sensitive actions remain on Django endpoints; hiding a React tab is not authorization. |
@@ -90,7 +90,7 @@ The following are product objectives derived from current behavior, not a separa
 - Booking status includes `cancelled`; owner/admin can cancel a still-pending request. Later decisions on a non-pending request return a conflict. No seeker-facing booking-cancel route is registered.
 - Daily/weekly/monthly pricing and one full-rent move-in payment based on approved booking snapshots.
 - Cash remains pending until an authorized person confirms receipt; successful payments create a receipt.
-- PayMongo hosted checkout session creation and webhook processing with signature, amount, currency, reference, mode, locking and idempotency checks in source.
+- Maya Checkout hosted checkout session creation and webhook processing with signature, amount, currency, reference, mode, locking and idempotency checks in source.
 - Admin account management; owner-managed staff assignments and per-property permission rows.
 
 ### Not implemented or not verified
@@ -99,7 +99,7 @@ The following are product objectives derived from current behavior, not a separa
 - **Automated notifications:** not found.
 - **Scheduled overdue/checkout worker:** not found; status refresh is lazy.
 - **Relevance ranking:** “relevant” sorts by newest; there is no relevance algorithm for individual reviews.
-- **Live PayMongo production account:** secret values in local `.env` were intentionally not read. The example file shows test-mode configuration placeholders. No transaction or live webhook delivery could be verified in this review.
+- **Maya account and webhooks:** Maya API key values in local `.env` were intentionally not read. The example file contains empty placeholders. The user has confirmed they can provide keys locally but has not yet confirmed dashboard webhook setup or signing-key access. No real checkout or webhook delivery has been verified.
 - **Cross-browser account favorites:** gallery favorites use browser `localStorage`, not a server-side favorite model.
 - **Analytics/report exports:** admin overview exposes counts/recent account summaries; no report export or analytics pipeline was found.
 
@@ -113,7 +113,7 @@ The following are product objectives derived from current behavior, not a separa
 | Image gallery/management | `PropertyImage` stores media path and metadata; files go through Django `default_storage` under media. Owners and appropriately authorized staff can upload/update/delete. Gallery categories/counts derive from image rows. | Owner/staff manage; public view. Room images use optional `room` FK while retaining the accommodation FK. |
 | Booking lifecycle | Seeker request uses server rental pricing and snapshots; owner/admin decision is transactional. For a room, approval locks/checks availability, occupies it, declines competing pending requests and creates the move-in payment. | Seeker, owner, admin; depends on room status, rates, booking and the move-in payment. Staff cannot decide. |
 | Rental pricing | Owner/authorized detail staff maintain active rates for property or room by period and minimum duration. | Owner/staff; serializer ensures selected room belongs to the accommodation. |
-| Payment and receipt | Payment rows link tenant, booking and the internal move-in payment record. Cash awaits manual confirmation; PayMongo state changes after signed webhook. Paid transition marks the move-in payment paid and creates one receipt. | Seeker and scoped property team/admin; depends on the approved booking and payment permissions. |
+| Payment and receipt | Payment rows link tenant, booking and the internal move-in payment record. Cash awaits manual confirmation; Maya Checkout state changes after signed webhook. Paid transition marks the move-in payment paid and creates one receipt. | Seeker and scoped property team/admin; depends on the approved booking and payment permissions. |
 | Reviews | Review records link one-to-one to Booking; backend checks completed approved booking ownership. Summary endpoint computes dynamic values; feedback is one per user/property. | Public read; seeker submit/edit/delete own review. Owner/staff read only. |
 | Dashboard | `DashboardPage` loads role-scoped data and composes Overview, accommodations/editor, requests, staff access, user/system management and payment management. Current worktree UI also includes request/payment filters, detail modals, status badges, payment summaries and transaction history. | Admin/owner/staff; endpoint scope enforced server side. |
 
@@ -133,8 +133,8 @@ The following are product objectives derived from current behavior, not a separa
 2. Django checks seeker role, property, date, period, quantity, room availability and configured rate. It calculates the total and stores a rent/rental snapshot; the client’s displayed estimate is not authoritative.
 3. Owner/admin approves or declines. Approval is transactional; a room must still be available. Approval creates one full-rent move-in payment due the day before move-in.
 4. The seeker dashboard displays the full amount, due date, paid/remaining balance, and history. The server makes the payment payable only while the booking is approved, unpaid, and the move-in date has not passed.
-5. Cash selection creates a pending payment; an owner/admin/authorized staff member verifies cash. PayMongo selection creates/reuses a hosted checkout session. Return URLs do not mark a payment paid.
-6. Signed PayMongo webhook validates event/payment details and idempotency, then transitions payment and move-in payment state and issues receipt. The UI reads current state from `/api/payments/`.
+5. Cash selection creates a pending payment; an owner/admin/authorized staff member verifies cash. Maya Checkout selection creates/reuses a hosted checkout session. Return URLs do not mark a payment paid.
+6. Signed Maya Checkout webhook validates event/payment details and idempotency, then transitions payment and move-in payment state and issues receipt. The UI reads current state from `/api/payments/`.
 
 ### Owner/staff operations
 
@@ -164,13 +164,13 @@ Admin dashboard uses `/api/dashboard/users/` for account creation/role/active ch
 | React Router 7 | Routes, links, query parameters and route IDs. |
 | Vite 6 / React plugin | Dev server/build; proxies `/api`, `/media`, `/static` to Django in development. |
 | Leaflet 1.9 / React Leaflet 5 | Interactive map markers, popups, pin selection; tiles from OpenStreetMap. |
-| `requests` | Django-to-PayMongo HTTP calls. |
+| `requests` | Django-to-Maya Checkout HTTP calls. |
 | `dj-database-url`, `python-dotenv` | Database URL parsing and root `.env` loading. |
 | Handwritten CSS | Global tokens in `frontend/src/app.css`; component/page styles colocated. |
-| PayMongo | Confirmed intended/implemented hosted checkout integration. Operational credentials and live account methods are unverified. |
+| Maya Checkout | Confirmed intended/implemented hosted checkout integration. Operational credentials and live account methods are unverified. |
 | Deployment/hosting | Unknown. README gives general Django/static/media/PostgreSQL guidance only. |
 
-There is no TypeScript, Tailwind, Bootstrap, frontend state library, frontend database driver, JWT auth, or PayMongo browser SDK. `folium` is listed in `requirements.txt` but current map rendering uses Leaflet; it appears unused.
+There is no TypeScript, Tailwind, Bootstrap, frontend state library, frontend database driver, JWT auth, or Maya Checkout browser SDK. `folium` is listed in `requirements.txt` but current map rendering uses Leaflet; it appears unused.
 
 ## 12. Database Design
 
@@ -240,8 +240,8 @@ flowchart LR
   Browser -->|Leaflet tiles| OSM[OpenStreetMap tile service]
   Django -->|ORM + migrations| PG[(PostgreSQL)]
   Django -->|default_storage media paths| Media[(instance/media or configured storage)]
-  Django -->|hosted checkout API| PayMongo[PayMongo]
-  PayMongo -->|signed webhook| Django
+  Django -->|hosted checkout API| Maya Checkout[Maya Checkout]
+  Maya Checkout -->|signed webhook| Django
 ```
 
 In local development Vite proxies API/media/static paths to Django. In production, a reverse proxy/web server must serve the React build, route `/api/` to Django, and serve persistent media/static storage. No direct browser-to-database connection exists.
@@ -309,15 +309,15 @@ All paths below are prefixed `/api/`. Full route registrations are in `backend/c
 | `GET,POST /dashboard/requests/` | Read scoped booking/inquiry queue; owners/admins decide bookings, authorized role updates inquiry status. |
 | `GET,POST,PATCH /dashboard/users/`, `GET /dashboard/system/` | Admin account management and system counts. |
 | `GET /payments/`, `GET /payments/<payment_id>/` | Seeker move-in payment/history and authorized payment detail. |
-| `POST /payments/bookings/<id>/cash/`, `POST /payments/bookings/<id>/paymongo/` | Create/reuse payment for the booking's full move-in payment; server determines amount. |
-| `POST /payments/<id>/cash-confirm/`, `POST /payments/<id>/expire/` | Authorized cash verification; tenant-expired checkout flow. |
+| `POST /payments/bookings/<id>/cash/`, `POST /payments/bookings/<id>/maya/` | Create/reuse payment for the booking's full move-in payment; server determines amount. |
+| `POST /payments/<id>/cash-confirm/`, `POST /payments/<id>/cancel/` | Authorized cash verification; tenant cancellation through Maya. |
 | `GET /payments/<id>/receipt/` | Authorized receipt view/download, only for paid payment. |
 | `GET /dashboard/payments/` | Owner/admin aggregates; staff scoped to assignments and payment permission. |
-| `POST /webhooks/paymongo/` | PayMongo callback; validates signature/event/transaction and processes idempotently. |
+| `POST /webhooks/maya/` | Maya Checkout callback; validates signature/event/transaction and processes idempotently. |
 
 **Map integration:** `LocationMap.jsx` and `LocationPicker.jsx` use React Leaflet and `https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`. Property coordinates come from owner/team input and are stored as accommodation latitude/longitude. The latest current default is `[10.268, 123.79]`, zoom `13`; normal panning/zooming is enabled. No `fitBounds()` or `setView()` override is present in the current map source.
 
-**Payment integration:** PayMongo credentials are read in Django settings from environment variables. The frontend does not hold the secret key. In test configuration, enable requested method types such as `gcash`, `qrph`, and `card` in PayMongo account. The webhook, not the hosted-checkout return URL, is the source of truth for paid status.
+**Payment integration:** Maya Checkout public/secret credentials and two environment-specific webhook public keys are read in Django from environment variables. The frontend does not hold the secret key. `MAYA_MODE` explicitly selects sandbox or production; Maya keys use `pk-`/`sk-` formats that alone do not establish environment. Payment methods available in hosted checkout depend on the Maya merchant account configuration. A valid signed webhook or server-side Maya status retrieval, not the hosted-checkout return URL, is required before paid status.
 
 ## 15. User Interface and Design
 
@@ -347,14 +347,14 @@ Dashboard-specific current files include `Overview.jsx` (summary cards, availabi
 - Passwords use Django hashing/validators; `core.auth.LegacyCompatibleBackend` supports legacy Werkzeug hashes and upgrades on successful login (per `PROJECT_GUIDE.txt` and source).
 - DRF defaults to `AllowAny`, so endpoint decorators opt into `IsAuthenticated` where appropriate. Do not infer an endpoint is protected from UI routing alone.
 - Property/team access is checked server-side using role, ownership, assignment and explicit permission codes.
-- Payment amount is determined by the server; staff confirmation and PayMongo webhooks are separately verified.
+- Payment amount is determined by the server; staff confirmation and Maya Checkout webhooks are separately verified.
 - Payment references are unique, state transitions are transactional, and duplicate webhook events are tracked.
 - Uploaded image extension and 4 MB file-size limits are checked. Files are not stored in the relational DB.
-- Production must set `DEBUG=false`, strong `SECRET_KEY`, valid `ALLOWED_HOSTS`, HTTPS, secure persistent media and a public HTTPS webhook. Never expose PayMongo secret/webhook keys in React or commit `.env`.
+- Production must set `DEBUG=false`, strong `SECRET_KEY`, valid `ALLOWED_HOSTS`, HTTPS, secure persistent media and a public HTTPS webhook. Never expose Maya Checkout secret/webhook keys in React or commit `.env`.
 
 ## 17. Project Status and Progress
 
-**Implemented in source:** PostgreSQL-only settings, role-based UI/API, property/room/booking lifecycle, multi-photo gallery, rates/move-in payments, reviews, payments/PayMongo logic, and warm earthy design.
+**Implemented in source:** PostgreSQL-only settings, role-based UI/API, property/room/booking lifecycle, multi-photo gallery, rates/move-in payments, reviews, payments/Maya Checkout logic, and warm earthy design.
 
 **Recent conversation decisions reflected in the worktree:** multiple property photos and rent snapshots; applied database constraints/indexes; no-gradient design; listing-card image presentation; Minglanilla default map and service area; current map defaults at 10.268/123.79 zoom 13. These are distinguished from independently tested production behavior.
 
@@ -364,16 +364,16 @@ The current worktree also contains an untracked `backend/core/migrations/0011_re
 
 **Verification available from this review:** Django model-state command reported `No changes detected`, but warned that it could not connect to PostgreSQL on `127.0.0.1:5432`; therefore migration history/data are unverified. A prior Django system check and frontend builds completed successfully during recent tasks. Build output has warned about static-image references left for runtime and a large JS chunk; it still completes.
 
-**User-reported incident (not diagnosed here):** the user previously showed a PayMongo QRPh success screen while the tenant page still displayed the payment as unpaid. The source architecture requires the webhook to mark the payment and move-in payment record paid; the success return screen alone intentionally does not. Without PostgreSQL/API/webhook logs and the relevant payment rows, the cause and resolution of that specific incident remain unknown.
+**Historical provider incident (not diagnosed here):** before the online provider change, the user showed a QRPh success screen while the tenant page still displayed the payment as unpaid. The current Maya flow requires a signature-verified webhook and provider status retrieval before marking the payment and move-in schedule paid; the browser return alone intentionally does not. Without the historical database rows and provider/webhook logs, the earlier discrepancy's cause remains unknown.
 
 ## 18. Missing Requirements, Conflicts, and Risks
 
 1. **Exact service-area boundary:** city string plus rectangular coordinate envelope is not a true Minglanilla municipal polygon. Add a versioned authoritative polygon source, validate every submitted pin with point-in-polygon on the backend, use the same data for marker filters, and document its provenance/license. This is the highest-priority delimitation gap.
 2. **Seed data mismatch:** `seed_demo.py` populates out-of-area Cebu properties. Align demo fixtures with Minglanilla and create in-scope pins before demos/tests.
 3. **Database runtime and engine enforcement unknown:** PostgreSQL server/database, applied migrations, production records and backups could not be inspected in this environment. In addition, `DATABASE_URL` currently accepts a SQLite scheme, contrary to the stated PostgreSQL-only rule. Enforce the parsed backend vendor as PostgreSQL and confirm the selected local engine before deployment/schema claims.
-4. **PayMongo account/webhook unknown:** code paths and environment variable names exist, but credentials, enabled channels, configured webhook, provider logs, and live/test transaction behavior are unverified. The reported QRPh/payment discrepancy needs a trace from payment row → webhook event row → move-in payment row and Django logs.
+4. **Maya Checkout account/webhook setup pending:** Maya API credentials are held outside the repository and were not inspected. The user still needs to confirm webhook dashboard access and obtain the two environment-specific signing public keys. Enabled payment methods, provider logs, and sandbox/production transaction behavior remain unverified.
 5. **Lazy schedule state:** overdue calculation only happens on reads; a user who does not open a dashboard may not see an updated status until next read. A scheduled worker and retry/monitoring policy are future work.
-6. **No active checkout expiry worker:** code supports explicit checkout expiration, but abandoned sessions need scheduled reconciliation.
+6. **No active checkout expiry worker:** tenants can explicitly cancel a pending Maya payment. Checkout sessions are time-limited, but missed expiry notifications and abandoned sessions need scheduled reconciliation.
 7. **Review summary language:** “AI-style” was requested but actual implementation is deterministic aggregation and review excerpts, not AI. This is safer and avoids invented reviews; describe it as data-derived summary unless an AI requirement is separately approved.
 8. **Individual review relevance:** “relevant” is newest-first, not a ranking based on helpfulness/quality.
 9. **Photo API duplication:** both legacy dashboard photo routes and DRF property image routes coexist. Their validation/serialization differ (for example, the DRF endpoint supports room assignment). Preserve compatibility but converge carefully to one canonical route after frontend migration.
@@ -387,13 +387,13 @@ The current worktree also contains an untracked `backend/core/migrations/0011_re
 
 **Next:** add scheduled jobs for overdue move-in payments and checkout reconciliation; log/alert on payment event failures; document backup/restore and retention; decide review relevance ranking and display-name policy; consolidate photo API behavior; measure PostgreSQL search before enabling trigram indexes; run browser checks at desktop/tablet/mobile sizes and accessibility review.
 
-**Before defense/deployment:** replace demo credentials, configure HTTPS and production secrets, validate PayMongo test mode end-to-end with a real webhook, confirm map tile attribution/network expectations, and ensure the uploaded-media directory survives deployments.
+**Before defense/deployment:** replace demo credentials, configure HTTPS and production secrets, validate Maya Checkout test mode end-to-end with a real webhook, confirm map tile attribution/network expectations, and ensure the uploaded-media directory survives deployments.
 
 ## 20. Complete Project Summary
 
-Staybnb is a Django + React rental accommodation marketplace backed by PostgreSQL. Its core flow connects public property discovery to owner/team listing management, seeker inquiries and booking requests, owner/admin booking decisions, booking-derived move-in payments, cash/PayMongo payments, receipts and reviews from completed stays. The frontend uses session/CSRF-aware same-origin API calls; Django owns validation, authorization, pricing, database operations and payment state. Uploaded photos are files in media storage with metadata in PostgreSQL. Leaflet displays owner-entered coordinates on OpenStreetMap tiles.
+Staybnb is a Django + React rental accommodation marketplace backed by PostgreSQL. Its core flow connects public property discovery to owner/team listing management, seeker inquiries and booking requests, owner/admin booking decisions, booking-derived move-in payments, cash/Maya Checkout payments, receipts and reviews from completed stays. The frontend uses session/CSRF-aware same-origin API calls; Django owns validation, authorization, pricing, database operations and payment state. Uploaded photos are files in media storage with metadata in PostgreSQL. Leaflet displays owner-entered coordinates on OpenStreetMap tiles.
 
-The strongest architectural decisions are server-side permission checks, booking price snapshots, transactional room approval, move-in payment/payment separation, PayMongo webhook verification, relational constraints, and session/CSRF auth. Key follow-up items are exact Minglanilla polygon enforcement, correcting out-of-area demo fixtures, runtime PostgreSQL/PayMongo verification, and scheduled reconciliation of overdue/expired payment state.
+The strongest architectural decisions are server-side permission checks, booking price snapshots, transactional room approval, move-in payment/payment separation, Maya Checkout webhook verification, relational constraints, and session/CSRF auth. Key follow-up items are exact Minglanilla polygon enforcement, correcting out-of-area demo fixtures, runtime PostgreSQL/Maya Checkout verification, and scheduled reconciliation of overdue/expired payment state.
 
 ### Source and evidence index
 
@@ -405,4 +405,4 @@ The strongest architectural decisions are server-side permission checks, booking
 - **Demo fixture:** `backend/core/management/commands/seed_demo.py`.
 - **Verification/tests:** `backend/core/tests.py`; frontend currently defines only `dev`, `build`, and `preview` scripts.
 - **Current worktree additions:** migration `backend/core/migrations/0011_remove_booking_booking_status_valid_and_more.py`, component `frontend/src/components/dashboard/StatusBadge.jsx`, and modified payment/dashboard source/tests; some are not tracked yet.
-- **Conversation decisions:** user requests in this Staybnb thread, including warm earthy palette, multi-photo support, booking snapshots, move-in payment/cash/PayMongo requirements, and Minglanilla-only scope. Screenshots are visual/incident references, not evidence of backend state.
+- **Conversation decisions:** user requests in this Staybnb thread, including warm earthy palette, multi-photo support, booking snapshots, move-in payment/cash/Maya Checkout requirements, and Minglanilla-only scope. Screenshots are visual/incident references, not evidence of backend state.
