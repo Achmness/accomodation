@@ -38,6 +38,12 @@ const ICONS = {
       <path d="M8 3v4M16 3v4M3.5 10h17" />
     </>
   ),
+  payments: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+      <path d="M3 10h18M7 15h3" />
+    </>
+  ),
   bell: (
     <>
       <path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-2 6h16s-2-1-2-6" />
@@ -247,6 +253,10 @@ function Header({ user, onLogout }) {
                     <Link role="menuitem" to={accountPath("bookings")}>
                       <MenuIcon name="calendar" />
                       <span>Bookings</span>
+                    </Link>
+                    <Link role="menuitem" to={accountPath("payments")}>
+                      <MenuIcon name="payments" />
+                      <span>Rental Payments</span>
                     </Link>
                     <Link role="menuitem" to={accountPath("notifications")}>
                       <MenuIcon name="bell" />

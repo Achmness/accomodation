@@ -180,7 +180,7 @@
 .seeker-main {
   min-width: 0;
   max-width: 100%;
-  padding: 1.5rem clamp(1rem, 3vw, 2.8rem) 3rem;
+  padding: 2.5rem clamp(1rem, 3vw, 2.8rem) 3rem;
 }
 
 .seeker-view {
@@ -188,6 +188,7 @@
   gap: 2rem;
   max-width: 1120px;
   min-width: 0;
+  padding: 0;
 }
 
 .seeker-view > *,
@@ -255,6 +256,7 @@
 .seeker-section {
   display: grid;
   gap: 1rem;
+  padding: 0;
 }
 
 .seeker-section-head {
