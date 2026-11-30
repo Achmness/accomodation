@@ -412,9 +412,6 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
             <LogoMark />
             <span>Staybnb</span>
           </Link>
-          <Link to="/" className="seeker-back">
-            ← Back to site
-          </Link>
         </div>
 
         <nav className="seeker-nav" aria-label="Seeker dashboard sections">
@@ -802,7 +799,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
         )}
 
         {tab === "payments" && (
-          <section className="seeker-view">
+          <section className="seeker-view seeker-view--payments">
             <ViewHead
               eyebrow="Payments"
               title="Rental payments"

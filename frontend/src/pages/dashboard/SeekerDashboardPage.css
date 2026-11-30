@@ -191,6 +191,10 @@
   padding: 0;
 }
 
+.seeker-view--payments {
+  gap: 0.75rem;
+}
+
 .seeker-view > *,
 .seeker-section,
 .seeker-section-head,

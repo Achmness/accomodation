@@ -94,7 +94,9 @@ export default function DashboardLayout({
       ? "Administrator"
       : user.role === "owner"
         ? "Property owner"
-        : "Property management";
+        : user.role === "staff"
+          ? "Property Management"
+          : "Seeker"
 
   return (
     <div className={`dash role-${user.role}`}>
