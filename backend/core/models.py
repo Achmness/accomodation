@@ -309,7 +309,7 @@ class PaymentSchedule(models.Model):
 
 
 class Payment(models.Model):
-    METHOD_CHOICES = [(value, value.replace("_", " ").title()) for value in ("cash", "maya", "legacy_online")]
+    METHOD_CHOICES = [(value, value.replace("_", " ").title()) for value in ("cash", "maya", "xendit", "legacy_online")]
     STATUS_CHOICES = [(value, value.title()) for value in ("pending", "paid", "failed", "expired", "cancelled", "refunded")]
     booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name="payments")
     schedule = models.ForeignKey(PaymentSchedule, on_delete=models.PROTECT, related_name="payments")
@@ -322,6 +322,8 @@ class Payment(models.Model):
     legacy_online_checkout_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
     legacy_online_payment_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
     maya_payment_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
+    xendit_session_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
+    xendit_payment_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
     checkout_url = models.URLField(max_length=500, blank=True, default="")
     verified_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="verified_payments")
     paid_at = models.DateTimeField(null=True, blank=True)
@@ -331,7 +333,7 @@ class Payment(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(condition=Q(amount__gt=0), name="payment_amount_positive"),
-            models.CheckConstraint(condition=Q(method__in=("cash", "maya", "legacy_online")), name="payment_method_valid"),
+            models.CheckConstraint(condition=Q(method__in=("cash", "maya", "xendit", "legacy_online")), name="payment_method_valid"),
             models.CheckConstraint(condition=Q(status__in=("pending", "paid", "failed", "expired", "cancelled", "refunded")), name="payment_status_valid"),
             models.UniqueConstraint(fields=("schedule",), condition=Q(status="pending"), name="unique_pending_schedule_payment"),
             models.UniqueConstraint(fields=("schedule",), condition=Q(status="paid"), name="unique_paid_schedule_payment"),

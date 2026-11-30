@@ -152,30 +152,19 @@ API because PostgreSQL CHECK constraints cannot safely aggregate related rows.
 The migration preserves existing booking statuses; automatic conflict handling
 applies to approvals after migration.
 
-## Online payment provider migration
+## Online payment provider history and Xendit schema
 
-Migration `0017_replace_paymongo_with_maya.py` leaves all applied migrations
-unchanged. It renames the two former provider-ID columns to
-`legacy_online_checkout_id` and `legacy_online_payment_id`, retaining their
-values, and converts existing `Payment.method="paymongo"` records to
-`legacy_online`. It adds a nullable unique `maya_payment_id`, permits the
-`maya` and `legacy_online` payment methods, and adds the `cancelled` payment
-status. Existing payment amounts, references, status history, receipts, booking
-foreign keys, and payment schedule links are preserved. The data migration has
-a reverse operation for the previous method value.
+Migration `0017_replace_paymongo_with_maya.py` is historical and remains unchanged. It preserves the original PayMongo provider identifiers in `legacy_online_checkout_id` and `legacy_online_payment_id`, converts older PayMongo method values to `legacy_online`, and adds Maya compatibility fields. Existing amounts, references, statuses, receipts, booking foreign keys, and schedule links remain as stored.
 
-New Maya transactions remain ordinary `Payment` rows linked to their existing
-`Booking` and `PaymentSchedule`; no parallel Maya-specific ledger is created.
-The returned Maya `checkoutId` is stored as `maya_payment_id`, while receipts
-remain one-to-one with successful Payment rows. `PaymentWebhookEvent` continues
-to store provider event idempotency keys and processing results.
+Migration `0018_xendit_payment_session.py` is additive. It adds nullable unique `xendit_session_id` and `xendit_payment_id` fields, permits the new `xendit` method in the method constraint, and retains `cash`, `maya`, and `legacy_online` for historical rows. It does not update or delete existing records. `Payment` continues to link to the same `Booking`, `PaymentSchedule`, and tenant rows; `PaymentReceipt` and `PaymentWebhookEvent` remain the shared ledger/idempotency tables.
 
-Before deploying, configure `MAYA_MODE`, the public and secret API keys, and
-both webhook signature public keys for the same Maya environment. Do not edit
-the real `.env` using repository automation or place credentials in source.
-Apply the new migration during a backed-up deployment using
-`python backend/manage.py migrate`; the migration only renames/populates
-provider metadata and expands the accepted method/status values.
+New online checkouts use Xendit Payment Sessions (`PAYMENT_LINK`, country `PH`, currency `PHP`). The Xendit Session ID is saved in `Payment.xendit_session_id`, and the underlying verified Payment ID is saved in `Payment.xendit_payment_id`. The server verifies the Xendit callback token, fetches the canonical Session and underlying Payment, checks status/reference/currency/amount, locks affected payment rows, updates the schedule, and creates a receipt only after the Payment API reports `SUCCEEDED`. Duplicate session webhooks are keyed in the existing `PaymentWebhookEvent` table. Xendit Test/Live configuration uses `XENDIT_MODE`, `XENDIT_SECRET_KEY`, and a mode-specific `XENDIT_WEBHOOK_TOKEN`; the local example file contains placeholders only.
+
+Legacy Maya code is retained only to allow already pending Maya records to be reconciled or canceled; no new Maya checkout can be created. The PayMongo/Maya migration history remains intentionally visible in the migration directory and must not be edited. See `FEATURE_IMPLEMENTATION.md` for Xendit Test Mode dashboard and webhook setup. Apply the additive schema migration using:
+
+```powershell
+.\.venv\Scripts\python.exe backend\manage.py migrate
+```
 
 ## Files involved
 

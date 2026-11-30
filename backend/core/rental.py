@@ -61,7 +61,9 @@ def mark_payment_paid(payment, verified_by=None, provider_payment_id=None):
     payment.verified_by = verified_by
     if provider_payment_id and payment.method == "maya":
         payment.maya_payment_id = provider_payment_id
-    payment.save(update_fields=("status", "paid_at", "verified_by", "maya_payment_id", "updated_at"))
+    if provider_payment_id and payment.method == "xendit":
+        payment.xendit_payment_id = provider_payment_id
+    payment.save(update_fields=("status", "paid_at", "verified_by", "maya_payment_id", "xendit_payment_id", "updated_at"))
     schedule = PaymentSchedule.objects.select_for_update().get(pk=payment.schedule_id)
     if schedule.status != "paid":
         schedule.status = "paid"

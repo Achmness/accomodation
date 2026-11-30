@@ -10,13 +10,13 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(0);
   const load = () => {
-    const returnedFromMaya = new URLSearchParams(window.location.search).get("payment") === "return";
-    return api(`/api/payments/${returnedFromMaya ? "?refresh_maya=1" : ""}`)
+    const returnedFromOnlinePayment = new URLSearchParams(window.location.search).get("payment") === "return";
+    return api(`/api/payments/${returnedFromOnlinePayment ? "?refresh_online=1" : ""}`)
       .then((payload) => {
         setData({
           bookings: Array.isArray(payload?.bookings) ? payload.bookings : [],
           payments: Array.isArray(payload?.payments) ? payload.payments : [],
-          mayaVerificationPending: Boolean(payload?.maya_verification_pending),
+          xenditVerificationPending: Boolean(payload?.xendit_verification_pending),
         });
         setError("");
       })
@@ -64,7 +64,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
         method: "POST",
         body: {},
       });
-      if (method === "maya") {
+      if (method === "xendit") {
         if (!result.checkout_url) {
           setError(
             result.message ||
@@ -107,10 +107,10 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
     >
       {!embedded && <h1>Rental payments</h1>}
       {error && <p role="status">{error}</p>}
-      {data.mayaVerificationPending &&
+      {data.xenditVerificationPending &&
         new URLSearchParams(window.location.search).get("payment") === "return" && (
           <p className="notice" role="status">
-            We are still verifying your Maya payment. Your booking will show as paid only after Maya confirms the transaction.
+            We are still verifying your Xendit payment. Your booking will show as paid only after Xendit confirms the transaction.
           </p>
         )}
       {data.bookings.map((booking) => {
@@ -149,7 +149,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                     <button
                       className="btn btn-dark btn-sm"
                       disabled={busy === booking.id}
-                      onClick={() => pay(booking, "maya")}
+                      onClick={() => pay(booking, "xendit")}
                     >
                       Pay online
                     </button>
@@ -177,14 +177,14 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
               {payment.reference_number} · {payment.property}
             </span>
             <span>
-              {money(payment.amount)} · {payment.method} · {payment.status}
+              {money(payment.amount)} · {payment.method === "maya" ? "Maya (legacy)" : payment.method === "xendit" ? "Xendit" : payment.method === "legacy_online" ? "Legacy online" : "Cash"} · {payment.status}
             </span>
             {payment.status === "paid" && (
               <a href={`/api/payments/${payment.id}/receipt/?download=1`}>
                 Download receipt
               </a>
             )}
-            {payment.method === "maya" && payment.status === "pending" && (
+            {(payment.method === "maya" || payment.method === "xendit") && payment.status === "pending" && (
               <button
                 onClick={async () => {
                   try {

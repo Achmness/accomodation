@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
-from .models import Accommodation, Booking, Inquiry, Payment, PaymentReceipt, PaymentSchedule, PropertyImage, RentalPricing, Review, Room, StaffAssignment, StaffPermission, User
+from .models import Accommodation, Booking, Inquiry, Payment, PaymentReceipt, PaymentSchedule, PaymentWebhookEvent, PropertyImage, RentalPricing, Review, Room, StaffAssignment, StaffPermission, User
 from .rental import add_months, create_move_in_payment
 
 
@@ -554,7 +554,124 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(payment.status, "paid")
         self.assertEqual(schedule.status, "paid")
         self.assertEqual(PaymentReceipt.objects.filter(payment=payment).count(), 1)
-        self.assertEqual(get.call_count, 1)
+        self.assertEqual(get.call_count, 0)
+        event = PaymentWebhookEvent.objects.get(event_id="maya:maya_pay_1:PAYMENT_SUCCESS")
+        self.assertEqual(event.processing_status, "processed")
+
+    def test_maya_webhook_records_failure_expiry_and_cancellation(self):
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        public_key = private_key.public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        ).decode()
+        statuses = {
+            "PAYMENT_FAILED": "failed",
+            "PAYMENT_EXPIRED": "expired",
+            "PAYMENT_CANCELLED": "cancelled",
+        }
+
+        with patch.dict(os.environ, {"MAYA_WEBHOOK_PUBLIC_KEY_1": public_key}):
+            for provider_status, expected_status in statuses.items():
+                with self.subTest(provider_status=provider_status):
+                    booking = Booking.objects.create(
+                        accommodation=self.accommodation,
+                        room=self.room,
+                        seeker=self.seeker,
+                        move_in=date.today(),
+                        rental_end=date.today() + timedelta(days=1),
+                        rental_total_amount=Decimal("500"),
+                        status="approved",
+                    )
+                    schedule = PaymentSchedule.objects.create(
+                        booking=booking,
+                        amount_due=Decimal("500"),
+                        due_date=date.today(),
+                    )
+                    payment_id = f"maya-{provider_status.lower()}"
+                    payment = Payment.objects.create(
+                        booking=booking,
+                        schedule=schedule,
+                        tenant=self.seeker,
+                        amount=Decimal("500"),
+                        method="maya",
+                        status="pending",
+                        reference_number=f"REF-{provider_status}",
+                        idempotency_key=f"IDEM-{provider_status}",
+                        maya_payment_id=payment_id,
+                    )
+                    payload = {
+                        "id": payment_id,
+                        "paymentStatus": provider_status,
+                        "isPaid": False,
+                        "amount": "500.00",
+                        "currency": "PHP",
+                        "requestReferenceNumber": payment.reference_number,
+                    }
+
+                    response = self._maya_webhook_request(payload, private_key, provider_status)
+
+                    self.assertEqual(response.status_code, 200, response.content)
+                    payment.refresh_from_db()
+                    self.assertEqual(payment.status, expected_status)
+                    self.assertEqual(
+                        PaymentWebhookEvent.objects.get(
+                            event_id=f"maya:{payment_id}:{provider_status}"
+                        ).processing_status,
+                        "processed",
+                    )
+
+    def test_maya_webhook_acknowledges_but_does_not_apply_amount_mismatch(self):
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        public_key = private_key.public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        ).decode()
+        booking = Booking.objects.create(
+            accommodation=self.accommodation,
+            room=self.room,
+            seeker=self.seeker,
+            move_in=date.today(),
+            rental_end=date.today() + timedelta(days=1),
+            rental_total_amount=Decimal("500"),
+            status="approved",
+        )
+        schedule = PaymentSchedule.objects.create(
+            booking=booking,
+            amount_due=Decimal("500"),
+            due_date=date.today(),
+        )
+        payment = Payment.objects.create(
+            booking=booking,
+            schedule=schedule,
+            tenant=self.seeker,
+            amount=Decimal("500"),
+            method="maya",
+            status="pending",
+            reference_number="WEBHOOK-AMOUNT-MISMATCH",
+            idempotency_key="webhook-amount-mismatch",
+            maya_payment_id="maya-amount-mismatch",
+        )
+        payload = {
+            "id": payment.maya_payment_id,
+            "paymentStatus": "PAYMENT_SUCCESS",
+            "isPaid": True,
+            "amount": "501.00",
+            "currency": "PHP",
+            "requestReferenceNumber": payment.reference_number,
+        }
+
+        with patch.dict(os.environ, {"MAYA_WEBHOOK_PUBLIC_KEY_1": public_key}):
+            response = self._maya_webhook_request(payload, private_key)
+
+        self.assertEqual(response.status_code, 200, response.content)
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, "pending")
+        self.assertEqual(
+            PaymentWebhookEvent.objects.get(
+                event_id="maya:maya-amount-mismatch:PAYMENT_SUCCESS"
+            ).processing_status,
+            "failed",
+        )
 
     @patch.dict(os.environ, {"MAYA_MODE": "sandbox", "MAYA_SECRET_KEY": "sandbox-secret"})
     @patch("core.feature_views.requests.get")
@@ -601,46 +718,6 @@ class StaybnbApiTests(TestCase):
         self.assertFalse(PaymentReceipt.objects.filter(payment=payment).exists())
 
     @patch.dict(os.environ, {"MAYA_MODE": "sandbox"})
-    @patch("core.feature_views.requests.post")
-    def test_maya_checkout_uses_server_amount_and_returns_hosted_url(self, post):
-        booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
-            move_in=date.today(), rental_end=date.today()+timedelta(days=7), rental_total_amount=Decimal("1250.50"), status="approved")
-        schedule = PaymentSchedule.objects.create(booking=booking, amount_due=Decimal("1250.50"), due_date=date.today())
-        post.return_value = SimpleNamespace(status_code=200,
-            json=lambda: {"checkoutId": "maya-checkout-1", "redirectUrl": "https://checkout.maya.ph/session"},
-            raise_for_status=lambda: None)
-        self.client.force_login(self.seeker)
-        with patch.dict(os.environ, {"MAYA_MODE": "sandbox", "MAYA_PUBLIC_KEY": "public-test", "MAYA_SECRET_KEY": "secret-test"}):
-            response = self.post_json(f"/api/payments/bookings/{booking.id}/maya/", {})
-        self.assertEqual(response.status_code, 201, response.content)
-        self.assertEqual(response.json()["checkout_url"], "https://checkout.maya.ph/session")
-        payment = Payment.objects.get(schedule=schedule)
-        self.assertEqual(payment.amount, Decimal("1250.50"))
-        self.assertEqual(payment.status, "pending")
-        self.assertEqual(payment.maya_payment_id, "maya-checkout-1")
-        self.assertEqual(post.call_args.args[0], "https://pg-sandbox.paymaya.com/checkout/v1/checkouts")
-        self.assertEqual(post.call_args.kwargs["auth"], ("public-test", ""))
-        sent = post.call_args.kwargs["json"]
-        self.assertEqual(sent["totalAmount"], {"value": 1250.5, "currency": "PHP"})
-        self.assertEqual(sent["requestReferenceNumber"], payment.reference_number)
-
-    @patch.dict(os.environ, {"MAYA_MODE": "sandbox"})
-    @patch("core.feature_views.requests.post")
-    def test_maya_checkout_failure_does_not_expose_credentials(self, post):
-        booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
-            move_in=date.today(), rental_end=date.today()+timedelta(days=7), rental_total_amount=Decimal("1250.50"), status="approved")
-        schedule = PaymentSchedule.objects.create(booking=booking, amount_due=Decimal("1250.50"), due_date=date.today())
-        failure = SimpleNamespace(status_code=401, raise_for_status=lambda: (_ for _ in ()).throw(
-            requests.HTTPError("unauthorized", response=SimpleNamespace(status_code=401))))
-        post.return_value = failure
-        self.client.force_login(self.seeker)
-        with patch.dict(os.environ, {"MAYA_MODE": "sandbox", "MAYA_PUBLIC_KEY": "public-test", "MAYA_SECRET_KEY": "private-never-log"}):
-            response = self.post_json(f"/api/payments/bookings/{booking.id}/maya/", {})
-        self.assertEqual(response.status_code, 502)
-        self.assertEqual(Payment.objects.get(schedule=schedule).status, "failed")
-        self.assertNotIn("private-never-log", str(response.content))
-
-    @patch.dict(os.environ, {"MAYA_MODE": "sandbox"})
     def test_maya_webhook_rejects_invalid_signature_and_cash_flow_remains_pending(self):
         booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
             move_in=date.today(), rental_end=date.today()+timedelta(days=1), rental_total_amount=Decimal("500"), status="approved")
@@ -669,6 +746,176 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(response.status_code, 404)
         payment.refresh_from_db()
         self.assertEqual(payment.status, "pending")
+
+    @patch.dict(os.environ, {"XENDIT_MODE": "test", "XENDIT_SECRET_KEY": "test-secret",
+                             "XENDIT_RETURN_BASE_URL": "https://app.example.test"})
+    @patch("core.feature_views.requests.post")
+    def test_xendit_checkout_uses_server_amount_and_returns_payment_link(self, post):
+        booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today(), rental_end=date.today()+timedelta(days=7), rental_total_amount=Decimal("1250.50"), status="approved")
+        schedule = PaymentSchedule.objects.create(booking=booking, amount_due=Decimal("1250.50"), due_date=date.today())
+        post.return_value = SimpleNamespace(
+            json=lambda: {"payment_session_id": "ps-123456789012345678901234",
+                          "payment_link_url": "https://checkout-staging.xendit.co/sessions/test",
+                          "expires_at": (timezone.now()+timedelta(minutes=30)).isoformat()},
+            raise_for_status=lambda: None,
+        )
+        self.client.force_login(self.seeker)
+        response = self.post_json(f"/api/payments/bookings/{booking.id}/xendit/", {"amount": "0.01"})
+        self.assertEqual(response.status_code, 201, response.content)
+        payment = Payment.objects.get(schedule=schedule)
+        self.assertEqual(payment.method, "xendit")
+        self.assertEqual(payment.amount, Decimal("1250.50"))
+        self.assertEqual(payment.xendit_session_id, "ps-123456789012345678901234")
+        self.assertEqual(response.json()["checkout_url"], "https://checkout-staging.xendit.co/sessions/test")
+        self.assertEqual(post.call_args.args[0], "https://api.xendit.co/sessions")
+        self.assertEqual(post.call_args.kwargs["auth"], ("test-secret", ""))
+        body = post.call_args.kwargs["json"]
+        self.assertEqual(body["amount"], 1250.5)
+        self.assertEqual(body["currency"], "PHP")
+        self.assertEqual(body["country"], "PH")
+        self.assertEqual(body["mode"], "PAYMENT_LINK")
+        self.assertEqual(body["reference_id"], payment.reference_number)
+        self.assertEqual(body["metadata"], {
+            "staybnb_payment_id": str(payment.pk),
+            "booking_id": str(booking.pk),
+        })
+        self.assertEqual(body["success_return_url"], "https://app.example.test/api/payments/xendit/return/")
+        self.assertEqual(body["cancel_return_url"], "https://app.example.test/api/payments/xendit/return/")
+
+    @patch.dict(os.environ, {"APP_BASE_URL": "http://localhost:5173"})
+    def test_xendit_return_redirects_to_rental_payments_sidebar_tab(self):
+        response = self.client.get("/api/payments/xendit/return/")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response["Location"],
+            "http://localhost:5173/my-staybnb?tab=payments&payment=return",
+        )
+
+    @patch.dict(os.environ, {"XENDIT_MODE": "test", "XENDIT_SECRET_KEY": "test-secret"})
+    @patch("core.feature_views.requests.post")
+    def test_xendit_checkout_failure_leaves_payment_failed_without_exposing_key(self, post):
+        booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today(), rental_end=date.today()+timedelta(days=7), rental_total_amount=Decimal("500"), status="approved")
+        schedule = PaymentSchedule.objects.create(booking=booking, amount_due=Decimal("500"), due_date=date.today())
+        failure = SimpleNamespace(status_code=401, raise_for_status=lambda: (_ for _ in ()).throw(
+            requests.HTTPError("unauthorized", response=SimpleNamespace(status_code=401))))
+        post.return_value = failure
+        self.client.force_login(self.seeker)
+        response = self.post_json(f"/api/payments/bookings/{booking.id}/xendit/", {})
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(Payment.objects.get(schedule=schedule).status, "failed")
+        self.assertNotIn("test-secret", response.content.decode())
+
+    @patch.dict(os.environ, {"XENDIT_MODE": "test", "XENDIT_SECRET_KEY": "test-secret"})
+    @patch("core.feature_views.requests.post")
+    def test_xendit_checkout_logs_validation_code_and_paths_without_provider_message(self, post):
+        booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today(), rental_end=date.today()+timedelta(days=7), rental_total_amount=Decimal("500"), status="approved")
+        PaymentSchedule.objects.create(booking=booking, amount_due=Decimal("500"), due_date=date.today())
+        provider_response = SimpleNamespace(
+            status_code=400,
+            json=lambda: {
+                "error_code": "API_VALIDATION_ERROR",
+                "message": "Sensitive provider response detail must not be logged",
+                "errors": [{"path": "/body/session_type", "message": "also do not log this"}],
+            },
+        )
+        def raise_bad_request():
+            raise requests.HTTPError("bad request", response=provider_response)
+        post.return_value = SimpleNamespace(raise_for_status=raise_bad_request)
+        self.client.force_login(self.seeker)
+        with self.assertLogs("core.feature_views", level="WARNING") as captured:
+            response = self.post_json(f"/api/payments/bookings/{booking.id}/xendit/", {})
+        self.assertEqual(response.status_code, 502)
+        log_output = "\n".join(captured.output)
+        self.assertIn("status=400", log_output)
+        self.assertIn("error_code=API_VALIDATION_ERROR", log_output)
+        self.assertIn("validation_paths=/body/session_type", log_output)
+        self.assertNotIn("Sensitive provider response detail", log_output)
+        self.assertNotIn("also do not log", log_output)
+
+    @patch.dict(os.environ, {"XENDIT_MODE": "test", "XENDIT_SECRET_KEY": "test-secret",
+                             "XENDIT_WEBHOOK_TOKEN": "callback-token"})
+    @patch("core.feature_views.requests.request")
+    def test_xendit_verified_completed_webhook_marks_paid_idempotently(self, request):
+        booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today(), rental_end=date.today()+timedelta(days=1), rental_total_amount=Decimal("500"), status="approved")
+        schedule = PaymentSchedule.objects.create(booking=booking, amount_due=Decimal("500"), due_date=date.today())
+        payment = Payment.objects.create(booking=booking, schedule=schedule, tenant=self.seeker, amount=Decimal("500"),
+            method="xendit", status="pending", reference_number="XENDIT-WEBHOOK-1", idempotency_key="xendit-hook-test",
+            xendit_session_id="ps-123456789012345678901234")
+        session = {"payment_session_id": payment.xendit_session_id, "reference_id": payment.reference_number,
+                   "amount": 500, "currency": "PHP", "country": "PH", "status": "COMPLETED", "payment_id": "py-123456789012345678901234567890123456"}
+        provider_payment = {"payment_id": session["payment_id"], "reference_id": payment.reference_number,
+                            "currency": "PHP", "request_amount": 500, "status": "SUCCEEDED"}
+        request.side_effect = [
+            SimpleNamespace(json=lambda: session, raise_for_status=lambda: None),
+            SimpleNamespace(json=lambda: provider_payment, raise_for_status=lambda: None),
+        ]
+        payload = {"event": "payment_session.completed", "data": {"payment_session_id": payment.xendit_session_id}}
+        first = self.client.post("/api/webhooks/xendit/", data=json.dumps(payload), content_type="application/json",
+                                 HTTP_X_CALLBACK_TOKEN="callback-token")
+        duplicate = self.client.post("/api/webhooks/xendit/", data=json.dumps(payload), content_type="application/json",
+                                     HTTP_X_CALLBACK_TOKEN="callback-token")
+        self.assertEqual(first.status_code, 200, first.content)
+        self.assertEqual(duplicate.status_code, 200, duplicate.content)
+        payment.refresh_from_db()
+        schedule.refresh_from_db()
+        self.assertEqual(payment.status, "paid")
+        self.assertEqual(payment.xendit_payment_id, session["payment_id"])
+        self.assertEqual(schedule.status, "paid")
+        self.assertEqual(PaymentReceipt.objects.filter(payment=payment).count(), 1)
+        self.assertEqual(request.call_count, 2)
+
+    @patch.dict(os.environ, {"XENDIT_WEBHOOK_TOKEN": "callback-token"})
+    @patch("core.feature_views.requests.request")
+    def test_xendit_dashboard_example_payload_id_is_acknowledged_without_payment_mutation(self, request):
+        # The Dashboard's generic example uses data.id and may describe a
+        # non-PH/non-PHP SAVE session that does not belong to Staybnb.
+        payload = {
+            "event": "payment_session.completed",
+            "data": {
+                "id": "ps-579c8d61f23fa4ca35e52da4",
+                "amount": 100000,
+                "country": "ID",
+                "currency": "IDR",
+                "session_type": "SAVE",
+                "status": "COMPLETED",
+            },
+        }
+        response = self.client.post(
+            "/api/webhooks/xendit/",
+            data=json.dumps(payload),
+            content_type="application/json",
+            HTTP_X_CALLBACK_TOKEN="callback-token",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json().get("ignored"))
+        self.assertEqual(Payment.objects.count(), 0)
+        request.assert_not_called()
+
+    @patch.dict(os.environ, {"XENDIT_WEBHOOK_TOKEN": "expected-token"})
+    def test_xendit_webhook_rejects_invalid_token_without_changing_payment(self):
+        payload = {"event": "payment_session.completed", "data": {"payment_session_id": "ps-123"}}
+        response = self.client.post("/api/webhooks/xendit/", data=json.dumps(payload), content_type="application/json",
+                                    HTTP_X_CALLBACK_TOKEN="incorrect-token")
+        self.assertEqual(response.status_code, 401)
+
+    def test_cash_payment_still_starts_pending_and_authorized_owner_can_confirm(self):
+        booking = Booking.objects.create(accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today(), rental_end=date.today()+timedelta(days=1), rental_total_amount=Decimal("500"), status="approved")
+        schedule = PaymentSchedule.objects.create(booking=booking, amount_due=Decimal("500"), due_date=date.today())
+        self.client.force_login(self.seeker)
+        created = self.post_json(f"/api/payments/bookings/{booking.id}/cash/", {})
+        self.assertEqual(created.status_code, 201, created.content)
+        payment = Payment.objects.get(schedule=schedule)
+        self.assertEqual(payment.status, "pending")
+        self.client.force_login(self.owner)
+        confirmed = self.post_json(f"/api/payments/{payment.id}/cash-confirm/", {})
+        self.assertEqual(confirmed.status_code, 200, confirmed.content)
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, "paid")
 
     def test_staff_cannot_confirm_for_unassigned_property(self):
         other = Accommodation.objects.create(owner=self.owner, name="Other House")

@@ -18,7 +18,8 @@ const LABELS = {
   new: "New",
   answered: "Answered",
   cash: "Cash",
-  maya: "Maya",
+  maya: "Maya (legacy)",
+  xendit: "Xendit",
   legacy_online: "Legacy online",
 };
 

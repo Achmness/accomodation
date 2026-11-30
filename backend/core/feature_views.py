@@ -12,8 +12,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, Q, Sum
-from django.http import JsonResponse, HttpResponse
+from django.http import JsonResponse, HttpResponse, HttpResponseRedirect
 from django.utils.html import escape
+from django.utils.dateparse import parse_datetime
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import serializers
@@ -31,20 +32,68 @@ from .rental import booking_payment_status, create_move_in_payment, mark_payment
 logger = logging.getLogger(__name__)
 
 
+def _xendit_config():
+    """Return the configured Xendit mode, API origin, and server-side key."""
+    mode = os.getenv("XENDIT_MODE", "").strip().lower()
+    if mode not in ("test", "live"):
+        raise ValueError("XENDIT_MODE must be test or live.")
+    secret_key = os.getenv("XENDIT_SECRET_KEY", "").strip()
+    if not secret_key:
+        raise ValueError("XENDIT_SECRET_KEY is not configured.")
+    # Xendit uses the same API origin for test and live requests; the API key
+    # selects the account mode. Never accept an arbitrary API origin here.
+    return mode, "https://api.xendit.co", secret_key
+
+
+def _xendit_error_message(status_code):
+    if status_code == 401:
+        return "Xendit could not authenticate. Check the configured API key and mode."
+    if status_code == 429:
+        return "Xendit is busy right now. Please try again shortly or choose cash."
+    return "Xendit checkout could not be created. Please try again or choose cash."
+
+
+def _xendit_error_metadata(response):
+    """Extract safe provider diagnostics without logging request/response data."""
+    try:
+        payload = response.json()
+    except (ValueError, TypeError, AttributeError):
+        return "unknown", ""
+    if not isinstance(payload, dict):
+        return "unknown", ""
+    raw_code = str(payload.get("error_code", "")).upper()
+    error_code = "".join(char for char in raw_code if char.isalnum() or char == "_")[:80]
+    paths = []
+    for item in payload.get("errors", [])[:5] if isinstance(payload.get("errors"), list) else []:
+        if not isinstance(item, dict):
+            continue
+        raw_path = str(item.get("path", ""))
+        path = "".join(char for char in raw_path if char.isalnum() or char in "_./-")[:100]
+        if path:
+            paths.append(path)
+    return error_code or "unknown", ",".join(paths)
+
+
+def _xendit_callback_valid(request):
+    expected = os.getenv("XENDIT_WEBHOOK_TOKEN", "").strip()
+    received = request.headers.get("X-Callback-Token", "").strip()
+    return bool(expected and received and secrets.compare_digest(expected, received))
+
+
 def _maya_mode_config():
     mode = os.getenv("MAYA_MODE", "").strip().lower()
-    if mode not in ("sandbox", "production"):
+    api_bases = {
+        "sandbox": "https://pg-sandbox.paymaya.com",
+        "production": "https://pg.maya.ph",
+    }
+    if mode not in api_bases:
         raise ValueError("MAYA_MODE must be sandbox or production.")
-    base = "https://pg-sandbox.paymaya.com" if mode == "sandbox" else "https://pg.maya.ph"
+    expected_base = api_bases[mode]
+    base = os.getenv("MAYA_BASE_URL", expected_base).strip().rstrip("/")
+    if base != expected_base:
+        raise ValueError("MAYA_BASE_URL must match the configured MAYA_MODE.")
     return mode, base
 
-
-def _maya_error_message(status_code):
-    if status_code == 401:
-        return "Maya online payment could not authenticate. Check the configured Maya environment and API keys."
-    if status_code == 429:
-        return "Maya checkout is busy right now. Please try again shortly or choose cash."
-    return "Maya checkout could not be created. Please try again or choose cash."
 
 
 def _maya_flatten(value, prefix=""):
@@ -680,6 +729,11 @@ def _payment_data(payment):
     }
 
 
+def _maya_checkout_expired(payment, now=None):
+    expires_at = payment.expires_at or payment.created_at + timedelta(hours=1)
+    return expires_at <= (now or timezone.now())
+
+
 def _refresh_maya_payment(payment):
     """Reconcile one pending payment from Maya's authenticated status API.
 
@@ -723,6 +777,80 @@ def _refresh_maya_payment(payment):
     except (requests.RequestException, ValueError, TypeError, KeyError, IntegrityError) as exc:
         status_code = getattr(getattr(exc, "response", None), "status_code", None)
         logger.warning("Maya payment reconciliation failed for payment %s: status=%s", payment.pk, status_code)
+
+
+def _xendit_request(method, path):
+    _, api_base, secret_key = _xendit_config()
+    headers = {"Accept": "application/json"}
+    if path.startswith("/v3/payments/"):
+        headers["api-version"] = "2024-11-11"
+    response = requests.request(method, f"{api_base}{path}", auth=(secret_key, ""),
+                                headers=headers, timeout=8)
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict):
+        raise ValueError("Xendit returned a malformed response.")
+    return payload
+
+
+def _xendit_session_matches(payment, session):
+    try:
+        return (
+            str(session.get("payment_session_id", "")) == payment.xendit_session_id and
+            str(session.get("reference_id", "")) == payment.reference_number and
+            str(session.get("currency", "")).upper() == "PHP" and
+            str(session.get("country", "")).upper() == "PH" and
+            Decimal(str(session.get("amount", "-1"))) == payment.amount
+        )
+    except (InvalidOperation, TypeError, ValueError):
+        return False
+
+
+def _xendit_payment_matches(payment, session, provider_payment):
+    try:
+        payment_id = str(provider_payment.get("payment_id", ""))
+        return (
+            payment_id == str(session.get("payment_id", "")) and
+            str(provider_payment.get("reference_id", "")) == payment.reference_number and
+            str(provider_payment.get("currency", "")).upper() == "PHP" and
+            Decimal(str(provider_payment.get("request_amount", "-1"))) == payment.amount and
+            str(provider_payment.get("status", "")).upper() == "SUCCEEDED"
+        )
+    except (InvalidOperation, TypeError, ValueError):
+        return False
+
+
+def _refresh_xendit_payment(payment):
+    """Reconcile a return from checkout using authenticated Xendit reads."""
+    if payment.method != "xendit" or payment.status != "pending" or not payment.xendit_session_id:
+        return
+    try:
+        session = _xendit_request("GET", f"/sessions/{payment.xendit_session_id}")
+        if not _xendit_session_matches(payment, session):
+            logger.warning("Xendit session did not match local payment %s.", payment.pk)
+            return
+        session_status = str(session.get("status", "")).upper()
+        if session_status in ("EXPIRED", "CANCELED"):
+            with transaction.atomic():
+                locked = Payment.objects.select_for_update().get(pk=payment.pk)
+                if locked.status == "pending":
+                    locked.status = "expired" if session_status == "EXPIRED" else "cancelled"
+                    locked.save(update_fields=("status", "updated_at"))
+            return
+        provider_id = session.get("payment_id")
+        if session_status != "COMPLETED" or not isinstance(provider_id, str) or not provider_id:
+            return
+        provider_payment = _xendit_request("GET", f"/v3/payments/{provider_id}")
+        if not _xendit_payment_matches(payment, session, provider_payment):
+            logger.warning("Xendit payment did not match local payment %s.", payment.pk)
+            return
+        with transaction.atomic():
+            locked = Payment.objects.select_for_update().get(pk=payment.pk)
+            if locked.status == "pending":
+                mark_payment_paid(locked, provider_payment_id=provider_id)
+    except (requests.RequestException, ValueError, TypeError, KeyError, IntegrityError) as exc:
+        status_code = getattr(getattr(exc, "response", None), "status_code", None)
+        logger.warning("Xendit payment reconciliation failed for payment %s: status=%s", payment.pk, status_code)
 
 
 def _payment_context(request):
@@ -776,16 +904,24 @@ def tenant_payments(request):
             "status": booking.status,
         })
     payments = Payment.objects.filter(tenant=request.user).select_related("booking__accommodation", "schedule", "tenant").prefetch_related("receipt").order_by("-created_at")
-    if request.query_params.get("refresh_maya") == "1":
+    if request.query_params.get("refresh_online") == "1":
+        for payment in payments.filter(method="xendit", status="pending").exclude(xendit_session_id="")[:5]:
+            _refresh_xendit_payment(payment)
+        for payment in payments.filter(method="maya", status="pending").exclude(maya_payment_id="")[:5]:
+            _refresh_maya_payment(payment)
+        payments = Payment.objects.filter(tenant=request.user).select_related(
+            "booking__accommodation", "schedule", "tenant"
+        ).prefetch_related("receipt").order_by("-created_at")
+    elif request.query_params.get("refresh_maya") == "1":
         pending_maya = payments.filter(method="maya", status="pending").exclude(maya_payment_id="")[:5]
         for payment in pending_maya:
             _refresh_maya_payment(payment)
         payments = Payment.objects.filter(tenant=request.user).select_related(
             "booking__accommodation", "schedule", "tenant"
         ).prefetch_related("receipt").order_by("-created_at")
-    maya_verification_pending = payments.filter(method="maya", status="pending").exists()
+    xendit_verification_pending = payments.filter(method="xendit", status="pending").exists()
     response = Response({"bookings": bookings, "payments": [_payment_data(p) for p in payments],
-                         "maya_verification_pending": maya_verification_pending})
+                         "xendit_verification_pending": xendit_verification_pending})
     # Payment state changes on approval/webhook; never let the browser reuse a
     # stale list that was cached before the booking was approved.
     response["Cache-Control"] = "no-store"
@@ -795,7 +931,7 @@ def tenant_payments(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def create_payment(request, booking_id, method):
-    if request.user.role != "seeker" or method not in ("cash", "maya"):
+    if request.user.role != "seeker" or method not in ("cash", "xendit"):
         return Response({"error": "A seeker account and supported payment method are required."}, status=403)
     with transaction.atomic():
         booking = Booking.objects.select_for_update().select_related("accommodation").filter(
@@ -817,17 +953,22 @@ def create_payment(request, booking_id, method):
             amount=schedule.amount_due
         ).update(status="expired")
         existing = Payment.objects.filter(schedule=schedule, status="pending").first()
-        if existing:
-            if existing.method == method:
-                return Response({"payment": _payment_data(existing), "checkout_url": existing.checkout_url or None,
-                                 "message": "A payment of this method is already pending."})
-            if method == "maya" and existing.method == "legacy_online":
-                # A pre-migration checkout can no longer be canceled through
-                # this application. Retire it locally so it cannot block Maya.
+        if existing and existing.method == method:
+            if method == "xendit" and existing.expires_at and existing.expires_at <= timezone.now():
                 existing.status = "expired"
                 existing.save(update_fields=("status", "updated_at"))
+                existing = None
             else:
-                return Response({"error": f"A {existing.method} payment is already pending. Cancel it before choosing another method."}, status=409)
+                result = {
+                    "payment": _payment_data(existing),
+                    "checkout_url": existing.checkout_url or None,
+                    "message": "A payment of this method is already pending.",
+                }
+                if method == "xendit":
+                    result["checkout_id"] = existing.xendit_session_id
+                return Response(result)
+        if existing:
+            return Response({"error": f"A {existing.method} payment is already pending. Cancel or resolve it before choosing another method."}, status=409)
         reference = f"STB-{secrets.token_hex(12).upper()}"
         idem = f"staybnb-booking-{booking.pk}-{method}-{secrets.token_hex(8)}"
         try:
@@ -838,45 +979,75 @@ def create_payment(request, booking_id, method):
             return Response({"error": "A payment is already pending for this move-in payment."}, status=409)
     if method == "cash":
         return Response({"payment": _payment_data(payment), "message": "Pending cash payment created. Pay the owner or authorized staff in person."}, status=201)
-    public_key = os.getenv("MAYA_PUBLIC_KEY", "")
-    secret_key = os.getenv("MAYA_SECRET_KEY", "")
     try:
-        _, api_base = _maya_mode_config()
+        mode, api_base, secret_key = _xendit_config()
     except ValueError as exc:
         payment.status = "failed"
         payment.save(update_fields=("status", "updated_at"))
         return Response({"error": str(exc)}, status=503)
-    frontend_url = os.getenv("FRONTEND_BASE_URL", "http://localhost:5173").rstrip("/")
-    if not public_key or not secret_key:
-        payment.status = "failed"
-        payment.save(update_fields=("status", "updated_at"))
-        return Response({"error": "Maya online payments are not configured (MAYA_PUBLIC_KEY or MAYA_SECRET_KEY is missing)."}, status=503)
+    return_base_url = (os.getenv("XENDIT_RETURN_BASE_URL", "").strip().rstrip("/") or
+                       os.getenv("WEBHOOK_BASE_URL", "").strip().rstrip("/"))
+    session_payload = {
+        "reference_id": reference,
+        "session_type": "PAY",
+        "mode": "PAYMENT_LINK",
+        "amount": float(payment.amount),
+        "currency": "PHP",
+        "country": "PH",
+        "locale": "en",
+        "description": f"{booking.accommodation.name} move-in rent",
+        "metadata": {"staybnb_payment_id": str(payment.pk), "booking_id": str(booking.pk)},
+    }
+    # Return through the public Django origin, then redirect the browser to the
+    # configured frontend. The return URL only refreshes verified state; it
+    # never marks the payment as paid.
+    if return_base_url.startswith("https://"):
+        return_url = f"{return_base_url}/api/payments/xendit/return/"
+        session_payload["success_return_url"] = return_url
+        session_payload["cancel_return_url"] = return_url
     try:
-        response = requests.post(f"{api_base}/checkout/v1/checkouts", auth=(public_key, ""), timeout=20,
-            json={"totalAmount": {"value": float(payment.amount), "currency": "PHP"},
-                  "redirectUrl": {"success": f"{frontend_url}/payments?payment=return",
-                                  "failure": f"{frontend_url}/payments?payment=failure",
-                                  "cancel": f"{frontend_url}/payments?payment=cancel"},
-                  "requestReferenceNumber": reference,
-                  "metadata": {"staybnb_payment_id": str(payment.pk)}})
+        response = requests.post(f"{api_base}/sessions", auth=(secret_key, ""), timeout=20,
+                                 json=session_payload)
         response.raise_for_status()
         result = response.json()
-        payment.maya_payment_id = result["checkoutId"]
-        payment.checkout_url = result["redirectUrl"]
-        payment.save(update_fields=("maya_payment_id", "checkout_url", "updated_at"))
+        session_id = result["payment_session_id"]
+        checkout_url = result["payment_link_url"]
+        if not isinstance(session_id, str) or not session_id or not isinstance(checkout_url, str) or not checkout_url.startswith("https://"):
+            raise ValueError("Invalid Payment Session response.")
+        payment.xendit_session_id = session_id
+        payment.checkout_url = checkout_url
+        payment.expires_at = parse_datetime(result.get("expires_at", "")) or timezone.now() + timedelta(minutes=30)
+        payment.save(update_fields=("xendit_session_id", "checkout_url", "expires_at", "updated_at"))
     except (requests.RequestException, KeyError, ValueError, TypeError) as exc:
         status_code = getattr(getattr(exc, "response", None), "status_code", None)
-        # Never log credentials, request headers, or provider response bodies.
-        logger.warning("Maya checkout failed for payment %s (booking %s): status=%s", payment.pk, booking.pk, status_code)
+        error_code, validation_paths = _xendit_error_metadata(getattr(exc, "response", None))
+        logger.warning(
+            "Xendit checkout failed for payment %s (booking %s): mode=%s status=%s error_code=%s validation_paths=%s",
+            payment.pk, booking.pk, mode, status_code, error_code, validation_paths,
+        )
         payment.status = "failed"
         payment.save(update_fields=("status", "updated_at"))
-        return Response({"error": _maya_error_message(status_code)}, status=502)
+        return Response({"error": _xendit_error_message(status_code)}, status=502)
     except Exception:
-        logger.warning("Maya checkout response was invalid for payment %s (booking %s).", payment.pk, booking.pk)
+        logger.warning("Xendit checkout response was invalid for payment %s (booking %s).", payment.pk, booking.pk)
         payment.status = "failed"
         payment.save(update_fields=("status", "updated_at"))
-        return Response({"error": "Maya returned an invalid checkout response. Please try again or choose cash."}, status=502)
-    return Response({"payment": _payment_data(payment), "checkout_url": payment.checkout_url}, status=201)
+        return Response({"error": "Xendit returned an invalid checkout response. Please try again or choose cash."}, status=502)
+    return Response({
+        "payment": _payment_data(payment),
+        "checkout_id": payment.xendit_session_id,
+        "checkout_url": payment.checkout_url,
+    }, status=201)
+
+
+def xendit_return(request):
+    """Return the browser to the seeker's Rental payments dashboard tab."""
+    app_base_url = os.getenv("APP_BASE_URL", os.getenv(
+        "FRONTEND_BASE_URL", "http://localhost:5173"
+    )).strip().rstrip("/")
+    return HttpResponseRedirect(
+        f"{app_base_url}/my-staybnb?tab=payments&payment=return"
+    )
 
 
 @api_view(["POST"])
@@ -907,22 +1078,30 @@ def payment_detail(request, payment_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
-def cancel_maya_payment(request, payment_id):
+def cancel_online_payment(request, payment_id):
     payment = Payment.objects.filter(pk=payment_id, tenant=request.user,
-        method="maya", status="pending").first()
+        method__in=("maya", "xendit"), status="pending").first()
     if not payment:
         return Response({"error": "Pending online payment not found."}, status=404)
-    if not payment.maya_payment_id:
-        return Response({"error": "Maya checkout has not finished setup."}, status=409)
-    key = os.getenv("MAYA_SECRET_KEY", "")
-    if not key:
-        return Response({"error": "Maya is not configured."}, status=503)
     try:
-        _, api_base = _maya_mode_config()
-        response = requests.post(f"{api_base}/payments/v1/payments/{payment.maya_payment_id}/cancel", auth=(key, ""), timeout=20)
+        if payment.method == "xendit":
+            if not payment.xendit_session_id:
+                return Response({"error": "Xendit checkout has not finished setup."}, status=409)
+            _, api_base, secret_key = _xendit_config()
+            response = requests.post(f"{api_base}/sessions/{payment.xendit_session_id}/cancel",
+                                     auth=(secret_key, ""), timeout=20)
+        else:
+            if not payment.maya_payment_id:
+                return Response({"error": "Historical Maya checkout has no provider reference."}, status=409)
+            key = os.getenv("MAYA_SECRET_KEY", "")
+            if not key:
+                return Response({"error": "Historical Maya checkout cancellation is not configured."}, status=503)
+            _, api_base = _maya_mode_config()
+            response = requests.post(f"{api_base}/payments/v1/payments/{payment.maya_payment_id}/cancel",
+                                     auth=(key, ""), timeout=20)
         response.raise_for_status()
     except (requests.RequestException, ValueError):
-        return Response({"error": "Maya could not confirm cancellation. Check payment status before retrying."}, status=502)
+        return Response({"error": "The online provider could not confirm cancellation. Check payment status before retrying."}, status=502)
     with transaction.atomic():
         payment = Payment.objects.select_for_update().get(pk=payment_id)
         if payment.status != "pending":
@@ -981,7 +1160,7 @@ def team_payment_dashboard(request):
     today = timezone.localdate()
     paid = qs.filter(status="paid")
     collected = paid.aggregate(total=Sum("amount"), cash=Sum("amount", filter=Q(method="cash")),
-                               online=Sum("amount", filter=Q(method__in=("maya", "legacy_online"))))
+                               online=Sum("amount", filter=Q(method__in=("maya", "xendit", "legacy_online"))))
     monthly = paid.filter(paid_at__year=today.year, paid_at__month=today.month).aggregate(total=Sum("amount"))
     pending = qs.filter(status="pending")
     pending_amount = pending.aggregate(total=Sum("amount"))["total"]
@@ -1036,9 +1215,9 @@ def maya_webhook(request):
     ):
         return JsonResponse({"error": "Invalid webhook signature."}, status=400)
     try:
-        provider_id = str(payload["id"])
+        provider_id = payload["id"]
         provider_status = str(payload.get("paymentStatus") or payload.get("status") or "")
-        if not provider_status:
+        if not isinstance(provider_id, str) or not provider_id.strip() or not provider_status:
             raise KeyError("paymentStatus")
         event_id = f"maya:{provider_id}:{provider_status}"
     except (KeyError, TypeError):
@@ -1051,63 +1230,165 @@ def maya_webhook(request):
         created = False
     if not created and event_row.processing_status == "processed":
         return JsonResponse({"ok": True, "duplicate": True})
-    if provider_status not in ("PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"):
-        PaymentWebhookEvent.objects.filter(pk=event_row.pk).update(processing_status="processed", processed_at=timezone.now())
-        return JsonResponse({"ok": True, "ignored": True})
-    try:
-        _, api_base = _maya_mode_config()
-        secret_key = os.getenv("MAYA_SECRET_KEY", "")
-        if not secret_key:
-            return JsonResponse({"error": "Maya payment verification is not configured."}, status=503)
-        # The signed webhook is the trigger. Retrieve the canonical payment
-        # record from Maya before any local financial state transition.
-        verified_response = requests.get(
-            f"{api_base}/payments/v1/payments/{provider_id}", auth=(secret_key, ""), timeout=20
-        )
-        verified_response.raise_for_status()
-        verified = verified_response.json()
-        if not isinstance(verified, dict) or str(verified.get("id")) != provider_id:
-            raise ValueError("Maya payment retrieval did not match webhook ID.")
-        verified_status = str(verified.get("paymentStatus") or verified.get("status") or "")
-        if verified_status != provider_status:
-            raise ValueError("Maya retrieved status did not match webhook status.")
-        with transaction.atomic():
-            event_row = PaymentWebhookEvent.objects.select_for_update().get(pk=event_row.pk)
-            if event_row.processing_status == "processed":
-                return JsonResponse({"ok": True, "duplicate": True})
-            provider_reference = verified.get("requestReferenceNumber")
-            payment_query = Payment.objects.select_for_update().select_related("schedule").filter(method="maya")
-            payment = payment_query.filter(maya_payment_id=provider_id).first()
-            if payment is None and provider_reference:
-                payment = payment_query.filter(reference_number=provider_reference).first()
-            if payment is None:
-                raise Payment.DoesNotExist
-            if payment.maya_payment_id and payment.maya_payment_id != provider_id:
-                raise ValueError("Maya payment ID does not match the stored checkout.")
-            amount = Decimal(str(verified.get("amount", "-1")))
-            if (provider_reference and provider_reference != payment.reference_number) or \
-                    str(verified.get("currency", "")).upper() != "PHP" or amount != payment.amount:
-                raise ValueError("Maya payment reference, amount, or currency did not match the pending payment.")
-            if provider_status == "PAYMENT_SUCCESS":
-                if verified.get("isPaid") is not True or payload.get("isPaid") is not True:
-                    raise ValueError("Maya payment is not confirmed paid.")
-                if not payment.maya_payment_id:
-                    payment.maya_payment_id = provider_id
-                    payment.save(update_fields=("maya_payment_id", "updated_at"))
-                mark_payment_paid(payment, provider_payment_id=provider_id)
-            elif payment.status == "pending":
-                if not payment.maya_payment_id:
-                    payment.maya_payment_id = provider_id
-                payment.status = {"PAYMENT_FAILED": "failed", "PAYMENT_EXPIRED": "expired",
-                                  "PAYMENT_CANCELLED": "cancelled"}[provider_status]
-                payment.save(update_fields=("maya_payment_id", "status", "updated_at"))
+    with transaction.atomic():
+        event_row = PaymentWebhookEvent.objects.select_for_update().get(pk=event_row.pk)
+        if event_row.processing_status == "processed":
+            return JsonResponse({"ok": True, "duplicate": True})
+
+        if provider_status not in ("PAYMENT_SUCCESS", "PAYMENT_FAILED", "PAYMENT_EXPIRED", "PAYMENT_CANCELLED"):
             event_row.processing_status = "processed"
             event_row.processed_at = timezone.now()
             event_row.save(update_fields=("processing_status", "processed_at"))
-    except Payment.DoesNotExist:
-        PaymentWebhookEvent.objects.filter(event_id=event_id).update(processing_status="failed", error_message="No matching payment.")
-        return JsonResponse({"error": "No matching pending payment."}, status=404)
-    except (ValueError, KeyError, TypeError, IntegrityError, requests.RequestException) as exc:
-        PaymentWebhookEvent.objects.filter(event_id=event_id).update(processing_status="failed", error_message=str(exc)[:300])
-        return JsonResponse({"error": "Webhook payment verification failed."}, status=400)
+            return JsonResponse({"ok": True, "ignored": True})
+
+        def reject_event(reason):
+            event_row.processing_status = "failed"
+            event_row.error_message = reason
+            event_row.save(update_fields=("processing_status", "error_message"))
+            logger.warning("Maya webhook event %s was recorded but not applied: %s", event_id, reason)
+            return JsonResponse({"ok": True, "recorded": True})
+
+        provider_reference = payload.get("requestReferenceNumber")
+        if not isinstance(provider_reference, str) or not provider_reference:
+            return reject_event("Missing request reference.")
+        if str(payload.get("currency", "")).upper() != "PHP":
+            return reject_event("Currency mismatch.")
+        try:
+            amount = Decimal(str(payload["amount"]))
+        except (KeyError, InvalidOperation, TypeError, ValueError):
+            return reject_event("Invalid payment amount.")
+        if not amount.is_finite() or amount <= 0:
+            return reject_event("Invalid payment amount.")
+        if provider_status == "PAYMENT_SUCCESS" and payload.get("isPaid") is not True:
+            return reject_event("Successful event is not marked paid.")
+
+        payment = Payment.objects.select_for_update().select_related("schedule").filter(
+            method="maya", reference_number=provider_reference
+        ).first()
+        if not payment:
+            return reject_event("No matching payment.")
+        if payment.maya_payment_id and payment.maya_payment_id != provider_id:
+            return reject_event("Payment ID mismatch.")
+        if amount != payment.amount:
+            return reject_event("Payment amount mismatch.")
+
+        if payment.status == "pending":
+            if provider_status == "PAYMENT_SUCCESS":
+                mark_payment_paid(payment, provider_payment_id=provider_id)
+            else:
+                payment.maya_payment_id = provider_id
+                payment.status = {
+                    "PAYMENT_FAILED": "failed",
+                    "PAYMENT_EXPIRED": "expired",
+                    "PAYMENT_CANCELLED": "cancelled",
+                }[provider_status]
+                payment.save(update_fields=("maya_payment_id", "status", "updated_at"))
+
+        event_row.processing_status = "processed"
+        event_row.processed_at = timezone.now()
+        event_row.error_message = ""
+        event_row.save(update_fields=("processing_status", "processed_at", "error_message"))
+    return JsonResponse({"ok": True})
+
+
+@csrf_exempt
+def xendit_webhook(request):
+    """Verify Xendit callback token and reconcile Payment Session events."""
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required."}, status=405)
+    if not os.getenv("XENDIT_WEBHOOK_TOKEN", "").strip():
+        return JsonResponse({"error": "Webhook verification is not configured."}, status=503)
+    if not _xendit_callback_valid(request):
+        return JsonResponse({"error": "Invalid webhook token."}, status=401)
+    try:
+        payload = json.loads(request.body)
+    except (ValueError, TypeError):
+        return JsonResponse({"error": "Invalid webhook payload."}, status=400)
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
+        return JsonResponse({"error": "Invalid webhook payload."}, status=400)
+
+    event_type = str(payload.get("event", ""))
+    data = payload["data"]
+    # Xendit Payment Session webhook payloads use `payment_session_id` in the
+    # current schema; some Dashboard test/example payloads use `id` instead.
+    session_id = data.get("payment_session_id") or data.get("id")
+    if not isinstance(session_id, str) or not session_id:
+        return JsonResponse({"error": "Missing payment session reference."}, status=400)
+    webhook_id = request.headers.get("webhook-id", "").strip()
+    event_id = f"xendit:{webhook_id}" if webhook_id else f"xendit:{event_type}:{session_id}"
+    if len(event_id) > 120:
+        event_id = f"xendit:{hashlib.sha256(event_id.encode()).hexdigest()}"
+    try:
+        event_row, created = PaymentWebhookEvent.objects.get_or_create(
+            event_id=event_id,
+            defaults={"event_type": event_type or "unknown",
+                      "payload_sha256": hashlib.sha256(request.body).hexdigest()},
+        )
+    except IntegrityError:
+        event_row = PaymentWebhookEvent.objects.get(event_id=event_id)
+        created = False
+    if not created and event_row.processing_status == "processed":
+        return JsonResponse({"ok": True, "duplicate": True})
+
+    with transaction.atomic():
+        event_row = PaymentWebhookEvent.objects.select_for_update().get(pk=event_row.pk)
+        if event_row.processing_status == "processed":
+            return JsonResponse({"ok": True, "duplicate": True})
+
+        def reject_event(reason):
+            event_row.processing_status = "failed"
+            event_row.error_message = reason[:300]
+            event_row.save(update_fields=("processing_status", "error_message"))
+            logger.warning("Xendit webhook event %s was recorded but not applied: %s", event_id, reason)
+            return JsonResponse({"ok": True, "recorded": True})
+
+        if event_type not in ("payment_session.completed", "payment_session.expired"):
+            event_row.processing_status = "processed"
+            event_row.processed_at = timezone.now()
+            event_row.save(update_fields=("processing_status", "processed_at"))
+            return JsonResponse({"ok": True, "ignored": True})
+        payment = Payment.objects.select_for_update().filter(
+            method="xendit", xendit_session_id=session_id
+        ).first()
+        if not payment:
+            # Dashboard test deliveries use generic sample IDs rather than an
+            # actual Staybnb session. Acknowledge them without touching records.
+            event_row.processing_status = "processed"
+            event_row.processed_at = timezone.now()
+            event_row.error_message = "No matching Staybnb Xendit payment."
+            event_row.save(update_fields=("processing_status", "processed_at", "error_message"))
+            return JsonResponse({"ok": True, "ignored": True})
+        try:
+            session = _xendit_request("GET", f"/sessions/{session_id}")
+        except (requests.RequestException, ValueError, TypeError):
+            return JsonResponse({"error": "Could not verify Xendit session yet."}, status=503)
+        if not _xendit_session_matches(payment, session):
+            return reject_event("Session reference, country, currency, or amount mismatch.")
+        provider_status = str(session.get("status", "")).upper()
+        if event_type == "payment_session.expired":
+            if provider_status != "EXPIRED":
+                return reject_event("Session is not expired in Xendit's API.")
+            if payment.status == "pending":
+                payment.status = "expired"
+                payment.save(update_fields=("status", "updated_at"))
+        else:
+            if provider_status != "COMPLETED":
+                return reject_event("Session is not completed in Xendit's API.")
+            provider_id = session.get("payment_id")
+            if not isinstance(provider_id, str) or not provider_id:
+                return reject_event("Completed session has no payment ID.")
+            try:
+                provider_payment = _xendit_request("GET", f"/v3/payments/{provider_id}")
+            except (requests.RequestException, ValueError, TypeError):
+                return JsonResponse({"error": "Could not verify Xendit payment yet."}, status=503)
+            if not _xendit_payment_matches(payment, session, provider_payment):
+                return reject_event("Underlying payment is not successful or did not match the booking payment.")
+            if payment.xendit_payment_id and payment.xendit_payment_id != provider_id:
+                return reject_event("Xendit payment ID mismatch.")
+            if payment.status == "pending":
+                mark_payment_paid(payment, provider_payment_id=provider_id)
+        event_row.processing_status = "processed"
+        event_row.processed_at = timezone.now()
+        event_row.error_message = ""
+        event_row.save(update_fields=("processing_status", "processed_at", "error_message"))
     return JsonResponse({"ok": True})

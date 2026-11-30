@@ -8,10 +8,16 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 load_dotenv(BASE_DIR / ".env")
 MAYA_MODE = os.getenv("MAYA_MODE", "").lower()
+MAYA_BASE_URL = os.getenv("MAYA_BASE_URL", "")
 MAYA_PUBLIC_KEY = os.getenv("MAYA_PUBLIC_KEY", "")
 MAYA_SECRET_KEY = os.getenv("MAYA_SECRET_KEY", "")
 MAYA_WEBHOOK_PUBLIC_KEY_1 = os.getenv("MAYA_WEBHOOK_PUBLIC_KEY_1", "")
 MAYA_WEBHOOK_PUBLIC_KEY_2 = os.getenv("MAYA_WEBHOOK_PUBLIC_KEY_2", "")
+XENDIT_MODE = os.getenv("XENDIT_MODE", "").lower()
+XENDIT_SECRET_KEY = os.getenv("XENDIT_SECRET_KEY", "")
+XENDIT_WEBHOOK_TOKEN = os.getenv("XENDIT_WEBHOOK_TOKEN", "")
+APP_BASE_URL = os.getenv("APP_BASE_URL", os.getenv("FRONTEND_BASE_URL", "http://localhost:5173"))
+WEBHOOK_BASE_URL = os.getenv("WEBHOOK_BASE_URL", "")
 
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-change-me")
 DEBUG = os.getenv("DEBUG", "true").lower() == "true"
