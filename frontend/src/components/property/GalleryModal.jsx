@@ -56,18 +56,44 @@ export default function GalleryModal({ property, user, onClose, startTab="Photos
   const [previewOpen,setPreviewOpen]=useState(true);
   const activeTab=photosOnly?"Photos":tab;
   const pricesView=!photosOnly&&activeTab==="Prices";
+  const rooms=property.room_list||[];
   const monthlyPricingRows=(property.rental_pricing||[]).filter((row)=>row.period==="monthly");
   const monthlyPricing=monthlyPricingRows.find((row)=>row.room_id==null)??monthlyPricingRows[0];
-  const monthlyRate=property.type === "Dormitory"
-    ? Math.min(...(property.room_list||[]).map((room)=>Number(room.price)).filter((price)=>price>0),Number.POSITIVE_INFINITY)
-    : monthlyPricing?.price??property.price;
+  const pricedRooms=rooms.filter((room)=>Number(room.price)>0);
+  const availablePricedRooms=pricedRooms.filter((room)=>room.status==="available");
+  const roomRatePool=availablePricedRooms.length?availablePricedRooms:pricedRooms;
+  const roomRateValues=roomRatePool.map((room)=>Number(room.price)).filter((price)=>Number.isFinite(price)&&price>0);
+  const roomRates=Array.from(new Set(roomRateValues)).sort((a,b)=>a-b);
+  const hasMultipleRoomRates=roomRates.length>1;
+  const minRoomRate=roomRates.length?roomRates[0]:null;
+  const maxRoomRate=roomRates.length?roomRates[roomRates.length-1]:null;
+  const monthlyRate=minRoomRate??monthlyPricing?.price??property.price;
   const minimumMonthlyDuration=monthlyPricing?.minimum_duration??1;
   const hasMonthlyRate=monthlyRate!==null&&monthlyRate!==undefined&&monthlyRate!==""&&Number.isFinite(Number(monthlyRate))&&Number(monthlyRate)>0;
-  const rooms=property.room_list||[];
+  const rateUnit=property.type === "Dormitory" ? "person / month" : "month";
+  const formatRoomLabel=(room)=>{const label=String(room?.label||"").trim();if(!label)return `Room ${room?.id??""}`.trim();return /^\d+$/.test(label)?`Room ${label}`:label;};
+  const formatRoomSlots=(room)=>{
+    const slots=Number(room?.slots_remaining??room?.max_occupants);
+    if(!Number.isFinite(slots)||slots<=0)return"";
+    const capacity=Number(room?.max_occupants);
+    if(Number.isFinite(capacity)&&capacity>slots){
+      return `${slots} of ${capacity} ${capacity===1?"slot":"slots"} available`;
+    }
+    return `${slots} ${slots===1?"slot":"slots"} available`;
+  };
   const availableRoomCount=property.type === "House" ? property.available : rooms.filter((room)=>room.status==="available").length;
   const isPropertyAvailable=property.status==="active"&&Number(property.available)>0;
   const firstAvailableRoom=rooms.find((room)=>room.status==="available");
-  const requestBooking=()=>{if(!onRequestRoom||!isPropertyAvailable)return;if(property.type==="House"){onRequestRoom(null);return;}if(firstAvailableRoom)onRequestRoom(firstAvailableRoom);};
+  const requestBooking=()=>{
+    if(!isPropertyAvailable)return;
+    if(pricesView){
+      document.getElementById("available-rooms-title")?.scrollIntoView({behavior:"smooth",block:"start"});
+      return;
+    }
+    if(!onRequestRoom)return;
+    if(property.type==="House"){onRequestRoom(null);return;}
+    if(firstAvailableRoom)onRequestRoom(firstAvailableRoom);
+  };
   const shown=images.filter(i=>filter==="All Photos"||(categoryLabels[i.category]||"All Photos")===filter);
   useEffect(()=>{if(activeTab==="Map")setPreviewOpen(true);},[activeTab]);
   useEffect(()=>{recordRecentlyViewed(property.id);},[property.id]);
@@ -81,7 +107,7 @@ export default function GalleryModal({ property, user, onClose, startTab="Photos
       <h3>{property.name}</h3>
       <div className="map-preview-meta">
         <span className={`room-availability${isPropertyAvailable?" is-available":" is-unavailable"}`}>{isPropertyAvailable?"Available":"Unavailable"}</span>
-        <strong>{hasMonthlyRate?`${property.type==="Dormitory"?"From ":""}${formatPrice(monthlyRate)} / ${property.type==="Dormitory"?"person / ":""}month`:"Contact owner"}</strong>
+        <strong>{hasMonthlyRate?`From ${formatPrice(monthlyRate)} / ${rateUnit}`:"Contact owner"}</strong>
       </div>
       <button type="button" className="btn btn-accent btn-sm" onClick={requestBooking} disabled={!isPropertyAvailable||!onRequestRoom}>{isPropertyAvailable?"Request booking":"Unavailable"}</button>
     </div>
@@ -91,7 +117,7 @@ export default function GalleryModal({ property, user, onClose, startTab="Photos
       <header className="gallery-header">
         <div><h2>{property.name}</h2><small>{property.address}{property.city?`, ${property.city}`:""}</small></div>
         <div className="gallery-header-actions">
-          {!photosOnly&&<span className="gallery-header-rate"><strong>{hasMonthlyRate?`${property.type==="Dormitory"?"From ":""}${formatPrice(monthlyRate)}`:"Contact owner"}</strong>{hasMonthlyRate&&<small> / {property.type==="Dormitory"?"person / ":""}month</small>}</span>}
+          {!photosOnly&&<span className="gallery-header-rate"><strong>{hasMonthlyRate?`From ${formatPrice(monthlyRate)}`:"Contact owner"}</strong>{hasMonthlyRate&&<small> / {rateUnit}</small>}</span>}
           {!photosOnly&&onRequestRoom&&<button className="btn btn-accent btn-sm gallery-header-book" type="button" onClick={requestBooking} disabled={!isPropertyAvailable}>{isPropertyAvailable?"Request booking":"Unavailable"}</button>}
           <button onClick={async()=>{try{if(navigator.share)await navigator.share({title:property.name,url:location.href});else{await navigator.clipboard.writeText(location.href);setShared("Link copied");}}catch{}}} aria-label="Share property">↗ Share</button>
           <button onClick={toggleFavorite} aria-pressed={favorite} aria-label="Favorite property">{favorite?"♥":"♡"} Favorite</button>
@@ -104,9 +130,13 @@ export default function GalleryModal({ property, user, onClose, startTab="Photos
     {!photosOnly&&activeTab==="Prices"&&<section className="gallery-info gallery-prices">
       <article className="monthly-rate-card">
         <span className="monthly-rate-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><ellipse cx="12" cy="5" rx="7" ry="2.5"/><path d="M5 5v4c0 1.4 3.1 2.5 7 2.5S19 10.4 19 9V5M5 9v4c0 1.4 3.1 2.5 7 2.5S19 14.4 19 13M5 13v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4"/></svg></span>
-        <div className="monthly-rate-copy"><span className="eyebrow">Monthly Rental Rate</span>
-          <strong>{hasMonthlyRate? <>{property.type === "Dormitory" ? "From " : ""}₱{Number(monthlyRate).toLocaleString()} <small>/ {property.type === "Dormitory" ? "person / month" : "month"}</small></>:<small>Contact the owner for the current monthly rate.</small>}</strong>
-          <p>Minimum rental duration: {minimumMonthlyDuration} {minimumMonthlyDuration===1?"month":"months"}. {property.type === "House" ? "The rent covers the entire house." : property.type === "Dormitory" ? "Rates vary by room and are charged per occupant." : "One fixed monthly rate applies to all rooms."}</p>
+        <div className="monthly-rate-copy"><span className="eyebrow">Starting monthly rate</span>
+          <strong>{hasMonthlyRate
+            ? hasMultipleRoomRates
+              ? <>{formatPrice(minRoomRate)} – {formatPrice(maxRoomRate)} <small>/ {rateUnit}</small></>
+              : <>Starts at {formatPrice(minRoomRate ?? monthlyRate)} <small>/ {rateUnit}</small></>
+            : <small>Contact the owner for the current monthly rate.</small>}</strong>
+          <p>Minimum stay: {minimumMonthlyDuration} {minimumMonthlyDuration===1?"month":"months"} · Exact monthly rate varies by room below.</p>
         </div>
       </article>
       <section className="available-rooms" aria-labelledby="available-rooms-title">
@@ -114,13 +144,17 @@ export default function GalleryModal({ property, user, onClose, startTab="Photos
         <h3 id="available-rooms-title">{property.type === "House" ? "House availability" : property.type === "Apartment" ? "Available Apartment Units" : "Available Rooms"}</h3>
           <span className="available-room-count">{availableRoomCount} of {property.type === "House" ? 1 : rooms.length} {property.type === "House" ? "house" : property.type === "Apartment" ? "units" : "rooms"} available</span>
         </header>
-        {property.type === "House" ? <article className={`price-room-card${property.available ? "" : " is-unavailable"}`}><span className="price-room-icon" aria-hidden="true">⌂</span><div className="price-room-info"><h4>Entire house</h4><span className={`room-availability${property.available ? " is-available" : " is-unavailable"}`}>{property.available ? "Available" : "Reserved"}</span><small>Capacity: {property.max_occupants} · {property.bedrooms} bedrooms · {property.bathrooms} bathrooms</small></div><button type="button" className="btn btn-accent btn-sm" disabled={!property.available || !onRequestRoom} onClick={()=>onRequestRoom?.(null)}>{property.available ? "Request this house" : "Reserved"}</button></article> : rooms.length ? <div className="price-room-grid">{rooms.map((room)=>{
+        {property.type === "House" ? <article className={`price-room-card${property.available ? "" : " is-unavailable"}`}><span className="price-room-icon" aria-hidden="true">⌂</span><div className="price-room-info"><h4>Entire house</h4><span className={`room-availability${property.available ? " is-available" : " is-unavailable"}`}>{property.available ? "Available" : "Reserved"}</span><small>Capacity: {property.max_occupants} · {property.bedrooms} bedrooms · {property.bathrooms} bathrooms</small></div><div className="price-room-action"><span className="price-room-rate">{hasMonthlyRate? <>{formatPrice(monthlyRate)} <small>/ month</small></>:<small>Rate on request</small>}</span><button type="button" className="btn btn-accent btn-sm" disabled={!property.available || !onRequestRoom} onClick={()=>onRequestRoom?.(null)}>{property.available ? "Request this house" : "Reserved"}</button></div></article> : rooms.length ? <div className="price-room-grid">{rooms.map((room)=>{
           const isAvailable=room.status==="available";
           const status=room.status==="maintenance"?"Under Maintenance":property.type==="Dormitory"?"Fully Occupied":property.type==="Apartment"?"Reserved":"Occupied";
+          const slots=formatRoomSlots(room);
           return <article className={`price-room-card${isAvailable?"":" is-unavailable"}`} key={room.id}>
             <span className="price-room-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 19v-8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8"/><path d="M3 15h18M5 9V6a2 2 0 0 1 2-2h3v5M14 9V4h3a2 2 0 0 1 2 2v5M3 19v2M21 19v2"/></svg></span>
-            <div className="price-room-info"><h4>{room.label}</h4>{(property.type === "Dormitory"||property.type === "Apartment")&&<small>₱{Number(room.price).toLocaleString()} / {property.type === "Dormitory"?"person / ":""}month</small>}<span className={`room-availability${isAvailable?" is-available":" is-unavailable"}`}>{isAvailable?"Available":status}</span>{property.type === "Dormitory"&&<small>{room.occupied_slots} / {room.max_occupants} occupants · {room.slots_remaining} slots remaining</small>}</div>
-            <button type="button" className="btn btn-accent btn-sm" disabled={!isAvailable||!onRequestRoom} onClick={()=>onRequestRoom?.(room)}>{isAvailable?"Request this room":"Unavailable"}</button>
+            <div className="price-room-info"><h4>{formatRoomLabel(room)}</h4><div className="price-room-meta"><span className={`room-availability${isAvailable?" is-available":" is-unavailable"}`}>{isAvailable?"Available":status}</span>{slots&&<span className="price-room-slots">{slots}</span>}</div>{property.type === "Dormitory"&&<small>{room.occupied_slots} / {room.max_occupants} occupants</small>}</div>
+            <div className="price-room-action">
+              <span className="price-room-rate">{Number(room.price)>0? <>{formatPrice(room.price)} <small>/ {property.type === "Dormitory"?"person / ":""}month</small></>:<small>Rate on request</small>}</span>
+              <button type="button" className="btn btn-accent btn-sm" disabled={!isAvailable||!onRequestRoom} onClick={()=>onRequestRoom?.(room)}>{isAvailable?"Request this room":"Unavailable"}</button>
+            </div>
           </article>;
         })}</div>:<p className="empty">No rooms have been listed for this property yet.</p>}
       </section>

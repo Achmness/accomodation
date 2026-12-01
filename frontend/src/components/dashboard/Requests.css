@@ -143,7 +143,7 @@
 
 .req-card {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
   padding: 0.9rem 1rem;
@@ -222,6 +222,35 @@
   min-height: 34px;
   padding: 0.35rem 0.7rem;
   font-size: 0.74rem;
+}
+
+/* Keep the booking card action column a fixed width so the four metadata
+   columns line up across Pending, Approved and Rejected rows. */
+.req-card:not(.inquiry-card) .req-card-actions {
+  flex: 0 0 116px;
+}
+
+.req-card:not(.inquiry-card) .req-card-actions .btn {
+  width: 100%;
+  min-width: 116px;
+  min-height: 38px;
+  padding: 0.5rem 0.9rem;
+  justify-content: center;
+}
+
+.req-card .req-review-btn {
+  background: #2c2118;
+  color: #fff;
+}
+
+.req-card .req-review-btn:hover {
+  background: #3f3025;
+  color: #fff;
+}
+
+.req-card .req-review-btn:disabled {
+  background: #2c2118;
+  opacity: 0.5;
 }
 
 .req-empty {
@@ -324,11 +353,16 @@
     flex-direction: column;
   }
   .req-card {
+    align-items: flex-start;
     flex-direction: column;
   }
   .req-card-actions {
     justify-content: flex-start;
     max-width: none;
+  }
+  .req-card:not(.inquiry-card) .req-card-actions {
+    flex: 0 0 auto;
+    width: 100%;
   }
 }
 

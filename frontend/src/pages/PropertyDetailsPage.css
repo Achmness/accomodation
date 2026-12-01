@@ -306,6 +306,63 @@
   background: var(--white);
 }
 
+.room-offer.is-selected {
+  border-color: var(--color-accent);
+  background: var(--color-beige);
+}
+
+.room-selected-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.detail-photo-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.8rem;
+}
+
+.detail-photo-filters button {
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.detail-photo-filters button:hover {
+  border-color: var(--color-accent);
+  color: var(--color-primary);
+}
+
+.detail-photo-filters button.is-active {
+  border-color: var(--color-accent);
+  background: var(--color-beige);
+  color: var(--color-primary);
+}
+
+.room-offer--selected {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent) inset;
+}
+
+.detail-switch-room {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .room-offer-icon {
   display: grid;
   width: 42px;
@@ -466,6 +523,64 @@
 .booking-fields {
   display:grid;
   gap:.8rem;
+}
+
+.booking-room-field .field-label {
+  display:block;
+  margin-bottom:.3rem;
+  font-size:.85rem;
+  font-weight:500;
+}
+
+.booking-room-locked {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:.75rem;
+  padding:.55rem .75rem;
+  border:1px solid var(--color-border);
+  border-radius:10px;
+  background:var(--color-bg-soft);
+}
+
+.booking-room-locked-copy {
+  display:grid;
+  min-width:0;
+  gap:.1rem;
+}
+
+.booking-room-locked-copy strong {
+  color:var(--color-primary);
+  font-size:.9rem;
+}
+
+.booking-room-locked-copy small {
+  color:var(--color-text-muted);
+  font-size:.76rem;
+}
+
+.booking-room-switch {
+  flex:0 0 auto;
+  padding:0;
+  border:0;
+  background:none;
+  color:var(--color-accent-dark);
+  font-size:.8rem;
+  font-weight:600;
+  text-decoration:underline;
+  cursor:pointer;
+}
+
+.booking-room-choose {
+  width:100%;
+  padding:.6rem .75rem;
+  border:1px dashed var(--color-border);
+  border-radius:10px;
+  background:var(--color-bg-soft);
+  color:var(--color-primary);
+  font-size:.85rem;
+  font-weight:600;
+  cursor:pointer;
 }
 
 .rental-estimate {

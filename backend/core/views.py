@@ -582,7 +582,7 @@ def create_booking(request, aid):
             return error("That room is marked occupied by the property team.")
         remaining = max(0, room.max_occupants - occupied)
         if guests > remaining:
-            return error(f"This room has only {remaining} slot(s) remaining.")
+            return error(f"This room has only {remaining} {'slot' if remaining == 1 else 'slots'} remaining.")
     elif room:
         active = Booking.objects.filter(room=room, status="approved").exists()
         if active or room.status == "occupied":
@@ -1382,7 +1382,7 @@ def manage_requests(request):
                             return error("This room is marked occupied by the property team.", 409)
                         remaining = max(0, room.max_occupants - occupied)
                         if booking.guest_count > remaining:
-                            return error(f"Insufficient capacity: only {remaining} slot(s) remain.", 409)
+                            return error(f"Insufficient capacity: only {remaining} {'slot' if remaining == 1 else 'slots'} remain.", 409)
                     elif occupied or room.status == "occupied" or booking.guest_count > room.max_occupants:
                         return error("This room or apartment unit is already reserved or lacks capacity.", 409)
                     # Pending bookings do not reserve slots. Close competing

@@ -168,6 +168,18 @@ class StaybnbApiTests(TestCase):
         blocked = self.create_booking_request(self.accommodation, self.room, guests=1)
         self.assertEqual(blocked.status_code, 400)
 
+    def test_capacity_validation_uses_singular_slot_label(self):
+        self.accommodation.type = "Boarding house"
+        self.accommodation.save(update_fields=["type"])
+        self.room.max_occupants = 2
+        self.room.save(update_fields=["max_occupants"])
+        first = self.create_booking_request(self.accommodation, self.room, guests=1)
+        self.assertEqual(first.status_code, 201, first.content)
+        self.assertEqual(self.approve_booking(first.json()["id"]).status_code, 200)
+        blocked = self.create_booking_request(self.accommodation, self.room, guests=2)
+        self.assertEqual(blocked.status_code, 400)
+        self.assertEqual(blocked.json()["error"], "This room has only 1 slot remaining.")
+
     def test_dormitory_books_shared_slots_and_releases_them_on_cancellation(self):
         self.accommodation.type = "Dormitory"
         self.accommodation.save(update_fields=["type"])

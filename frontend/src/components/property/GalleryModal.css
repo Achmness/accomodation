@@ -449,8 +449,9 @@
   width:100%;
   max-width:1160px;
   margin:.35rem auto;
+  padding:0;
   display:grid;
-  gap:.8rem;
+  gap:.65rem;
 }
 
 .monthly-rate-card {
@@ -513,6 +514,7 @@
 }
 
 .available-rooms {
+  padding:0;
   display:grid;
   gap:.55rem;
 }
@@ -584,11 +586,40 @@
 
 .price-room-info h4 {
   overflow:hidden;
-  margin:0 0 .35rem;
+  margin:0 0 .25rem;
   color:var(--color-primary);
   font-size:1rem;
   text-overflow:ellipsis;
   white-space:nowrap;
+}
+
+.price-room-info > small {
+  display:block;
+  margin-top:.3rem;
+  color:var(--color-text-muted);
+  font-size:.78rem;
+}
+
+.price-room-meta {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:.3rem .4rem;
+}
+
+.price-room-slots {
+  display:inline-flex;
+  align-items:center;
+  gap:.4rem;
+  min-width:0;
+  color:var(--color-text-muted);
+  font-size:.76rem;
+  font-weight:500;
+  line-height:1.2;
+}
+
+.price-room-slots::before {
+  content:"·";
 }
 
 .room-availability {
@@ -598,6 +629,7 @@
   border-radius:999px;
   font-size:.76rem;
   font-weight:600;
+  white-space:nowrap;
 }
 
 .room-availability.is-available {
@@ -610,8 +642,32 @@
   color:var(--color-danger);
 }
 
+.price-room-action {
+  display:flex;
+  flex:0 0 auto;
+  flex-direction:column;
+  align-items:flex-end;
+  gap:.3rem;
+}
+
+.price-room-rate {
+  color:var(--color-primary);
+  font-size:1rem;
+  font-weight:700;
+  line-height:1.1;
+  white-space:nowrap;
+}
+
+.price-room-rate small {
+  color:var(--color-text-muted);
+  font-size:.72rem;
+  font-weight:500;
+}
+
 .price-room-card .btn {
   flex:0 0 auto;
+  justify-content:center;
+  min-width:9.5rem;
   white-space:nowrap;
 }
 
@@ -904,7 +960,15 @@
   .price-room-card {
     flex-wrap:wrap;
   }
+  .price-room-action {
+    flex-direction:row;
+    align-items:center;
+    justify-content:space-between;
+    width:100%;
+    margin-top:.15rem;
+  }
   .price-room-card .btn {
+    min-width:0;
     margin-left:auto;
   }
   .gallery-grid {

@@ -191,34 +191,25 @@ function Requests({ dashboard, onChange, busy, user }) {
                   </dl>
                 </div>
                 <div className="req-card-actions">
-                  <button
-                    type="button"
-                    className="btn btn-line btn-sm"
-                    onClick={() => setDetail(item)}
-                  >
-                    View details
-                  </button>
-                  {item.status === "pending" && (
-                    <>
-                      <button
-                        type="button"
-                        className="btn btn-sand btn-sm"
-                        disabled={busy}
-                        onClick={() => {
-                          setDetail(item);
-                        }}
-                      >
-                        Review
-                      </button>
-                      <a
-                        className="btn btn-ghost btn-sm"
-                        href={`mailto:${item.email}?subject=${encodeURIComponent(
-                          `Your request for ${item.accommodation}`,
-                        )}`}
-                      >
-                        Contact
-                      </a>
-                    </>
+                  {item.status === "pending" ? (
+                    <button
+                      type="button"
+                      className="btn req-review-btn btn-sm"
+                      disabled={busy}
+                      onClick={() => {
+                        setDetail(item);
+                      }}
+                    >
+                      Review
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-line btn-sm"
+                      onClick={() => setDetail(item)}
+                    >
+                      View details
+                    </button>
                   )}
                 </div>
               </article>

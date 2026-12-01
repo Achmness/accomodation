@@ -43,7 +43,9 @@ function BrowsePage({ user }) {
     if (!activeProperty || (activeProperty.type === "House" ? activeProperty.available < 1 : !room || room.status !== "available")) return;
     const propertyId = activeProperty.id;
     setActiveProperty(null);
-    navigate(`/properties/${propertyId}`, { state: activeProperty.type === "House" ? { requestHouse: true } : { requestRoomId: room.id } });
+    const search = activeProperty.type === "House" ? "" : `?room=${room.id}`;
+    navigate(`/properties/${propertyId}${search}`);
+    window.requestAnimationFrame(() => window.scrollTo(0, 0));
   };
   if (error)
     return (
