@@ -1,15 +1,19 @@
 import "./DashboardPage.css";
 import { useCallback, useEffect, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { api } from "../../services/api.js";
 import Notice from "../../components/common/Notice.jsx";
 import AdminDashboardPage from "./AdminDashboardPage.jsx";
 import OwnerDashboardPage from "./OwnerDashboardPage.jsx";
 import StaffDashboardPage from "./StaffDashboardPage.jsx";
 import { staffRole } from "../../utils/app.js";
+import { DASHBOARD_TABS } from "../../utils/dashboardNavigation.js";
 
 function DashboardPage({ user, onLogout }) {
-  const [tab, setTab] = useState("Overview");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const availableTabs = DASHBOARD_TABS[user.role] || [];
+  const requestedTab = searchParams.get("tab") || "Overview";
+  const tab = availableTabs.includes(requestedTab) ? requestedTab : "Overview";
   const [dashboard, setDashboard] = useState(null);
   const [payments, setPayments] = useState(null);
   const [users, setUsers] = useState([]);
@@ -65,7 +69,8 @@ function DashboardPage({ user, onLogout }) {
   };
 
   const changeTab = (nextTab) => {
-    setTab(nextTab);
+    if (!availableTabs.includes(nextTab)) return;
+    setSearchParams({ tab: nextTab });
     setNotice("");
     setFailed(false);
   };

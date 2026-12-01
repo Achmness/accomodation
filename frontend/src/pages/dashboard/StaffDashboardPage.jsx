@@ -1,14 +1,13 @@
 import "./StaffDashboardPage.css";
 import DashboardContent from "./DashboardContent.jsx";
 import DashboardLayout from "./DashboardLayout.jsx";
-
-const TABS = ["Overview", "Accommodations", "Requests", "Payments"];
+import { DASHBOARD_TABS } from "../../utils/dashboardNavigation.js";
 
 export default function StaffDashboardPage({ tab, layoutProps, contentProps }) {
   return (
     <DashboardLayout
       {...layoutProps}
-      tabs={TABS}
+      tabs={DASHBOARD_TABS.staff}
       eyebrow="Property management"
       heading={tab === "Overview" ? "Operations board" : tab}
       subtitle={

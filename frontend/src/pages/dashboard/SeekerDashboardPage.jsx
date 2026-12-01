@@ -9,6 +9,7 @@ import StatusBadge from "../../components/dashboard/StatusBadge.jsx";
 import BookingReviewModal from "../../components/seeker/BookingReviewModal.jsx";
 import PaymentDashboardPage from "../PaymentDashboardPage.jsx";
 import { firstName, formatPrice, initials } from "../../utils/app.js";
+import { SEEKER_TABS } from "../../utils/dashboardNavigation.js";
 import {
   clearRecentlyViewed,
   favoriteIds,
@@ -18,17 +19,6 @@ import {
   recentlyViewedIds,
   setFavorite,
 } from "../../utils/stays.js";
-
-const TABS = [
-  { id: "overview", label: "Overview", icon: "overview" },
-  { id: "profile", label: "Personal info", icon: "user" },
-  { id: "security", label: "Account security", icon: "shield" },
-  { id: "favorites", label: "Favorites", icon: "heart" },
-  { id: "recent", label: "Recently viewed", icon: "clock" },
-  { id: "bookings", label: "Bookings", icon: "calendar" },
-  { id: "payments", label: "Rental payments", icon: "payments" },
-  { id: "notifications", label: "Notifications", icon: "bell" },
-];
 
 const ICONS = {
   overview: (
@@ -204,7 +194,7 @@ const PH_MOBILE_FORMATS = [/^09\d{9}$/, /^\+639\d{9}$/, /^639\d{9}$/];
 function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab") || "overview";
-  const tab = TABS.some((item) => item.id === requestedTab) ? requestedTab : "overview";
+  const tab = SEEKER_TABS.some((item) => item.id === requestedTab) ? requestedTab : "overview";
   const [data, setData] = useState(null);
   const [properties, setProperties] = useState([]);
   const [favorites, setFavorites] = useState([]);
@@ -212,6 +202,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [readIds, setReadIds] = useState([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [profileNotice, setProfileNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [profile, setProfile] = useState({ name: "", email: "", phone: "" });
   const [phoneError, setPhoneError] = useState("");
@@ -247,6 +238,17 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   useEffect(() => () => {
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
   }, [avatarPreview]);
+
+  useEffect(() => {
+    if (tab !== "profile") {
+      setProfileNotice("");
+      return undefined;
+    }
+    if (!profileNotice) return undefined;
+
+    const timeoutId = window.setTimeout(() => setProfileNotice(""), 5000);
+    return () => window.clearTimeout(timeoutId);
+  }, [profileNotice, tab]);
 
   const syncLocalState = useCallback(() => {
     setFavorites(favoriteIds());
@@ -346,6 +348,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
     setBusy(true);
     setError("");
     setNotice("");
+    setProfileNotice("");
     try {
       let result;
       if (avatarFile) {
@@ -370,7 +373,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
       setRemoveAvatar(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
       onUserUpdate?.(result.user);
-      setNotice("Your profile has been updated.");
+      setProfileNotice("Your profile has been updated.");
     } catch (saveError) {
       setError(saveError.message);
     } finally {
@@ -468,7 +471,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
         </div>
 
         <nav className="seeker-nav" aria-label="Seeker dashboard sections">
-          {TABS.map((item) => (
+          {SEEKER_TABS.map((item) => (
             <Link
               key={item.id}
               to={`/my-staybnb?tab=${item.id}`}
@@ -580,6 +583,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
               title="Personal info"
               subtitle="Update the details linked to your Staybnb account."
             />
+            <Notice>{profileNotice}</Notice>
             <form className="seeker-form" onSubmit={saveProfile}>
               <div className="seeker-profile-preview">
                 <Avatar user={previewUser} large />
@@ -897,7 +901,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
             <ViewHead
               eyebrow="Payments"
               title="Rental payments"
-              subtitle="Pay your full rent before move-in and review your payment history."
+              subtitle="Pay your full rent online before move-in. After move-in, settle overdue balances with the property owner."
             />
             <ErrorBoundary>
               <PaymentDashboardPage user={user} embedded />

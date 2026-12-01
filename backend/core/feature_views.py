@@ -888,6 +888,7 @@ def tenant_payments(request):
         seen_bookings.add(booking.id)
         bookings.append({
             "id": booking.id,
+            "property_id": booking.accommodation_id,
             "property": booking.accommodation.name,
             "room": booking.room.label if booking.room_id else None,
             "rental_total": str(booking.rental_total_amount),

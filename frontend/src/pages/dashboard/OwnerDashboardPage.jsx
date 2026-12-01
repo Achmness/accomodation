@@ -1,8 +1,7 @@
 import "./OwnerDashboardPage.css";
 import DashboardContent from "./DashboardContent.jsx";
 import DashboardLayout from "./DashboardLayout.jsx";
-
-const TABS = ["Overview", "Accommodations", "Requests", "Payments"];
+import { DASHBOARD_TABS } from "../../utils/dashboardNavigation.js";
 
 export default function OwnerDashboardPage({ user, tab, layoutProps, contentProps }) {
   const heading =
@@ -11,7 +10,7 @@ export default function OwnerDashboardPage({ user, tab, layoutProps, contentProp
   return (
     <DashboardLayout
       {...layoutProps}
-      tabs={TABS}
+      tabs={DASHBOARD_TABS.owner}
       eyebrow="Owner dashboard"
       heading={heading}
       subtitle={

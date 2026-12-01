@@ -259,13 +259,18 @@ The avatar opens a right-aligned rounded card (.profile-dropdown) with a
 warm-ivory surface, warm border, brown-tinted shadow, and z-index above
 page content. It closes on outside pointer-down, Escape, or a route
 change. The card begins with a compact avatar/name/email summary, then
-groups items under small uppercase section labels with thin line icons:
-Account (Dashboard, Personal info, Account security), Stays (Favorites,
-Recently viewed, Bookings, Notifications), and Support (Help and support,
-plus List your property for owner/staff/admin accounts). Sign out is a
-separate red-tinted row at the bottom. Items route to the user's matching
-dashboard tab; at narrow widths the card shrinks to the viewport but
-stays right-aligned.
+shows navigation for the authenticated role. Seekers see their existing
+Overview, Personal info, Account security, Favorites, Recently viewed,
+Bookings, Rental payments, and Notifications tabs, plus Help and support.
+Admins see only the Admin dashboard tabs: Overview, Users & accounts,
+Accommodations, Location atlas, Requests, Payments, and System. Owners and
+Staff see only their existing dashboard tabs: Overview, Accommodations,
+Requests, and Payments. Personal info and Account security are seeker-only;
+the property-listing link is omitted because owner listing management is
+already available through Accommodations and Staff cannot create listings.
+Sign out is a separate red-tinted row for every role. Dashboard links open
+the corresponding existing tab; at narrow widths the card shrinks to the
+viewport but stays right-aligned.
 Footer
 SiteFooter.jsx and SiteFooter.css render a dark-brown footer with
 beige copy, a three-column link area, large Staybnb brand mark, and

@@ -1,7 +1,8 @@
 import "./Header.css";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { initials, staffRole, TYPES } from "../../utils/app.js";
+import { initials, TYPES } from "../../utils/app.js";
+import { DASHBOARD_TABS, dashboardTabUrl, SEEKER_TABS } from "../../utils/dashboardNavigation.js";
 import LogoMark from "./LogoMark.jsx";
 
 const ICONS = {
@@ -42,6 +43,26 @@ const ICONS = {
     <>
       <rect x="3" y="5" width="18" height="14" rx="2.5" />
       <path d="M3 10h18M7 15h3" />
+    </>
+  ),
+  requests: (
+    <>
+      <path d="M4 5h16v11H9l-5 4z" />
+      <path d="M8 9h8M8 12h5" />
+    </>
+  ),
+  map: (
+    <>
+      <path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z" />
+      <circle cx="12" cy="10" r="2.5" />
+    </>
+  ),
+  settings: (
+    <>
+      <path d="M4 7h16M4 12h16M4 17h16" />
+      <circle cx="9" cy="7" r="1.8" />
+      <circle cx="15" cy="12" r="1.8" />
+      <circle cx="8" cy="17" r="1.8" />
     </>
   ),
   bell: (
@@ -105,9 +126,43 @@ function Header({ user, onLogout }) {
   const menuRef = useRef(null);
   const isBrowse = pathname === "/properties";
   const isHome = pathname === "/";
-  const isStaff = staffRole(user);
-  const seekerPath = (tab) => `/my-staybnb?tab=${tab}`;
-  const accountPath = (tab) => (isStaff ? "/dashboard" : seekerPath(tab));
+  const isSeeker = user?.role === "seeker";
+  const dashboardTabIcons = {
+    Overview: "dashboard",
+    "Users & accounts": "user",
+    Accommodations: "home",
+    "Location atlas": "map",
+    Requests: "requests",
+    Payments: "payments",
+    System: "settings",
+  };
+  const dashboardTitles = {
+    admin: "Admin dashboard",
+    owner: "Owner dashboard",
+    staff: "Property management",
+  };
+  const dashboardItems = (DASHBOARD_TABS[user?.role] || []).map((label) => ({
+    label,
+    icon: dashboardTabIcons[label],
+    to: dashboardTabUrl(label),
+  }));
+  const seekerItems = SEEKER_TABS.map((item) => ({
+    label: item.label,
+    icon: item.icon === "overview" ? "dashboard" : item.icon,
+    to: `/my-staybnb?tab=${item.id}`,
+  }));
+  const menuGroups = isSeeker
+    ? [
+        { title: "Account", items: seekerItems.slice(0, 3) },
+        { title: "Stays", items: seekerItems.slice(3) },
+        {
+          title: "Support",
+          items: [{ label: "Help and support", icon: "help", href: "/#contact" }],
+        },
+      ]
+    : dashboardItems.length
+      ? [{ title: dashboardTitles[user.role], items: dashboardItems }]
+      : [];
   const updateFilter = (key, value) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -224,59 +279,24 @@ function Header({ user, onLogout }) {
                     </div>
                   </div>
 
-                  <div className="profile-group">
-                    <span className="profile-group-title">Account</span>
-                    <Link role="menuitem" to={isStaff ? "/dashboard" : seekerPath("overview")}>
-                      <MenuIcon name="dashboard" />
-                      <span>Dashboard</span>
-                    </Link>
-                    <Link role="menuitem" to={accountPath("profile")}>
-                      <MenuIcon name="user" />
-                      <span>Personal info</span>
-                    </Link>
-                    <Link role="menuitem" to={accountPath("security")}>
-                      <MenuIcon name="shield" />
-                      <span>Account security</span>
-                    </Link>
-                  </div>
-
-                  <div className="profile-group">
-                    <span className="profile-group-title">Stays</span>
-                    <Link role="menuitem" to={accountPath("favorites")}>
-                      <MenuIcon name="heart" />
-                      <span>Favorites</span>
-                    </Link>
-                    <Link role="menuitem" to={accountPath("recent")}>
-                      <MenuIcon name="clock" />
-                      <span>Recently viewed</span>
-                    </Link>
-                    <Link role="menuitem" to={accountPath("bookings")}>
-                      <MenuIcon name="calendar" />
-                      <span>Bookings</span>
-                    </Link>
-                    <Link role="menuitem" to={accountPath("payments")}>
-                      <MenuIcon name="payments" />
-                      <span>Rental Payments</span>
-                    </Link>
-                    <Link role="menuitem" to={accountPath("notifications")}>
-                      <MenuIcon name="bell" />
-                      <span>Notifications</span>
-                    </Link>
-                  </div>
-
-                  <div className="profile-group">
-                    <span className="profile-group-title">Support</span>
-                    <a role="menuitem" href="/#contact">
-                      <MenuIcon name="help" />
-                      <span>Help and support</span>
-                    </a>
-                    {isStaff && (
-                      <Link role="menuitem" to="/dashboard">
-                        <MenuIcon name="home" />
-                        <span>List your property</span>
-                      </Link>
-                    )}
-                  </div>
+                  {menuGroups.map((group) => (
+                    <div className="profile-group" key={group.title}>
+                      <span className="profile-group-title">{group.title}</span>
+                      {group.items.map((item) => (
+                        item.href ? (
+                          <a role="menuitem" href={item.href} key={item.label}>
+                            <MenuIcon name={item.icon} />
+                            <span>{item.label}</span>
+                          </a>
+                        ) : (
+                          <Link role="menuitem" to={item.to} key={item.label}>
+                            <MenuIcon name={item.icon} />
+                            <span>{item.label}</span>
+                          </Link>
+                        )
+                      ))}
+                    </div>
+                  ))}
 
                   <div className="profile-signout">
                     <button type="button" role="menuitem" onClick={signOut}>

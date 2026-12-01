@@ -319,7 +319,7 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(accepted.status_code, 201, accepted.content)
         self.assertEqual(Payment.objects.get(booking=booking).amount, Decimal("1500"))
 
-        switched = self.post_json(f"/api/payments/bookings/{booking.id}/maya/", {})
+        switched = self.post_json(f"/api/payments/bookings/{booking.id}/xendit/", {})
         self.assertEqual(switched.status_code, 409)
         self.assertIn("already pending", switched.json()["error"])
 
@@ -346,6 +346,7 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(response["Cache-Control"], "no-store")
         row = next(item for item in response.json()["bookings"] if item["id"] == booking.id)
         self.assertEqual(Decimal(row["amount_due"]), Decimal("900"))
+        self.assertEqual(row["property_id"], self.accommodation.id)
         self.assertTrue(row["can_pay"])
         self.assertEqual(PaymentSchedule.objects.filter(booking=booking).count(), 1)
 

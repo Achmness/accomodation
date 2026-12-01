@@ -5,16 +5,7 @@ import Users from "../../components/dashboard/Users.jsx";
 import System from "../../components/dashboard/System.jsx";
 import DashboardContent from "./DashboardContent.jsx";
 import DashboardLayout from "./DashboardLayout.jsx";
-
-const TABS = [
-  "Overview",
-  "Users & accounts",
-  "Accommodations",
-  "Location atlas",
-  "Requests",
-  "Payments",
-  "System",
-];
+import { DASHBOARD_TABS } from "../../utils/dashboardNavigation.js";
 
 export default function AdminDashboardPage({
   tab,
@@ -31,7 +22,7 @@ export default function AdminDashboardPage({
   return (
     <DashboardLayout
       {...layoutProps}
-      tabs={TABS}
+      tabs={DASHBOARD_TABS.admin}
       eyebrow="Admin dashboard"
       heading={tab === "Overview" ? "Control room" : tab}
       subtitle={
