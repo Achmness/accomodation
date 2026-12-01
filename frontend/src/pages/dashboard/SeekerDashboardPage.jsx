@@ -198,6 +198,9 @@ const emptyPassword = {
   confirm_password: "",
 };
 
+const PH_PHONE_ERROR = "Enter a valid Philippine mobile number (09XXXXXXXXX, +639XXXXXXXXX, or 639XXXXXXXXX).";
+const PH_MOBILE_FORMATS = [/^09\d{9}$/, /^\+639\d{9}$/, /^639\d{9}$/];
+
 function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab") || "overview";
@@ -211,6 +214,11 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [profile, setProfile] = useState({ name: "", email: "", phone: "" });
+  const [phoneError, setPhoneError] = useState("");
+  const [emailChangeEmail, setEmailChangeEmail] = useState("");
+  const [emailChangeBusy, setEmailChangeBusy] = useState(false);
+  const [emailChangeMessage, setEmailChangeMessage] = useState("");
+  const [emailChangeError, setEmailChangeError] = useState("");
   const [avatarFile, setAvatarFile] = useState(null);
   const [avatarPreview, setAvatarPreview] = useState("");
   const [removeAvatar, setRemoveAvatar] = useState(false);
@@ -235,6 +243,10 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   useEffect(() => {
     load().catch((loadError) => setError(loadError.message));
   }, [load]);
+
+  useEffect(() => () => {
+    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+  }, [avatarPreview]);
 
   const syncLocalState = useCallback(() => {
     setFavorites(favoriteIds());
@@ -296,6 +308,17 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
 
   const pickAvatar = (event) => {
     const file = event.target.files?.[0] || null;
+    if (file && !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) {
+      setError("Choose a PNG, JPG, WEBP, or GIF image.");
+      event.target.value = "";
+      return;
+    }
+    if (file && file.size > 4 * 1024 * 1024) {
+      setError("Choose an image smaller than 4 MB.");
+      event.target.value = "";
+      return;
+    }
+    setError("");
     setAvatarFile(file);
     setRemoveAvatar(false);
     setAvatarPreview(file ? URL.createObjectURL(file) : "");
@@ -310,6 +333,16 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
 
   const saveProfile = async (event) => {
     event.preventDefault();
+    const savedPhone = data?.user?.phone || "";
+    const changedPhone = profile.phone !== savedPhone;
+    const phoneIsValid = !changedPhone
+      || (!profile.phone && !savedPhone)
+      || PH_MOBILE_FORMATS.some((pattern) => pattern.test(profile.phone));
+    if (!phoneIsValid) {
+      setPhoneError(PH_PHONE_ERROR);
+      return;
+    }
+    setPhoneError("");
     setBusy(true);
     setError("");
     setNotice("");
@@ -321,7 +354,9 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
         form.append("email", profile.email);
         form.append("phone", profile.phone);
         form.append("avatar", avatarFile);
-        result = await api("/api/auth/profile/", { method: "PATCH", body: form });
+        // Django's legacy request_data helper reads multipart fields through
+        // request.POST, which Django populates for POST (not multipart PATCH).
+        result = await api("/api/auth/profile/", { method: "POST", body: form });
       } else {
         result = await api("/api/auth/profile/", {
           method: "PATCH",
@@ -340,6 +375,24 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
       setError(saveError.message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const requestEmailChange = async () => {
+    setEmailChangeBusy(true);
+    setEmailChangeError("");
+    setEmailChangeMessage("");
+    try {
+      const result = await api("/api/auth/email-change/request/", {
+        method: "POST",
+        body: { email: emailChangeEmail },
+      });
+      setEmailChangeMessage(result.message);
+      setEmailChangeEmail("");
+    } catch (requestError) {
+      setEmailChangeError(requestError.message);
+    } finally {
+      setEmailChangeBusy(false);
     }
   };
 
@@ -563,21 +616,62 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                 <input
                   type="email"
                   value={profile.email}
-                  onChange={(event) => setProfile({ ...profile, email: event.target.value })}
+                  readOnly
                   autoComplete="email"
-                  required
+                  aria-describedby="seeker-current-email-help"
                 />
+                <small className="seeker-field-help" id="seeker-current-email-help">
+                  This is your sign-in email. It only changes after verification.
+                </small>
               </label>
+              <div className="seeker-email-change">
+                <label className="field" htmlFor="seeker-new-email">
+                  <span>Change email address</span>
+                  <input
+                    id="seeker-new-email"
+                    type="email"
+                    value={emailChangeEmail}
+                    onChange={(event) => setEmailChangeEmail(event.target.value)}
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-line btn-sm"
+                  onClick={requestEmailChange}
+                  disabled={emailChangeBusy || !emailChangeEmail.trim()}
+                >
+                  {emailChangeBusy ? "Sending…" : "Send verification link"}
+                </button>
+                {emailChangeError && <small className="seeker-field-error" role="alert">{emailChangeError}</small>}
+                {emailChangeMessage && <small className="seeker-field-success" role="status">{emailChangeMessage}</small>}
+              </div>
               <label className="field">
                 <span>Phone number</span>
                 <input
                   type="tel"
                   value={profile.phone}
-                  onChange={(event) => setProfile({ ...profile, phone: event.target.value })}
+                  onChange={(event) => {
+                    setProfile({ ...profile, phone: event.target.value });
+                    setPhoneError("");
+                  }}
                   autoComplete="tel"
-                  maxLength="32"
-                  placeholder="+63 917 000 0000"
+                  inputMode="tel"
+                  maxLength="13"
+                  placeholder="09XXXXXXXXX or +639XXXXXXXXX"
+                  aria-invalid={Boolean(phoneError)}
+                  aria-describedby={phoneError ? "seeker-phone-error" : "seeker-phone-help"}
                 />
+                {phoneError ? (
+                  <small className="seeker-field-error" id="seeker-phone-error" role="alert">
+                    {phoneError}
+                  </small>
+                ) : (
+                  <small className="seeker-field-help" id="seeker-phone-help">
+                    Philippine mobile number only. It will be saved in +639 format.
+                  </small>
+                )}
               </label>
               <div className="seeker-form-actions">
                 <button className="btn btn-accent" disabled={busy}>

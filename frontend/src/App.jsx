@@ -18,6 +18,7 @@ import RegisterPage from "./pages/RegisterPage.jsx";
 import DashboardPage from "./pages/dashboard/DashboardPage.jsx";
 import SeekerDashboardPage from "./pages/dashboard/SeekerDashboardPage.jsx";
 import PaymentDashboardPage from "./pages/PaymentDashboardPage.jsx";
+import EmailChangeConfirmationPage from "./pages/EmailChangeConfirmationPage.jsx";
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -44,6 +45,7 @@ export default function App() {
   const standalone =
     pathname === "/login" ||
     pathname === "/register" ||
+    pathname.startsWith("/email-change/confirm") ||
     pathname === "/my-staybnb" ||
     pathname.startsWith("/dashboard");
   return (
@@ -51,6 +53,10 @@ export default function App() {
       {!standalone && <Header user={user} onLogout={logout} />}
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route
+          path="/email-change/confirm/"
+          element={<EmailChangeConfirmationPage onUserUpdate={setUser} />}
+        />
         <Route path="/properties" element={<PropertiesPage user={user} />} />
         <Route path="/payments" element={authLoaded ? <PaymentDashboardPage user={user} /> : <main className="page-loading">Loading…</main>} />
         <Route

@@ -1,4 +1,5 @@
 import json
+import hashlib
 import re
 import secrets
 from datetime import date, timedelta
@@ -8,7 +9,8 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout, update_session_auth_hash
 from django.core.files.storage import default_storage
-from django.db import transaction
+from django.core.mail import send_mail
+from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, Max, Q, Sum
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
@@ -17,7 +19,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
-from .models import Accommodation, Booking, Inquiry, PropertyImage, Room, StaffAssignment, StaffPermission, User
+from .models import Accommodation, Booking, EmailChangeRequest, Inquiry, PropertyImage, Room, StaffAssignment, StaffPermission, User
 from .demo_accounts import DEMO_ACCOUNTS
 from .feature_views import booking_review_data
 from .permissions import permissions_for
@@ -743,31 +745,178 @@ def update_profile(request):
     user = request.user
     name = str(body.get("name", user.name)).strip()[:80]
     email = str(body.get("email", user.email)).strip().lower()
-    phone = str(body.get("phone", user.phone)).strip()[:32]
+    submitted_phone = str(body.get("phone", user.phone))
+    # Keep existing values (including older formatted numbers) compatible when
+    # the user leaves the saved number unchanged. New values must be an exact
+    # Philippine mobile format and are stored in canonical international form.
+    if submitted_phone == user.phone:
+        phone = user.phone
+    elif not submitted_phone and user.phone:
+        return error("Enter a valid Philippine mobile number (09XXXXXXXXX, +639XXXXXXXXX, or 639XXXXXXXXX).")
+    elif not submitted_phone:
+        phone = ""
+    elif re.fullmatch(r"09\d{9}", submitted_phone):
+        phone = f"+63{submitted_phone[1:]}"
+    elif re.fullmatch(r"\+639\d{9}", submitted_phone):
+        phone = submitted_phone
+    elif re.fullmatch(r"639\d{9}", submitted_phone):
+        phone = f"+{submitted_phone}"
+    else:
+        return error("Enter a valid Philippine mobile number (09XXXXXXXXX, +639XXXXXXXXX, or 639XXXXXXXXX).")
     if not name or not EMAIL_RE.match(email):
         return error("Enter your name and a valid email.")
+    if email != user.email:
+        return error("Email changes require confirmation. Request a verification link first.")
     if User.objects.exclude(pk=user.pk).filter(email=email).exists():
         return error("That email is already registered.")
     avatar_file = request.FILES.get("avatar")
+    previous_avatar = user.avatar
+    newly_saved_avatar = ""
     if avatar_file:
         if avatar_file.size > MAX_UPLOAD_SIZE:
             return error("Choose an image smaller than 4 MB.")
         suffix = Path(avatar_file.name).suffix.lower()
         if suffix not in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
             return error("Choose a PNG, JPG, WEBP, or GIF image.")
-        saved = default_storage.save(f"avatars/{secrets.token_hex(12)}{suffix}", avatar_file)
-        if user.avatar:
-            default_storage.delete(user.avatar)
-        user.avatar = saved
-    if str(body.get("remove_avatar", "")).lower() in ("1", "true", "yes", "on"):
-        if user.avatar:
-            default_storage.delete(user.avatar)
+        content_type = getattr(avatar_file, "content_type", "")
+        if content_type and content_type not in ("image/png", "image/jpeg", "image/webp", "image/gif"):
+            return error("Choose a PNG, JPG, WEBP, or GIF image.")
+        image_header = avatar_file.read(12)
+        avatar_file.seek(0)
+        valid_signatures = {
+            ".png": image_header.startswith(b"\x89PNG\r\n\x1a\n"),
+            ".jpg": image_header.startswith(b"\xff\xd8\xff"),
+            ".jpeg": image_header.startswith(b"\xff\xd8\xff"),
+            ".webp": image_header.startswith(b"RIFF") and image_header[8:12] == b"WEBP",
+            ".gif": image_header.startswith((b"GIF87a", b"GIF89a")),
+        }
+        if not valid_signatures.get(suffix, False):
+            return error("The selected file is not a valid PNG, JPG, WEBP, or GIF image.")
+        newly_saved_avatar = default_storage.save(
+            f"avatars/{secrets.token_hex(12)}{suffix}", avatar_file
+        )
+        user.avatar = newly_saved_avatar
+    remove_avatar = str(body.get("remove_avatar", "")).lower() in ("1", "true", "yes", "on")
+    if remove_avatar and not avatar_file:
         user.avatar = ""
     user.name = name
     user.email = email
     user.phone = phone
-    user.save(update_fields=["name", "email", "phone", "avatar"])
+    try:
+        user.save(update_fields=["name", "email", "phone", "avatar"])
+    except Exception:
+        if newly_saved_avatar:
+            default_storage.delete(newly_saved_avatar)
+        raise
+    if previous_avatar and previous_avatar != user.avatar:
+        default_storage.delete(previous_avatar)
     return JsonResponse({"user": user_data(user)})
+
+
+def _email_confirmation_delivery_ready():
+    if settings.EMAIL_BACKEND == "django.core.mail.backends.console.EmailBackend":
+        return settings.DEBUG and bool(settings.DEFAULT_FROM_EMAIL)
+    if not settings.DEFAULT_FROM_EMAIL:
+        return False
+    if settings.EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend":
+        return bool(settings.EMAIL_HOST and settings.EMAIL_PORT)
+    return True
+
+
+@require_http_methods(["POST"])
+def request_email_change(request):
+    if not request.user.is_authenticated:
+        return error("Sign in to change your email.", 401)
+    body = json_body(request)
+    if body is None:
+        return error("Invalid JSON request.")
+    new_email = str(body.get("email", "")).strip().lower()
+    if len(new_email) > 254 or not EMAIL_RE.match(new_email):
+        return error("Enter a valid email address.")
+    if new_email == request.user.email:
+        return error("That is already your current email address.")
+    if User.objects.filter(email__iexact=new_email).exclude(pk=request.user.pk).exists():
+        return error("That email is already registered.")
+    if not _email_confirmation_delivery_ready():
+        return error("Email verification is not configured. Contact the site administrator.", 503)
+
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    expires_at = timezone.now() + timedelta(minutes=30)
+    with transaction.atomic():
+        EmailChangeRequest.objects.filter(
+            user=request.user, confirmed_at__isnull=True
+        ).delete()
+        change_request = EmailChangeRequest.objects.create(
+            user=request.user,
+            new_email=new_email,
+            token_hash=token_hash,
+            expires_at=expires_at,
+        )
+
+    confirmation_url = (
+        f"{settings.APP_BASE_URL.rstrip('/')}/email-change/confirm/#token={token}"
+    )
+    message = (
+        f"Confirm your Staybnb email change to {new_email} by opening this link:\n\n"
+        f"{confirmation_url}\n\n"
+        "This link expires in 30 minutes. Your current login email will remain unchanged "
+        "unless you confirm this request. If you did not request this change, ignore this message."
+    )
+    try:
+        sent_count = send_mail(
+            "Confirm your Staybnb email change",
+            message,
+            settings.DEFAULT_FROM_EMAIL,
+            [new_email],
+            fail_silently=False,
+        )
+        if sent_count != 1:
+            raise RuntimeError("Email backend did not accept the confirmation message.")
+    except Exception:
+        change_request.delete()
+        return error("We could not send the verification email. Check the email service configuration and try again.", 503)
+
+    return JsonResponse({
+        "message": "A verification link was sent to the new email address. Your current email remains active until you confirm it."
+    }, status=202)
+
+
+@require_http_methods(["POST"])
+def confirm_email_change(request):
+    body = json_body(request)
+    if body is None:
+        return error("Invalid JSON request.")
+    token = body.get("token", "")
+    if not isinstance(token, str) or not token:
+        return error("The email confirmation link is invalid or expired.")
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    now = timezone.now()
+    try:
+        with transaction.atomic():
+            change_request = EmailChangeRequest.objects.select_for_update().get(
+                token_hash=token_hash,
+                confirmed_at__isnull=True,
+                expires_at__gt=now,
+            )
+            user = User.objects.select_for_update().get(pk=change_request.user_id)
+            if User.objects.filter(email__iexact=change_request.new_email).exclude(pk=user.pk).exists():
+                return error("That email address is now registered to another account. Request a new link.")
+            user.email = change_request.new_email
+            user.save(update_fields=["email"])
+            change_request.confirmed_at = now
+            change_request.save(update_fields=["confirmed_at"])
+            EmailChangeRequest.objects.filter(
+                user=user, confirmed_at__isnull=True
+            ).exclude(pk=change_request.pk).delete()
+    except EmailChangeRequest.DoesNotExist:
+        return error("The email confirmation link is invalid or expired.")
+    except IntegrityError:
+        return error("That email address is now registered to another account. Request a new link.")
+    return JsonResponse({
+        "message": "Your email has been verified and updated.",
+        "email": user.email,
+    })
 
 
 @require_http_methods(["POST"])

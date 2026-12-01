@@ -485,6 +485,51 @@
   font-weight: 600;
 }
 
+.seeker-field-error,
+.seeker-field-help {
+  display: block;
+  margin-top: 0.35rem;
+  line-height: 1.4;
+}
+
+.seeker-field-error {
+  color: var(--color-danger);
+}
+
+.seeker-field-help {
+  color: var(--color-text-muted, #786b60);
+}
+
+.seeker-form .field input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.seeker-form input[readonly] {
+  background: var(--color-bg-soft);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.seeker-email-change {
+  display: grid;
+  justify-items: start;
+  gap: 0.65rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-bg);
+}
+
+.seeker-email-change .field {
+  width: 100%;
+}
+
+.seeker-field-success {
+  display: block;
+  color: var(--color-success);
+  line-height: 1.4;
+}
+
 .seeker-form input {
   width: 100%;
   min-height: 44px;

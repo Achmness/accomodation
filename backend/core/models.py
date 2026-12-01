@@ -55,6 +55,25 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.name
 
 
+class EmailChangeRequest(models.Model):
+    """One-time confirmation request for changing a user's login email."""
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="email_change_requests"
+    )
+    new_email = models.EmailField()
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "confirmed_at"], name="email_change_user_idx"),
+            models.Index(fields=["expires_at"], name="email_change_expiry_idx"),
+        ]
+
+
 class Accommodation(models.Model):
     TYPES = ("Boarding house", "Apartment", "House", "Dormitory")
     STATUS_CHOICES = [("active", "Active"), ("inactive", "Inactive")]

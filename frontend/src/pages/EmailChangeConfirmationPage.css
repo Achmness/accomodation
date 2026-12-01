@@ -1,0 +1,35 @@
+.email-confirm-page {
+  display: grid;
+  min-height: 65vh;
+  place-items: center;
+}
+
+.email-confirm-card {
+  display: grid;
+  justify-items: start;
+  gap: 0.9rem;
+  width: min(100%, 36rem);
+  padding: clamp(1.25rem, 4vw, 2rem);
+}
+
+.email-confirm-card h1 {
+  margin: 0;
+  color: var(--color-primary);
+}
+
+.email-confirm-card p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.email-confirm-card .eyebrow {
+  color: var(--color-accent-dark);
+}
+
+.email-confirm-error {
+  color: var(--color-danger) !important;
+}
+
+.email-confirm-success {
+  color: var(--color-success) !important;
+}

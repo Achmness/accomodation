@@ -1,5 +1,7 @@
 import json
 import os
+import re
+import tempfile
 import time
 from datetime import date, timedelta
 from decimal import Decimal
@@ -9,10 +11,13 @@ from types import SimpleNamespace
 import requests
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from django.core import mail
+from django.core.files.storage import default_storage
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
-from .models import Accommodation, Booking, Inquiry, Payment, PaymentReceipt, PaymentSchedule, PaymentWebhookEvent, PropertyImage, RentalPricing, Review, Room, StaffAssignment, StaffPermission, User
+from .models import Accommodation, Booking, EmailChangeRequest, Inquiry, Payment, PaymentReceipt, PaymentSchedule, PaymentWebhookEvent, PropertyImage, RentalPricing, Review, Room, StaffAssignment, StaffPermission, User
 from .rental import add_months, create_move_in_payment
 
 
@@ -993,17 +998,174 @@ class SeekerDashboardTests(TestCase):
             "/api/auth/profile/",
             data=json.dumps({
                 "name": "Ana Updated",
-                "email": "ana-updated@example.test",
-                "phone": "+63 917 000 0000",
+                "email": "seeker-dash@example.test",
+                "phone": "+639171234567",
             }),
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 200, response.content)
         self.seeker.refresh_from_db()
         self.assertEqual(self.seeker.name, "Ana Updated")
-        self.assertEqual(self.seeker.email, "ana-updated@example.test")
+        self.assertEqual(self.seeker.email, "seeker-dash@example.test")
+        self.assertEqual(self.seeker.phone, "+639171234567")
+        self.assertEqual(response.json()["user"]["phone"], "+639171234567")
+
+    def test_profile_endpoint_rejects_unverified_email_change(self):
+        self.client.force_login(self.seeker)
+        response = self.client.patch(
+            "/api/auth/profile/",
+            data=json.dumps({"email": "new-address@example.test"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.seeker.refresh_from_db()
+        self.assertEqual(self.seeker.email, "seeker-dash@example.test")
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        DEFAULT_FROM_EMAIL="Staybnb <no-reply@example.test>",
+        APP_BASE_URL="http://localhost:5173",
+    )
+    def test_email_change_requires_and_accepts_one_time_email_confirmation(self):
+        self.client.force_login(self.seeker)
+        request_response = self.client.post(
+            "/api/auth/email-change/request/",
+            data=json.dumps({"email": "new-address@example.test"}),
+            content_type="application/json",
+        )
+        self.assertEqual(request_response.status_code, 202, request_response.content)
+        self.seeker.refresh_from_db()
+        self.assertEqual(self.seeker.email, "seeker-dash@example.test")
+        self.assertEqual(len(mail.outbox), 1)
+        token_match = re.search(r"#token=([A-Za-z0-9_-]+)", mail.outbox[0].body)
+        self.assertIsNotNone(token_match)
+        self.client.logout()
+
+        confirmation_response = self.client.post(
+            "/api/auth/email-change/confirm/",
+            data=json.dumps({"token": token_match.group(1)}),
+            content_type="application/json",
+        )
+        self.assertEqual(confirmation_response.status_code, 200, confirmation_response.content)
+        self.seeker.refresh_from_db()
+        self.assertEqual(self.seeker.email, "new-address@example.test")
+        self.assertEqual(confirmation_response.json()["email"], "new-address@example.test")
+
+        replay_response = self.client.post(
+            "/api/auth/email-change/confirm/",
+            data=json.dumps({"token": token_match.group(1)}),
+            content_type="application/json",
+        )
+        self.assertEqual(replay_response.status_code, 400)
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+        DEFAULT_FROM_EMAIL="",
+        EMAIL_HOST="",
+    )
+    def test_email_change_request_requires_mail_configuration(self):
+        self.client.force_login(self.seeker)
+        response = self.client.post(
+            "/api/auth/email-change/request/",
+            data=json.dumps({"email": "new-address@example.test"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(EmailChangeRequest.objects.exists())
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        DEFAULT_FROM_EMAIL="Staybnb <no-reply@example.test>",
+    )
+    def test_email_change_request_rejects_existing_account_address(self):
+        User.objects.create_user("taken@example.test", "Taken", "password-123")
+        self.client.force_login(self.seeker)
+        response = self.client.post(
+            "/api/auth/email-change/request/",
+            data=json.dumps({"email": "TAKEN@example.test"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(mail.outbox)
+        self.assertFalse(EmailChangeRequest.objects.exists())
+
+    def test_profile_phone_formats_are_normalized(self):
+        self.client.force_login(self.seeker)
+        for supplied in ("09171234567", "639171234567", "+639171234567"):
+            response = self.client.post(
+                "/api/auth/profile/",
+                data=json.dumps({"phone": supplied}),
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            self.seeker.refresh_from_db()
+            self.assertEqual(self.seeker.phone, "+639171234567")
+
+    def test_profile_rejects_invalid_phone_without_overwriting_saved_number(self):
+        self.seeker.phone = "+639171234567"
+        self.seeker.save(update_fields=["phone"])
+        self.client.force_login(self.seeker)
+        for supplied in ("0912345678", "08171234567", "+63 9171234567", "09ABC123456", ""):
+            response = self.client.patch(
+                "/api/auth/profile/",
+                data=json.dumps({"phone": supplied}),
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 400, response.content)
+            self.seeker.refresh_from_db()
+            self.assertEqual(self.seeker.phone, "+639171234567")
+
+    def test_unchanged_legacy_phone_remains_compatible(self):
+        self.seeker.phone = "+63 917 000 0000"
+        self.seeker.save(update_fields=["phone"])
+        self.client.force_login(self.seeker)
+        response = self.client.patch(
+            "/api/auth/profile/",
+            data=json.dumps({"phone": "+63 917 000 0000", "name": "Updated"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.seeker.refresh_from_db()
         self.assertEqual(self.seeker.phone, "+63 917 000 0000")
-        self.assertEqual(response.json()["user"]["phone"], "+63 917 000 0000")
+
+    def test_profile_photo_upload_persists_and_is_returned_after_reload(self):
+        png = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+            b"\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
+            b"\x1f\x15\xc4\x89\x00\x00\x00\x0bIDATx\x9cc``\x00\x02\x00\x00\x05\x00\x01"
+            b"\xa5\xf6E\x40\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            self.client.force_login(self.seeker)
+            response = self.client.post(
+                "/api/auth/profile/",
+                data={
+                    "name": self.seeker.name,
+                    "email": self.seeker.email,
+                    "phone": "",
+                    "avatar": SimpleUploadedFile("profile.png", png, content_type="image/png"),
+                },
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            saved_path = response.json()["user"]["avatar"].split("/media/", 1)[-1]
+            self.assertTrue(default_storage.exists(saved_path))
+            reload_response = self.client.get("/api/seeker/")
+            self.assertEqual(reload_response.status_code, 200)
+            self.assertEqual(reload_response.json()["user"]["avatar"], response.json()["user"]["avatar"])
+
+            replacement = self.client.post(
+                "/api/auth/profile/",
+                data={
+                    "name": self.seeker.name,
+                    "email": self.seeker.email,
+                    "phone": "",
+                    "avatar": SimpleUploadedFile("replacement.png", png, content_type="image/png"),
+                },
+            )
+            self.assertEqual(replacement.status_code, 200, replacement.content)
+            replacement_path = replacement.json()["user"]["avatar"].split("/media/", 1)[-1]
+            self.assertTrue(default_storage.exists(replacement_path))
+            self.assertFalse(default_storage.exists(saved_path))
 
     def test_profile_update_rejects_duplicate_email(self):
         User.objects.create_user(
