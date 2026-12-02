@@ -9,6 +9,43 @@
   margin-inline: auto;
 }
 
+.detail-preview-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0.4rem 0 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--color-bg-soft);
+  color: var(--color-text);
+  font-size: 0.82rem;
+}
+
+.detail-preview-banner a {
+  color: var(--color-accent-dark);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.detail-preview-banner a:hover {
+  color: var(--color-primary-dark);
+  text-decoration: underline;
+}
+
+.detail-preview-note {
+  border-color: var(--line);
+  background: var(--paper);
+}
+
+.detail-preview-note p {
+  margin-bottom: 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
 .detail-heading {
   padding: 0.5rem 0 1.25rem;
 }

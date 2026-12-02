@@ -328,10 +328,14 @@ def property_images(request, aid):
     if not request.user.is_authenticated or not _can_manage(request.user, property_obj):
         return Response({"error": "You do not have permission to upload photos."}, status=403)
     uploads = request.FILES.getlist("images")
-    category = request.data.get("category", "general")
-    caption = str(request.data.get("caption", ""))[:160]
+    default_category = request.data.get("category", "general") or "general"
+    default_caption = str(request.data.get("caption", ""))[:160]
+    # Per-file metadata is sent as parallel arrays (aligned by upload index).
+    getlist = getattr(request.data, "getlist", lambda key: [])
+    categories = getlist("categories") or getlist("categories[]")
+    captions = getlist("captions") or getlist("captions[]")
     room_id = request.data.get("room_id") or None
-    if category not in dict(PropertyImage.CATEGORY_CHOICES):
+    if default_category not in dict(PropertyImage.CATEGORY_CHOICES):
         return Response({"error": "Choose a valid image category."}, status=400)
     if not uploads:
         return Response({"error": "Upload at least one image."}, status=400)
@@ -343,13 +347,22 @@ def property_images(request, aid):
     from django.core.files.storage import default_storage
     from pathlib import Path
     created = []
-    for upload in uploads:
+    metadata = []
+    for index, upload in enumerate(uploads):
+        category = categories[index] if index < len(categories) and categories[index] else default_category
+        category = str(category).strip() or default_category
+        caption = captions[index] if index < len(captions) else default_caption
+        caption = str(caption)[:160]
+        if category not in dict(PropertyImage.CATEGORY_CHOICES):
+            return Response({"error": "Choose a valid image category."}, status=400)
         if Path(upload.name).suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp") or upload.size > 4 * 1024 * 1024:
             return Response({"error": "Images must be JPG, PNG or WEBP and no larger than 4 MB each."}, status=400)
+        metadata.append((category, caption))
     last_order = images.order_by("-sort_order").values_list("sort_order", flat=True).first()
     next_order = (last_order if last_order is not None else -1) + 1
     with transaction.atomic():
         for index, upload in enumerate(uploads):
+            category, caption = metadata[index]
             name = default_storage.save(f"uploads/{secrets.token_hex(8)}{Path(upload.name).suffix.lower()}", upload)
             created.append(PropertyImage.objects.create(accommodation=property_obj, room=room, image=name,
                 category=category, caption=caption, sort_order=next_order+index,

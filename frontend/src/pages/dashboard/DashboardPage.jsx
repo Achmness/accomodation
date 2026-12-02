@@ -121,7 +121,7 @@ function DashboardPage({ user, onLogout }) {
   const uploadPropertyPhotos = (propertyId, form) =>
     run(
       () =>
-        api(`/api/dashboard/accommodations/${propertyId}/photos/`, {
+        api(`/api/properties/${propertyId}/images/`, {
           method: "POST",
           body: form,
         }),

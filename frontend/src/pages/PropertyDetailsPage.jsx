@@ -20,6 +20,20 @@ function DetailPage({ user }) {
   const { id: propertyId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const previewRoles = ["owner", "staff", "admin"];
+  const requestedPreviewSource = new URLSearchParams(location.search).get("from");
+  const previewRole = previewRoles.includes(user?.role)
+    ? user.role
+    : previewRoles.includes(requestedPreviewSource)
+      ? requestedPreviewSource
+      : null;
+  const isPreviewMode = Boolean(previewRole);
+  const backTo = isPreviewMode ? "/dashboard?tab=Accommodations" : "/properties";
+  const backLabel = previewRole === "admin"
+    ? "← Back to Admin Dashboard"
+    : isPreviewMode
+      ? "← Back to Accommodations"
+      : "← Back to properties";
   const { data, error, loading } = useLoad(
     () => api(`/api/properties/${propertyId}/`),
     [propertyId],
@@ -168,10 +182,10 @@ function DetailPage({ user }) {
     return (
       <main className="container content-page">
         <Notice error>{error}</Notice>
-        <Link to="/properties">Back to properties</Link>
+        <Link to={backTo}>{backLabel}</Link>
       </main>
     );
-  if (!property) return <main className="container content-page"><Notice error>Property data was empty.</Notice><Link to="/properties">Back to properties</Link></main>;
+  if (!property) return <main className="container content-page"><Notice error>Property data was empty.</Notice><Link to={backTo}>{backLabel}</Link></main>;
   const submit = async (event, endpoint) => {
     event.preventDefault();
     const formElement = event.currentTarget;
@@ -216,9 +230,17 @@ function DetailPage({ user }) {
     <>
       <section className="detail">
         <div className="detail-container">
+          {isPreviewMode && (
+            <div className="detail-preview-banner" role="status">
+              <span>Preview mode — viewing listing as a seeker</span>
+              <Link to={backTo}>
+                Return to {previewRole === "admin" ? "Admin Dashboard" : "Accommodations"}
+              </Link>
+            </div>
+          )}
           <header className="detail-heading">
-            <Link to="/properties" className="detail-back">
-              ← Back to properties
+            <Link to={backTo} className="detail-back">
+              {backLabel}
             </Link>
             <div className="detail-heading-row">
               <div>
@@ -252,9 +274,11 @@ function DetailPage({ user }) {
                       ? "Available"
                       : "Unavailable"}
                 </span>
-                <a className="btn btn-accent btn-sm" href="#owner">
-                  Contact owner
-                </a>
+                {!isPreviewMode && (
+                  <a className="btn btn-accent btn-sm" href="#owner">
+                    Contact owner
+                  </a>
+                )}
               </div>
             </div>
           </header>
@@ -415,7 +439,7 @@ function DetailPage({ user }) {
                             </small>
                           )}
                         </div>
-                        {selectedRoomData && room.id === selectedRoomData.id ? (
+                        {isPreviewMode ? null : selectedRoomData && room.id === selectedRoomData.id ? (
                           <span className="room-selected-badge">Selected</span>
                         ) : (
                           <button
@@ -617,13 +641,22 @@ function DetailPage({ user }) {
                     <h3>{ownerName}</h3>
                     <p className="muted">Property owner</p>
                   </div>
-                  <a className="btn btn-line btn-sm" href="#ask-question">
-                    Contact owner
-                  </a>
+                  {!isPreviewMode && (
+                    <a className="btn btn-line btn-sm" href="#ask-question">
+                      Contact owner
+                    </a>
+                  )}
                 </div>
               </section>
             </div>
             <aside className="detail-sidebar" id="contact">
+              {isPreviewMode ? (
+                <div className="box detail-preview-note" role="note">
+                  <span className="eyebrow">Read-only preview</span>
+                  <p>Preview mode — booking and inquiry actions are only available to seeker accounts.</p>
+                </div>
+              ) : (
+                <>
               {notice && !noticeScope && <Notice error={failed}>{notice}</Notice>}
               {user?.role === "seeker" ? (
                 <form
@@ -766,11 +799,13 @@ function DetailPage({ user }) {
                   {submitting ? "Sending…" : "Send message"}
                 </button>
               </form>
+                </>
+              )}
             </aside>
           </div>
         </div>
       </section>
-      {galleryOpen && <GalleryModal property={property} user={user} startTab={galleryTab} photosOnly={galleryPhotosOnly} onClose={() => setGalleryOpen(false)} onRequestRoom={requestRoom} />}
+      {galleryOpen && <GalleryModal property={property} user={user} startTab={galleryTab} photosOnly={galleryPhotosOnly} onClose={() => setGalleryOpen(false)} onRequestRoom={isPreviewMode ? undefined : requestRoom} />}
       <SiteFooter />
     </>
   );

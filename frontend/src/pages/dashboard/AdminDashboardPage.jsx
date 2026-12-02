@@ -52,8 +52,8 @@ export default function AdminDashboardPage({
                     {property.city} · {property.owner_name}
                   </small>
                 </span>
-                <Link className="btn btn-line btn-sm" to={`/properties/${property.id}`}>
-                  View
+                <Link className="btn btn-line btn-sm" to={`/properties/${property.id}?from=admin`}>
+                  Preview
                 </Link>
               </li>
             ))}

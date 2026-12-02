@@ -56,6 +56,7 @@ export default function DashboardContent({
           onUpdateRoom={onUpdateRoom}
           onAddRoom={onAddRoom}
           onDeleteRoom={onDeleteRoom}
+          onRefresh={onRefresh}
         />
       )}
 

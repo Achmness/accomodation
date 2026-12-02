@@ -376,6 +376,37 @@ class StaybnbApiTests(TestCase):
         room_images = self.client.get(f"/api/properties/{self.accommodation.id}/images/?category=room")
         self.assertEqual([image["caption"] for image in room_images.json()["images"]], ["Bedroom"])
 
+    def test_room_photo_upload_accepts_per_file_captions_and_categories(self):
+        png = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+            b"\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
+            b"\x1f\x15\xc4\x89\x00\x00\x00\x0bIDATx\x9cc``\x00\x02\x00\x00\x05\x00\x01"
+            b"\xa5\xf6E\x40\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        self.client.force_login(self.owner)
+        with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            response = self.client.post(
+                f"/api/properties/{self.accommodation.id}/images/",
+                data={
+                    "room_id": str(self.room.id),
+                    "images": [
+                        SimpleUploadedFile("one.png", png, content_type="image/png"),
+                        SimpleUploadedFile("two.png", png, content_type="image/png"),
+                    ],
+                    "captions": ["First photo", "Second photo"],
+                    "categories": ["room", "bathroom"],
+                },
+            )
+            self.assertEqual(response.status_code, 201, response.content)
+            rows = list(
+                PropertyImage.objects.filter(accommodation=self.accommodation).order_by(
+                    "sort_order", "id"
+                )
+            )
+            self.assertEqual([row.caption for row in rows], ["First photo", "Second photo"])
+            self.assertEqual([row.category for row in rows], ["room", "bathroom"])
+            self.assertTrue(all(row.room_id == self.room.id for row in rows))
+
     def test_room_update_changes_label_price_status_and_monthly_pricing(self):
         RentalPricing.objects.create(accommodation=self.accommodation, room=self.room,
                                      period="monthly", price=Decimal("5000"))

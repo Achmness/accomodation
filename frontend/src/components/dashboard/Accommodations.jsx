@@ -1,5 +1,5 @@
 import "./Accommodations.css";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import PropertyEditor from "../property/PropertyEditor.jsx";
 import StaffAccess from "./StaffAccess.jsx";
@@ -51,6 +51,7 @@ function PropertyManager({
   onDeleteRoom,
   onPhotoUpdate,
   onUploadPhotos,
+  onRefresh,
   onEditDetails,
   run,
   staffEmail,
@@ -61,8 +62,144 @@ function PropertyManager({
   const canDetails = Boolean(property.permissions?.details);
   const canManage = Boolean(property.permissions?.manage);
   const canLocation = Boolean(property.permissions?.location);
-  const [photoCategory, setPhotoCategory] = useState("general");
-  const [photoCaption, setPhotoCaption] = useState("");
+  const [propertyUploads, setPropertyUploads] = useState([]);
+  const [propertyUploadOpen, setPropertyUploadOpen] = useState(false);
+  const [propertyUploadStatus, setPropertyUploadStatus] = useState(null);
+  const [roomUploads, setRoomUploads] = useState({});
+  const [roomUploadStatus, setRoomUploadStatus] = useState({});
+  const [uploadingRoomId, setUploadingRoomId] = useState(null);
+  const [photoFilter, setPhotoFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const roomUploadsRef = useRef({});
+  const propertyUploadsRef = useRef([]);
+  const propertyFileInputRef = useRef(null);
+
+  const rooms = useMemo(() => property.room_list || [], [property.room_list]);
+  const roomLabels = useMemo(
+    () => Object.fromEntries(rooms.map((room) => [room.id, room.label])),
+    [rooms],
+  );
+  const visiblePhotos = useMemo(() => {
+    const images = property.images || [];
+    return images.filter((photo) => {
+      const matchesScope = photoFilter === "all"
+        || (photoFilter === "property" && !photo.room_id)
+        || photoFilter === `room-${photo.room_id}`;
+      const matchesCategory = categoryFilter === "all" || photo.category === categoryFilter;
+      return matchesScope && matchesCategory;
+    });
+  }, [categoryFilter, photoFilter, property.images]);
+
+  useEffect(() => {
+    roomUploadsRef.current = roomUploads;
+  }, [roomUploads]);
+
+  useEffect(() => {
+    propertyUploadsRef.current = propertyUploads;
+  }, [propertyUploads]);
+
+  useEffect(() => {
+    setRoomUploads((old) => {
+      Object.values(old)
+        .flat()
+        .forEach((item) => URL.revokeObjectURL(item.preview));
+      return {};
+    });
+    setRoomUploadStatus({});
+    setPropertyUploads((old) => {
+      old.forEach((item) => URL.revokeObjectURL(item.preview));
+      return [];
+    });
+    setPropertyUploadOpen(false);
+    setPropertyUploadStatus(null);
+    setPhotoFilter("all");
+    setCategoryFilter("all");
+  }, [property.id]);
+
+  useEffect(
+    () => () => {
+      Object.values(roomUploadsRef.current)
+        .flat()
+        .forEach((item) => URL.revokeObjectURL(item.preview));
+      propertyUploadsRef.current.forEach((item) => URL.revokeObjectURL(item.preview));
+    },
+    [],
+  );
+
+  const addPropertyFiles = (fileList) => {
+    const files = Array.from(fileList || []);
+    const allowed = files.filter((file) =>
+      ["image/jpeg", "image/png", "image/webp"].includes(file.type)
+      && file.size <= 4 * 1024 * 1024,
+    );
+    const rejectedCount = files.length - allowed.length;
+    if (allowed.length) {
+      setPropertyUploads((old) => [
+        ...old,
+        ...allowed.map((file, index) => ({
+          id: `${file.name}-${file.size}-${file.lastModified}-${Date.now()}-${index}`,
+          file,
+          caption: "",
+          category: "general",
+          preview: URL.createObjectURL(file),
+        })),
+      ]);
+    }
+    setPropertyUploadStatus(rejectedCount
+      ? { error: true, message: `${rejectedCount} file(s) skipped. Choose JPG, PNG, or WEBP photos up to 4 MB each.` }
+      : null);
+  };
+
+  const updatePropertyFile = (fileId, patch) => {
+    setPropertyUploads((old) => old.map((item) =>
+      item.id === fileId ? { ...item, ...patch } : item,
+    ));
+  };
+
+  const removePropertyFile = (fileId) => {
+    setPropertyUploads((old) => {
+      const target = old.find((item) => item.id === fileId);
+      if (target) URL.revokeObjectURL(target.preview);
+      return old.filter((item) => item.id !== fileId);
+    });
+  };
+
+  const addRoomFiles = (roomId, fileList) => {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    setRoomUploads((old) => ({
+      ...old,
+      [roomId]: [
+        ...(old[roomId] || []),
+        ...files.map((file, index) => ({
+          id: `${file.name}-${file.size}-${file.lastModified}-${Date.now()}-${index}`,
+          file,
+          caption: "",
+          category: "room",
+          preview: URL.createObjectURL(file),
+        })),
+      ],
+    }));
+    setRoomUploadStatus((old) => ({ ...old, [roomId]: null }));
+  };
+
+  const removeRoomFile = (roomId, fileId) => {
+    setRoomUploads((old) => {
+      const queue = old[roomId] || [];
+      const target = queue.find((item) => item.id === fileId);
+      if (target) URL.revokeObjectURL(target.preview);
+      return { ...old, [roomId]: queue.filter((item) => item.id !== fileId) };
+    });
+  };
+
+  const updateRoomFile = (roomId, fileId, patch) => {
+    setRoomUploads((old) => ({
+      ...old,
+      [roomId]: (old[roomId] || []).map((item) =>
+        item.id === fileId ? { ...item, ...patch } : item,
+      ),
+    }));
+  };
 
   const saveRoom = async (event) => {
     event.preventDefault();
@@ -86,14 +223,69 @@ function PropertyManager({
 
   const submitPhotos = async (event) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    form.set("photo_category", photoCategory);
-    form.set("photo_caption", photoCaption);
+    if (!propertyUploads.length) {
+      setPropertyUploadStatus({ error: true, message: "Choose at least one photo first." });
+      return;
+    }
+    const form = new FormData();
+    propertyUploads.forEach((item) => {
+      form.append("images", item.file);
+      form.append("captions", item.caption);
+      form.append("categories", item.category);
+    });
     const ok = await onUploadPhotos(property.id, form);
     if (ok) {
-      event.currentTarget.reset();
-      setPhotoCaption("");
-      setPhotoCategory("general");
+      propertyUploads.forEach((item) => URL.revokeObjectURL(item.preview));
+      setPropertyUploads([]);
+      if (propertyFileInputRef.current) propertyFileInputRef.current.value = "";
+      setPropertyUploadOpen(false);
+      setPropertyUploadStatus({ error: false, message: "Property photos uploaded." });
+    } else {
+      setPropertyUploadStatus({ error: true, message: "Photo upload failed. Review the dashboard message and try again." });
+    }
+  };
+
+  const submitRoomPhotos = async (event, room) => {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const queue = roomUploads[room.id] || [];
+    if (!queue.length) {
+      setRoomUploadStatus((old) => ({
+        ...old,
+        [room.id]: { error: true, message: "Choose at least one photo first." },
+      }));
+      return;
+    }
+    const form = new FormData();
+    form.set("room_id", room.id);
+    queue.forEach((item) => {
+      form.append("images", item.file);
+      form.append("captions", item.caption);
+      form.append("categories", item.category);
+    });
+    setUploadingRoomId(room.id);
+    setRoomUploadStatus((old) => ({ ...old, [room.id]: null }));
+    try {
+      await api(`/api/properties/${property.id}/images/`, { method: "POST", body: form });
+      queue.forEach((item) => URL.revokeObjectURL(item.preview));
+      setRoomUploads((old) => ({ ...old, [room.id]: [] }));
+      const input = formElement?.querySelector('input[type="file"]');
+      if (input) input.value = "";
+      setRoomUploadStatus((old) => ({
+        ...old,
+        [room.id]: {
+          error: false,
+          message: `Uploaded ${queue.length} photo${queue.length === 1 ? "" : "s"} to ${room.label}.`,
+        },
+      }));
+      await onRefresh?.();
+    } catch (error) {
+      setRoomUploadStatus((old) => ({
+        ...old,
+        [room.id]: { error: true, message: error.message || "Photo upload failed." },
+      }));
+    } finally {
+      setUploadingRoomId(null);
     }
   };
 
@@ -165,9 +357,28 @@ function PropertyManager({
                           required
                         />
                       </label>
-                      <label>Description<textarea value={roomEdit.description || ""} onChange={(event) => setRoomEdit((old) => ({ ...old, description: event.target.value }))} maxLength="1000" /></label>
-                      <label>Maximum occupants<input type="number" min="1" max="30" value={roomEdit.max_occupants ?? 1} onChange={(event) => setRoomEdit((old) => ({ ...old, max_occupants: event.target.value }))} /></label>
-                      {property.type === "Apartment" && <><label>Bedrooms<input type="number" min="0" value={roomEdit.bedrooms ?? 0} onChange={(event) => setRoomEdit((old) => ({ ...old, bedrooms: event.target.value }))} /></label><label>Bathrooms<input type="number" min="0" value={roomEdit.bathrooms ?? 0} onChange={(event) => setRoomEdit((old) => ({ ...old, bathrooms: event.target.value }))} /></label></>}
+                      <label className="acc-room-edit-wide">
+                        Description
+                        <textarea
+                          value={roomEdit.description || ""}
+                          onChange={(event) =>
+                            setRoomEdit((old) => ({ ...old, description: event.target.value }))
+                          }
+                          maxLength="1000"
+                        />
+                      </label>
+                      <label>
+                        Maximum occupants
+                        <input
+                          type="number"
+                          min="1"
+                          max="30"
+                          value={roomEdit.max_occupants ?? 1}
+                          onChange={(event) =>
+                            setRoomEdit((old) => ({ ...old, max_occupants: event.target.value }))
+                          }
+                        />
+                      </label>
                       <label>
                         Monthly price
                         <input
@@ -179,6 +390,32 @@ function PropertyManager({
                           }
                         />
                       </label>
+                      {property.type === "Apartment" && (
+                        <>
+                          <label>
+                            Bedrooms
+                            <input
+                              type="number"
+                              min="0"
+                              value={roomEdit.bedrooms ?? 0}
+                              onChange={(event) =>
+                                setRoomEdit((old) => ({ ...old, bedrooms: event.target.value }))
+                              }
+                            />
+                          </label>
+                          <label>
+                            Bathrooms
+                            <input
+                              type="number"
+                              min="0"
+                              value={roomEdit.bathrooms ?? 0}
+                              onChange={(event) =>
+                                setRoomEdit((old) => ({ ...old, bathrooms: event.target.value }))
+                              }
+                            />
+                          </label>
+                        </>
+                      )}
                       <div className="acc-room-edit-actions">
                         <button className="btn btn-sand btn-sm" disabled={busy}>
                           Save
@@ -197,95 +434,163 @@ function PropertyManager({
                       <div className="acc-room-main">
                         <strong>{room.label}</strong>
                         <small>{money(room.price)} / {property.type === "Dormitory" ? "person / month" : "month"}</small>
-                        <small>Capacity: {room.occupied_slots} / {room.max_occupants} occupants · {room.slots_remaining} slots remaining</small>
+                        <small>
+                          Capacity: {room.occupied_slots} / {room.max_occupants} occupants ·{" "}
+                          {room.slots_remaining}{" "}
+                          {Number(room.slots_remaining) === 1 ? "slot" : "slots"} remaining
+                        </small>
                         {room.description && <small>{room.description}</small>}
                       </div>
-                      <div className="acc-room-status">
-                        <StatusBadge status={room.status} />
-                        {canDetails && (
-                          <select
-                            value={room.status}
-                            aria-label={`Availability for ${room.label}`}
-                            disabled={busy}
-                            onChange={(event) =>
-                              onUpdateRoom(property.id, room.id, {
-                                status: event.target.value,
-                              })
-                            }
-                          >
-                            {ROOM_STATUSES.map(([value, label]) => (
-                              <option key={value} value={value}>
-                                {label}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </div>
-                      <div className="acc-room-actions">
-                        {canDetails && (
-                          <button
-                            type="button"
-                            className="btn btn-line btn-sm"
-                            onClick={() =>
-                              setRoomEdit({
-                                id: room.id,
-                                label: room.label,
-                                description: room.description || "",
-                                price: room.price,
-                                max_occupants: room.max_occupants || 1,
-                                bedrooms: room.bedrooms || 0,
-                                bathrooms: room.bathrooms || 0,
-                              })
-                            }
-                          >
-                            Edit
-                          </button>
-                        )}
-                        {canManage && (
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() =>
-                              window.confirm(`Delete ${room.label}?`) &&
-                              onDeleteRoom(property.id, room.id)
-                            }
-                          >
-                            Remove
-                          </button>
-                        )}
+                      <div className="acc-room-controls">
+                        <div className="acc-room-status">
+                          <StatusBadge status={room.status} />
+                          {canDetails && (
+                            <select
+                              value={room.status}
+                              aria-label={`Availability for ${room.label}`}
+                              disabled={busy}
+                              onChange={(event) =>
+                                onUpdateRoom(property.id, room.id, {
+                                  status: event.target.value,
+                                })
+                              }
+                            >
+                              {ROOM_STATUSES.map(([value, label]) => (
+                                <option key={value} value={value}>
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                        <div className="acc-room-actions">
+                          {canDetails && (
+                            <button
+                              type="button"
+                              className="btn btn-line btn-sm"
+                              onClick={() =>
+                                setRoomEdit({
+                                  id: room.id,
+                                  label: room.label,
+                                  description: room.description || "",
+                                  price: room.price,
+                                  max_occupants: room.max_occupants || 1,
+                                  bedrooms: room.bedrooms || 0,
+                                  bathrooms: room.bathrooms || 0,
+                                })
+                              }
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {canManage && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() =>
+                                window.confirm(`Delete ${room.label}?`) &&
+                                onDeleteRoom(property.id, room.id)
+                              }
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
                       </div>
                       {canDetails && (
                         <form
                           className="room-photo-upload acc-room-photo"
-                          onSubmit={async (event) => {
-                            event.preventDefault();
-                            const form = new FormData(event.currentTarget);
-                            form.set("room_id", room.id);
-                            const ok = await run(
-                              () =>
-                                api(`/api/properties/${property.id}/images/`, {
-                                  method: "POST",
-                                  body: form,
-                                }),
-                              `Photos uploaded for ${room.label}.`,
-                            );
-                            if (ok) event.currentTarget.reset();
-                          }}
+                          onSubmit={(event) => submitRoomPhotos(event, room)}
                         >
-                          <input
-                            name="images"
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            multiple
-                            required
-                          />
-                          <select name="category">
-                            <option value="room">Room</option>
-                            <option value="bathroom">Bathroom</option>
-                            <option value="facility">Facility</option>
-                          </select>
-                          <input name="caption" placeholder="Image caption" />
-                          <button className="btn btn-line btn-sm">Upload room photos</button>
+                          <div className="acc-room-upload-bar">
+                            <label className="acc-room-file-picker">
+                              <span>Choose files</span>
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                multiple
+                                onChange={(event) => {
+                                  addRoomFiles(room.id, event.target.files);
+                                  event.target.value = "";
+                                }}
+                              />
+                            </label>
+                            <span className="acc-room-upload-count">
+                              {(roomUploads[room.id] || []).length
+                                ? `${(roomUploads[room.id] || []).length} file${
+                                    (roomUploads[room.id] || []).length === 1 ? "" : "s"
+                                  } selected`
+                                : "No files selected"}
+                            </span>
+                            <button
+                              className="btn btn-line btn-sm"
+                              disabled={busy || uploadingRoomId === room.id}
+                            >
+                              {uploadingRoomId === room.id ? "Uploading…" : "Upload room photos"}
+                            </button>
+                          </div>
+                          {(roomUploads[room.id] || []).length > 0 && (
+                            <div className="acc-room-file-list">
+                              {(roomUploads[room.id] || []).map((item) => (
+                                <div className="acc-room-file" key={item.id}>
+                                  <div className="acc-room-file-preview">
+                                    <img src={item.preview} alt="" />
+                                  </div>
+                                  <div className="acc-room-file-body">
+                                    <span className="acc-room-file-name" title={item.file.name}>
+                                      {item.file.name}
+                                    </span>
+                                    <div className="acc-room-file-fields">
+                                      <input
+                                        value={item.caption}
+                                        maxLength="160"
+                                        placeholder="Caption (optional)"
+                                        aria-label={`Caption for ${item.file.name}`}
+                                        onChange={(event) =>
+                                          updateRoomFile(room.id, item.id, {
+                                            caption: event.target.value,
+                                          })
+                                        }
+                                      />
+                                      <select
+                                        value={item.category}
+                                        aria-label={`Category for ${item.file.name}`}
+                                        onChange={(event) =>
+                                          updateRoomFile(room.id, item.id, {
+                                            category: event.target.value,
+                                          })
+                                        }
+                                      >
+                                        {PHOTO_CATEGORIES.map(([value, label]) => (
+                                          <option key={value} value={value}>
+                                            {label}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="acc-room-file-remove"
+                                    aria-label={`Remove ${item.file.name}`}
+                                    onClick={() => removeRoomFile(room.id, item.id)}
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {roomUploadStatus[room.id] && (
+                            <p
+                              className={`acc-upload-status ${
+                                roomUploadStatus[room.id].error ? "is-error" : "is-success"
+                              }`}
+                              role="status"
+                            >
+                              {roomUploadStatus[room.id].message}
+                            </p>
+                          )}
                         </form>
                       )}
                     </>
@@ -382,54 +687,133 @@ function PropertyManager({
 
       {panelTab === "photos" && (
         <div className="acc-panel-body">
-          {canDetails ? (
-            <form className="acc-photo-upload" onSubmit={submitPhotos}>
-              <label className="acc-photo-files">
-                Property photos
-                <input
-                  name="images"
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.webp"
-                  multiple
-                  required
-                />
-              </label>
-              <label>
-                Category
-                <select
-                  value={photoCategory}
-                  onChange={(event) => setPhotoCategory(event.target.value)}
+          <div className="acc-photo-toolbar">
+            <div className="acc-photo-filters" role="group" aria-label="Filter photos by scope">
+              {[
+                ["all", "All"],
+                ["property", "Property"],
+                ...rooms.map((room) => [`room-${room.id}`, room.label]),
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={photoFilter === value ? "is-active" : ""}
+                  aria-pressed={photoFilter === value}
+                  onClick={() => setPhotoFilter(value)}
                 >
-                  {PHOTO_CATEGORIES.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Caption
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="acc-photo-toolbar-actions">
+              <select
+                className="acc-photo-category-filter"
+                aria-label="Filter photos by category"
+                value={categoryFilter}
+                onChange={(event) => setCategoryFilter(event.target.value)}
+              >
+                <option value="all">All categories</option>
+                {PHOTO_CATEGORIES.map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+              {canDetails && (
+                <button
+                  type="button"
+                  className="btn btn-accent btn-sm acc-photo-upload-toggle"
+                  aria-expanded={propertyUploadOpen}
+                  onClick={() => {
+                    setPropertyUploadOpen((open) => !open);
+                    setPropertyUploadStatus(null);
+                  }}
+                >
+                  Upload property photos
+                </button>
+              )}
+            </div>
+          </div>
+
+          {canDetails && propertyUploadOpen && (
+            <form className="acc-photo-upload-panel" onSubmit={submitPhotos}>
+              <div className="acc-photo-upload-panel-head">
+                <div>
+                  <strong>Property photos</strong>
+                  <small>These images belong to the whole property. Each file starts in General.</small>
+                </div>
+                <span className="acc-photo-scope">Property</span>
+              </div>
+              <label className="acc-photo-files">
+                Choose files
                 <input
-                  maxLength="160"
-                  value={photoCaption}
-                  onChange={(event) => setPhotoCaption(event.target.value)}
-                  placeholder="Optional caption..."
+                  ref={propertyFileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  onChange={(event) => {
+                    addPropertyFiles(event.target.files);
+                    event.target.value = "";
+                  }}
                 />
               </label>
-              <button className="btn btn-accent" disabled={busy}>
-                Upload photos
-              </button>
-              <small className="acc-photo-upload-help">
-                JPG, PNG or WEBP. Each photo up to 4 MB.
-              </small>
+              {propertyUploads.length > 0 && (
+                <div className="acc-property-upload-list">
+                  {propertyUploads.map((item) => (
+                    <div className="acc-room-file" key={item.id}>
+                      <div className="acc-room-file-preview">
+                        <img src={item.preview} alt="" />
+                      </div>
+                      <div className="acc-room-file-body">
+                        <span className="acc-room-file-name" title={item.file.name}>{item.file.name}</span>
+                        <div className="acc-room-file-fields">
+                          <input
+                            value={item.caption}
+                            maxLength="160"
+                            placeholder="Caption (optional)"
+                            aria-label={`Caption for ${item.file.name}`}
+                            onChange={(event) => updatePropertyFile(item.id, { caption: event.target.value })}
+                          />
+                          <select
+                            value={item.category}
+                            aria-label={`Category for ${item.file.name}`}
+                            onChange={(event) => updatePropertyFile(item.id, { category: event.target.value })}
+                          >
+                            {PHOTO_CATEGORIES.map(([value, label]) => (
+                              <option key={value} value={value}>{label}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="acc-room-file-remove"
+                        aria-label={`Remove ${item.file.name}`}
+                        onClick={() => removePropertyFile(item.id)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="acc-photo-upload-panel-footer">
+                <small>JPG, PNG or WEBP · up to 4 MB per photo</small>
+                <button className="btn btn-accent btn-sm" disabled={busy || !propertyUploads.length}>
+                  {busy ? "Uploading…" : "Upload photos"}
+                </button>
+              </div>
             </form>
-          ) : (
-            <p className="muted">You do not have permission to change this property's photos.</p>
           )}
 
-          {(property.images || []).length ? (
+          {propertyUploadStatus && (
+            <p className={`acc-upload-status ${propertyUploadStatus.error ? "is-error" : "is-success"}`} role="status">
+              {propertyUploadStatus.message}
+            </p>
+          )}
+          {!canDetails && <p className="muted">You do not have permission to change this property's photos.</p>}
+
+          {visiblePhotos.length ? (
             <div className="acc-photo-grid">
-              {property.images.map((photo) => (
+              {visiblePhotos.map((photo) => (
                 <figure className="acc-photo" key={photo.id}>
                   <div className="acc-photo-media">
                     <span className="acc-photo-fallback" aria-hidden="true">
@@ -445,9 +829,14 @@ function PropertyManager({
                     ) : null}
                   </div>
                   <figcaption>
-                    {photo.caption && <p>{photo.caption}</p>}
+                    <p className={`acc-photo-caption${photo.caption ? "" : " is-empty"}`}>
+                      {photo.caption || "No caption"}
+                    </p>
                     <div className="acc-photo-footer">
                       <div className="acc-photo-meta">
+                        <span className="acc-photo-scope">
+                          {photo.room_id ? roomLabels[photo.room_id] || "Room" : "Property"}
+                        </span>
                         {photo.is_cover && <span className="acc-cover-tag">Cover</span>}
                         {canDetails ? (
                           <select
@@ -505,6 +894,8 @@ function PropertyManager({
                 </figure>
               ))}
             </div>
+          ) : (property.images || []).length ? (
+            <p className="empty">No photos match this filter.</p>
           ) : (
             <p className="empty">No property photos yet.</p>
           )}
@@ -563,6 +954,7 @@ function Accommodations({
   onUpdateRoom,
   onAddRoom,
   onDeleteRoom,
+  onRefresh,
 }) {
   const properties = dashboard.accommodations || [];
   const [query, setQuery] = useState("");
@@ -570,6 +962,7 @@ function Accommodations({
   const [statusFilter, setStatusFilter] = useState("");
   const [availabilityFilter, setAvailabilityFilter] = useState("");
   const [selectedId, setSelectedId] = useState(null);
+  const [openActionMenuId, setOpenActionMenuId] = useState(null);
   const [panelTab, setPanelTab] = useState("rooms");
   const [editor, setEditor] = useState(null);
   const [roomEdit, setRoomEdit] = useState(null);
@@ -608,6 +1001,23 @@ function Accommodations({
 
   const selected = properties.find((property) => property.id === selectedId) || null;
   const hasFilters = query || typeFilter || statusFilter || availabilityFilter;
+
+  useEffect(() => {
+    if (openActionMenuId == null) return undefined;
+    const closeMenu = (event) => {
+      if (event.type === "keydown" && event.key === "Escape") {
+        setOpenActionMenuId(null);
+      } else if (event.type === "pointerdown" && !event.target.closest?.(".acc-card-menu")) {
+        setOpenActionMenuId(null);
+      }
+    };
+    document.addEventListener("pointerdown", closeMenu);
+    document.addEventListener("keydown", closeMenu);
+    return () => {
+      document.removeEventListener("pointerdown", closeMenu);
+      document.removeEventListener("keydown", closeMenu);
+    };
+  }, [openActionMenuId]);
 
   useEffect(() => {
     if (!selected) return undefined;
@@ -722,6 +1132,7 @@ function Accommodations({
               onDeleteRoom={onDeleteRoom}
               onPhotoUpdate={onPhotoUpdate}
               onUploadPhotos={onUploadPhotos}
+              onRefresh={onRefresh}
               onEditDetails={() => setEditor(selected)}
               run={run}
               staffEmail={staffEmail}
@@ -761,6 +1172,53 @@ function Accommodations({
                     </div>
                   )}
                   <StatusBadge status={property.status} />
+                  {(canEdit || canDelete) && (
+                    <div className="acc-card-menu">
+                      <button
+                        type="button"
+                        className="acc-card-menu-trigger"
+                        aria-label={`More options for ${property.name}`}
+                        aria-haspopup="menu"
+                        aria-expanded={openActionMenuId === property.id}
+                        onClick={() => setOpenActionMenuId((current) =>
+                          current === property.id ? null : property.id,
+                        )}
+                      >
+                        ⋯
+                      </button>
+                      {openActionMenuId === property.id && (
+                        <div className="acc-card-menu-list" role="menu" aria-label={`${property.name} actions`}>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                setEditor(property);
+                              }}
+                            >
+                              Edit property
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="is-danger"
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                if (window.confirm(
+                                  `Delete ${property.name}? This also removes its rooms and photos.`,
+                                )) onDeleteProperty(property.id);
+                              }}
+                            >
+                              Delete property
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="acc-card-body">
                   <span className="acc-card-type">{property.type}</span>
@@ -788,38 +1246,16 @@ function Accommodations({
                     </div>
                   </dl>
                   <div className="acc-card-actions">
-                    <Link className="btn btn-line btn-sm" to={`/properties/${property.id}`}>
-                      View
-                    </Link>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        className="btn btn-line btn-sm"
-                        onClick={() => setEditor(property)}
-                      >
-                        Edit
-                      </button>
-                    )}
                     <button
                       type="button"
-                      className="btn btn-sand btn-sm"
+                      className="btn btn-dark btn-sm"
                       onClick={() => openPanel(property, "rooms")}
                     >
                       {property.type === "House" ? "Manage listing" : property.type === "Apartment" ? (canRooms ? "Manage units" : "View units") : (canRooms ? "Manage rooms" : "View rooms")}
                     </button>
-                    {canDelete && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() =>
-                          window.confirm(
-                            `Delete ${property.name}? This also removes its rooms and photos.`,
-                          ) && onDeleteProperty(property.id)
-                        }
-                      >
-                        Delete
-                      </button>
-                    )}
+                    <Link className="btn btn-line btn-sm" to={`/properties/${property.id}?from=${user.role}`}>
+                      Preview
+                    </Link>
                   </div>
                 </div>
               </article>

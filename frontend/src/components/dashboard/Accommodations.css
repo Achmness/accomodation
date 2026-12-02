@@ -23,8 +23,7 @@
 
 .acc-toolbar label,
 .acc-add-room label,
-.acc-room-edit label,
-.acc-photo-upload label {
+.acc-room-edit label {
   display: grid;
   gap: 0.3rem;
   color: var(--muted);
@@ -41,8 +40,6 @@
 .acc-add-room textarea,
 .acc-room-edit input,
 .acc-room-edit textarea,
-.acc-photo-upload input,
-.acc-photo-upload select,
 .acc-room select,
 .acc-photo select {
   min-height: 42px;
@@ -64,8 +61,7 @@
 .acc-add-room textarea:focus,
 .acc-room-edit input:focus,
 .acc-room-edit textarea:focus,
-.acc-photo-upload input:focus,
-.acc-photo-upload select:focus {
+.acc-photo-category-filter:focus {
   border-color: var(--color-accent);
   outline: 0;
   box-shadow: 0 0 0 3px var(--accent-ring);
@@ -122,7 +118,80 @@
   position: absolute;
   top: 0.75rem;
   left: 0.75rem;
+  z-index: 1;
   box-shadow: 0 2px 8px rgba(59, 36, 21, 0.16);
+}
+
+.acc-card-menu {
+  position: absolute;
+  z-index: 2;
+  top: 0.75rem;
+  right: 0.75rem;
+}
+
+.acc-card-menu-trigger {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  padding: 0 0 0.35rem;
+  border: 1px solid rgba(226, 215, 199, 0.95);
+  border-radius: 50%;
+  background: rgba(251, 247, 242, 0.96);
+  color: #2c2118;
+  font: 700 1.4rem/1 var(--sans);
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(59, 36, 21, 0.12);
+}
+
+.acc-card-menu-trigger:hover,
+.acc-card-menu-trigger[aria-expanded="true"] {
+  border-color: var(--color-accent);
+  background: #efe7da;
+}
+
+.acc-card-menu-trigger:focus-visible,
+.acc-card-menu-list button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.acc-card-menu-list {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  display: grid;
+  width: 174px;
+  gap: 0.15rem;
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fbf7f2;
+  box-shadow: 0 10px 26px rgba(59, 36, 21, 0.18);
+}
+
+.acc-card-menu-list button {
+  width: 100%;
+  padding: 0.6rem 0.7rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 0.82rem var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.acc-card-menu-list button:hover {
+  background: #efe7da;
+}
+
+.acc-card-menu-list button.is-danger {
+  color: var(--color-danger);
+}
+
+.acc-card-menu-list button.is-danger:hover {
+  background: var(--color-danger-bg);
 }
 
 .acc-card-placeholder {
@@ -241,18 +310,40 @@
 }
 
 .acc-card-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.4rem;
   margin-top: auto;
   padding-top: 0.35rem;
 }
 
 .acc-card-actions .btn {
+  width: 100%;
   min-height: 34px;
   padding: 0.35rem 0.7rem;
   font-size: 0.75rem;
   white-space: nowrap;
+}
+
+.acc-card-actions .btn-dark {
+  background: #2c2118;
+  color: #fff;
+}
+
+.acc-card-actions .btn-dark:hover {
+  background: var(--color-primary-dark);
+  color: #fff;
+}
+
+.acc-card-actions .btn-line {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--ink);
+}
+
+.acc-card-actions .btn-line:hover {
+  border-color: var(--color-accent);
+  background: #efe7da;
 }
 
 .acc-card-actions .btn-ghost {
@@ -351,13 +442,13 @@
 
 .acc-room-list {
   display: grid;
-  gap: 0.55rem;
+  gap: 1rem;
 }
 
 .acc-room {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  flex-wrap: wrap;
   gap: 0.75rem;
   padding: 0.7rem 0.85rem;
   border: 1px solid var(--line);
@@ -367,7 +458,7 @@
 
 .acc-room-main {
   display: grid;
-  flex: 1 1 150px;
+  min-width: 0;
   gap: 0.1rem;
 }
 
@@ -378,6 +469,14 @@
 .acc-room-main small {
   color: var(--muted);
   font-size: 0.76rem;
+}
+
+.acc-room-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 .acc-room-status {
@@ -399,23 +498,29 @@
 
 .acc-room-actions .btn,
 .acc-room-edit-actions .btn {
-  min-height: 34px;
+  min-height: 36px;
   padding: 0.3rem 0.6rem;
   font-size: 0.72rem;
 }
 
 .acc-room-edit {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 0.6rem;
-  align-items: end;
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  align-items: start;
   width: 100%;
+}
+
+.acc-room-edit-wide {
+  grid-column: 1 / -1;
 }
 
 .acc-room-edit-actions {
   display: flex;
-  gap: 0.35rem;
+  gap: 0.5rem;
   grid-column: 1 / -1;
+  margin-top: 0.25rem;
 }
 
 .acc-room-edit textarea {
@@ -434,13 +539,185 @@
 .acc-house-facts p { margin: 0.35rem 0; color: var(--muted); }
 
 .acc-room-photo {
-  flex-basis: 100%;
-  padding-top: 0.55rem;
+  grid-column: 1 / -1;
+  width: 100%;
+  padding-top: 0.65rem;
   border-top: 1px dashed var(--line);
 }
 
 .acc-room-photo input[type="file"] {
   max-width: 220px;
+}
+
+.acc-room-upload-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.acc-room-file-picker {
+  position: relative;
+  display: inline-flex;
+  overflow: hidden;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 38px;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid #e2d7c7;
+  border-radius: 9999px;
+  background: #fbf7f2;
+  color: #2c2118;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.acc-room-file-picker:hover {
+  border-color: #b0683b;
+  background: #efe7da;
+}
+
+.acc-room-file-picker:focus-within {
+  border-color: #b0683b;
+  box-shadow: 0 0 0 3px rgba(176, 104, 59, 0.18);
+}
+
+.acc-room-file-picker span {
+  white-space: nowrap;
+}
+
+.acc-room-photo .acc-room-file-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.acc-room-upload-count {
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.acc-room-upload-bar .btn {
+  min-height: 38px;
+  margin-left: auto;
+  padding: 0.35rem 0.8rem;
+  border-radius: 9999px;
+  background: #b0683b;
+  color: #fff;
+  font-size: 0.76rem;
+}
+
+.acc-room-upload-bar .btn:hover,
+.acc-photo-upload-panel-footer .btn:hover,
+.acc-photo-toolbar-actions .acc-photo-upload-toggle:hover {
+  background: #2c2118;
+  color: #fff;
+}
+
+.acc-room-file-list {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.625rem;
+}
+
+.acc-room-file {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+}
+
+.acc-room-file-preview {
+  width: 42px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--color-bg-soft);
+}
+
+.acc-room-file-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.acc-room-file-body {
+  display: grid;
+  min-width: 0;
+  gap: 0.35rem;
+}
+
+.acc-room-file-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acc-room-file-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px;
+  gap: 0.5rem;
+}
+
+.acc-room-file-fields input,
+.acc-room-file-fields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.76rem;
+  box-sizing: border-box;
+}
+
+.acc-room-file-remove {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.acc-room-file-remove:hover {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.acc-upload-status {
+  margin-top: 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.acc-upload-status.is-success {
+  color: var(--color-success);
+}
+
+.acc-upload-status.is-error {
+  color: var(--color-danger);
 }
 
 .acc-add-room {
@@ -499,68 +776,165 @@
   min-height: 42px;
 }
 
-.acc-photo-upload {
-  display: grid;
-  grid-template-columns: minmax(240px, 1.35fr) minmax(150px, 0.75fr) minmax(220px, 1.25fr) auto;
-  gap: 0.65rem;
-  align-items: end;
-  margin-bottom: 1.15rem;
-  padding: 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: rgba(185, 111, 69, 0.06);
+.acc-photo-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
 }
 
-.acc-photo-files,
-.acc-photo-upload label {
-  min-width: 0;
+.acc-photo-filters button {
+  min-height: 38px;
+  padding: 0.4rem 0.85rem;
+  border: 1px solid #e2d7c7;
+  border-radius: 999px;
+  background: #f8f4ed;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-.acc-photo-upload input,
-.acc-photo-upload select {
-  width: 100%;
-  min-width: 0;
-  height: 44px;
-  min-height: 44px;
-  box-sizing: border-box;
+.acc-photo-filters button:hover {
+  border-color: #b0683b;
+  color: #2c2118;
 }
 
-.acc-photo-upload input[type="file"] {
-  overflow: hidden;
-  padding: 0 0.35rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.acc-photo-filters button.is-active {
+  border-color: #2c2118;
+  background: #2c2118;
+  color: #fff;
 }
 
-.acc-photo-upload input[type="file"]::file-selector-button {
-  height: 40px;
-  margin-right: 0.5rem;
-  border: 0;
-  border-right: 1px solid var(--line);
-  border-radius: 9px 0 0 9px;
-  background: var(--color-bg-soft);
-  color: var(--ink);
+.acc-photo-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  margin-bottom: 1rem;
+}
+
+.acc-photo-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.acc-photo-category-filter {
+  min-width: 155px;
+  height: 38px;
+  padding: 0.4rem 2rem 0.4rem 0.75rem;
+  border: 1px solid #e2d7c7;
+  border-radius: 999px;
+  background: #f8f4ed;
+  color: #2c2118;
+  font: inherit;
+  font-size: 0.78rem;
   cursor: pointer;
 }
 
-.acc-photo-upload small {
+.acc-photo-category-filter:focus-visible,
+.acc-photo-upload-toggle:focus-visible {
+  outline: 2px solid #b0683b;
+  outline-offset: 2px;
+}
+
+.acc-photo-upload-panel {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fbf7f2;
+}
+
+.acc-photo-upload-panel-head,
+.acc-photo-upload-panel-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.acc-photo-upload-panel-head > div {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.acc-photo-upload-panel-head strong {
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+
+.acc-photo-upload-panel-head small,
+.acc-photo-upload-panel-footer small {
   color: var(--muted);
-  font-size: 0.7rem;
-  font-weight: 400;
-  letter-spacing: normal;
-  text-transform: none;
+  font-size: 0.75rem;
 }
 
-.acc-photo-upload-help {
-  grid-column: 1 / -1;
-  line-height: 1.35;
+.acc-photo-upload-panel > .acc-photo-files {
+  display: grid;
+  gap: 0.35rem;
+  color: #2c2118;
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
-.acc-photo-upload .btn {
-  height: 44px;
-  min-height: 44px;
-  align-self: end;
+.acc-photo-upload-panel input[type="file"] {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 0.35rem;
+  padding: 0.35rem;
+  border: 1px solid #e2d7c7;
+  border-radius: 9999px;
+  background: #fbf7f2;
+  color: #2c2118;
+  box-sizing: border-box;
+}
+
+.acc-photo-upload-panel input[type="file"]::file-selector-button {
+  min-height: 32px;
+  margin-right: 0.55rem;
+  padding: 0.35rem 0.85rem;
+  border: 1px solid #e2d7c7;
+  border-radius: 9999px;
+  background: #efe7da;
+  color: #2c2118;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.acc-photo-upload-panel input[type="file"]::file-selector-button:hover {
+  border-color: #b0683b;
+  background: #eadbca;
+}
+
+.acc-property-upload-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.acc-photo-upload-panel-footer .btn {
+  min-height: 38px;
+  border-radius: 9999px;
+  background: #b0683b;
+  color: #fff;
   white-space: nowrap;
+}
+
+.acc-photo-toolbar-actions .acc-photo-upload-toggle {
+  border-radius: 9999px;
+  background: #b0683b;
+  color: #fff;
 }
 
 .acc-photo-grid {
@@ -613,6 +987,7 @@
 
 .acc-photo-meta {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   align-items: center;
   gap: 0.4rem;
@@ -640,17 +1015,33 @@
   letter-spacing: 0.04em;
 }
 
+.acc-photo-scope {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--color-bg-soft);
+  color: var(--color-text-soft);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 .acc-photo p {
   color: var(--muted);
   font-size: 0.75rem;
   line-height: 1.35;
 }
 
+.acc-photo-caption.is-empty {
+  font-style: italic;
+  opacity: 0.75;
+}
+
 .acc-photo-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.3rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
 }
 
 .acc-photo-footer {
@@ -668,9 +1059,14 @@
 }
 
 .acc-photo-actions .btn {
+  width: 100%;
   min-height: 30px;
   padding: 0.25rem 0.5rem;
   font-size: 0.7rem;
+}
+
+.acc-photo-actions .btn:only-child {
+  grid-column: 1 / -1;
 }
 
 .acc-photo-actions .btn-ghost {
@@ -726,16 +1122,10 @@
   .acc-toolbar {
     grid-template-columns: 1fr 1fr;
   }
-  .acc-photo-upload {
-    grid-template-columns: 1fr 1fr;
-  }
   .acc-add-room {
     grid-template-columns: 1fr 1fr;
   }
   .acc-add-room .btn {
-    grid-column: 1 / -1;
-  }
-  .acc-photo-upload-help {
     grid-column: 1 / -1;
   }
 }
@@ -758,25 +1148,34 @@
     align-items: center;
   }
   .acc-room-edit {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
   }
   .acc-room-edit-actions {
     grid-column: 1 / -1;
   }
-  .acc-photo-upload {
-    grid-template-columns: 1fr;
+  .acc-photo-toolbar {
+    align-items: stretch;
   }
-  .acc-photo-upload .btn {
+  .acc-photo-toolbar-actions {
     width: 100%;
+    margin-left: 0;
+  }
+  .acc-photo-toolbar-actions > * {
+    flex: 1 1 auto;
+  }
+  .acc-photo-category-filter {
+    min-width: 0;
   }
   .acc-add-room {
     grid-template-columns: 1fr;
   }
   .acc-room {
+    grid-template-columns: 1fr;
     align-items: flex-start;
   }
-  .acc-room-status {
-    flex: 1 1 100%;
+  .acc-room-controls {
+    grid-column: 1;
+    justify-content: flex-start;
   }
 }
 
@@ -789,5 +1188,21 @@
   }
   .acc-panel-body {
     padding: 1rem;
+  }
+  .acc-room-upload-bar .btn {
+    width: 100%;
+    margin-left: 0;
+  }
+  .acc-room-file {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+  }
+  .acc-room-file-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 640px) {
+  .acc-room-edit {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
