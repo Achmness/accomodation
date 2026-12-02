@@ -146,16 +146,6 @@ export default function DashboardLayout({
             <h1 className="h-lg">{heading}</h1>
             {subtitle && <p className="dash-subtitle">{subtitle}</p>}
           </div>
-          <div className="actions">
-            <button className="btn btn-line" onClick={onRefresh} disabled={busy}>
-              {busy ? "Refreshing…" : "Refresh"}
-            </button>
-            {tab !== "Accommodations" && (
-              <button className="btn btn-dark" onClick={() => onTabChange("Accommodations")}>
-                Manage listings
-              </button>
-            )}
-          </div>
         </header>
 
         <Notice error={failed}>{notice}</Notice>
