@@ -45,6 +45,7 @@ function DetailPage({ user }) {
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryTab, setGalleryTab] = useState("Photos");
   const [galleryPhotosOnly, setGalleryPhotosOnly] = useState(false);
+  const [mapPreviewOpen, setMapPreviewOpen] = useState(true);
   const bookingRequestRef = useRef(null);
   const [rentalDuration, setRentalDuration] = useState(1);
   const [selectedRoom, setSelectedRoom] = useState("");
@@ -55,6 +56,9 @@ function DetailPage({ user }) {
   const property = data?.property;
   useEffect(() => {
     if (property?.id) recordRecentlyViewed(property.id);
+  }, [property?.id]);
+  useEffect(() => {
+    setMapPreviewOpen(true);
   }, [property?.id]);
   const isWholeListing = property?.type === "House" || property?.type === "Apartment";
   const isPropertyAvailable = property?.status === "active" && property.available > 0;
@@ -133,6 +137,9 @@ function DetailPage({ user }) {
     window.requestAnimationFrame(() => {
       document.getElementById("rooms")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
+  };
+  const scrollToRoomDetails = () => {
+    document.getElementById("rooms")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   useEffect(() => {
     if (!property) return;
@@ -226,6 +233,77 @@ function DetailPage({ user }) {
     .split("\n")
     .map((item) => item.trim())
     .filter(Boolean);
+  const mapCoverImage = (() => {
+    const images = property.images || [];
+    const cover = images.find((image) => image.is_cover && !image.room_id)
+      || images.find((image) => !image.room_id)
+      || images[0];
+    return cover?.url || "";
+  })();
+  const mapRate = Number.isFinite(Number(monthlyRate)) && Number(monthlyRate) > 0
+    ? monthlyRate
+    : property.price;
+  const mapPreviewCard = (
+    <article
+      className="detail-map-card"
+      aria-label={`${property.name} summary`}
+      onMouseDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <button
+        type="button"
+        className="detail-map-card-close"
+        onClick={() => setMapPreviewOpen(false)}
+        aria-label="Hide property summary"
+      >
+        ×
+      </button>
+      <div className="detail-map-card-media">
+        {mapCoverImage ? (
+          <img src={mapCoverImage} alt="" />
+        ) : (
+          <span className="detail-map-card-placeholder" aria-hidden="true">
+            ⌂
+          </span>
+        )}
+      </div>
+      <div className="detail-map-card-body">
+        <span className="detail-map-card-eyebrow">
+          {[property.type, property.city].filter(Boolean).join(" · ")}
+        </span>
+        <h3>{property.name}</h3>
+        <div className="detail-map-card-meta">
+          <span
+            className={`detail-map-card-status ${
+              isPropertyAvailable ? "is-available" : "is-unavailable"
+            }`}
+          >
+            {isPropertyAvailable ? "Available" : "Unavailable"}
+          </span>
+          <strong>
+            {mapRate != null && Number(mapRate) > 0
+              ? `From ${formatPrice(mapRate)} / month`
+              : "Contact owner"}
+          </strong>
+        </div>
+        <button
+          type="button"
+          className="btn btn-accent btn-sm"
+          onClick={() => {
+            if (isPropertyAvailable) scrollToRoomDetails();
+          }}
+          disabled={!isPropertyAvailable}
+          aria-label={
+            isPropertyAvailable
+              ? "Available — view room details"
+              : "Unavailable"
+          }
+        >
+          {isPropertyAvailable ? "Available" : "Unavailable"}
+        </button>
+      </div>
+    </article>
+  );
   return (
     <>
       <section className="detail">
@@ -608,8 +686,18 @@ function DetailPage({ user }) {
                 {property.lat != null && property.lng != null ? (
                   <>
                     <LocationMap
-                      points={[property]}
+                      points={[{ ...property, price: mapRate }]}
                       className="map-frame detail-map"
+                      center={[Number(property.lat), Number(property.lng)]}
+                      zoom={16}
+                      zoomControlPosition="bottomright"
+                      priceBadges
+                      preview={{ ...property, card: mapPreviewCard }}
+                      previewOpen={mapPreviewOpen}
+                      previewPlacement="above"
+                      onMarkerClick={() =>
+                        setMapPreviewOpen((open) => !open)
+                      }
                     />
                     <a
                       className="btn btn-line btn-sm"

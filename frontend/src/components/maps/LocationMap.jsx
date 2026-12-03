@@ -60,7 +60,7 @@ function MapResizer({ invalidateKey }) {
   return null;
 }
 
-function PreviewAnchor({ point, children }) {
+function PreviewAnchor({ point, preferAbove = false, children }) {
   const map = useMap();
   const [position, setPosition] = useState(null);
   const [below, setBelow] = useState(false);
@@ -70,7 +70,7 @@ function PreviewAnchor({ point, children }) {
       const next = map.latLngToContainerPoint([point.lat, point.lng]);
       const size = map.getSize();
       const half = Math.min(170, Math.max(0, size.x / 2 - 12));
-      setBelow(next.y < 210);
+      setBelow(!preferAbove && next.y < 210);
       setPosition({
         x: Math.min(Math.max(next.x, half), Math.max(half, size.x - half)),
         y: next.y,
@@ -79,7 +79,7 @@ function PreviewAnchor({ point, children }) {
     update();
     map.on("move zoom resize", update);
     return () => map.off("move zoom resize", update);
-  }, [map, point.lat, point.lng]);
+  }, [map, point.lat, point.lng, preferAbove]);
 
   if (!position) return null;
   return (
@@ -126,6 +126,7 @@ function LocationMap({
   priceBadges = false,
   preview = null,
   previewOpen = true,
+  previewPlacement = "auto",
   onMarkerClick,
 }) {
   const markers = (points || []).filter(isServiceAreaPoint);
@@ -178,7 +179,10 @@ function LocationMap({
           ),
         )}
         {previewPoint && (
-          <PreviewAnchor point={previewPoint}>
+          <PreviewAnchor
+            point={previewPoint}
+            preferAbove={previewPlacement === "above"}
+          >
             {previewPoint.card}
           </PreviewAnchor>
         )}

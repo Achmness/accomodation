@@ -50,8 +50,8 @@
 }
 
 .location-map.detail-map {
-  height: 340px;
-  min-height: 340px;
+  height: 420px;
+  min-height: 420px;
 }
 
 .location-map.detail-map .leaflet-container {
