@@ -61,6 +61,19 @@
   width: 100%;
 }
 
+.auth-form .field input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.auth-form .field-error {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--color-danger);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
 .demo-accounts {
   margin-top: 1.25rem;
   padding: 1rem;

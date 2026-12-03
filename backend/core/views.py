@@ -27,6 +27,33 @@ from .rental import rental_end_date, create_move_in_payment
 from .models import RentalPricing
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+GMAIL_DOMAIN_ERROR = "Invalid email domain — Gmail addresses must end in @gmail.com."
+
+
+def normalize_email(value):
+    """Normalize login emails exactly like the registration flow."""
+    return str(value or "").strip().lower()
+
+
+def email_validation_error(value):
+    """Return the shared email validation message, or an empty string."""
+    email = normalize_email(value)
+    if not EMAIL_RE.match(email):
+        return "Enter a valid email address."
+    domain = email.rsplit("@", 1)[-1]
+    if domain.startswith("gmail.") and domain != "gmail.com":
+        return GMAIL_DOMAIN_ERROR
+    return ""
+
+
+def email_is_registered(email, exclude_user_id=None):
+    """Case-insensitive account lookup shared by registration and admin creation."""
+    accounts = User.objects.filter(email__iexact=normalize_email(email))
+    if exclude_user_id is not None:
+        accounts = accounts.exclude(pk=exclude_user_id)
+    return accounts.exists()
+
+
 MAX_UPLOAD_SIZE = 4 * 1024 * 1024
 SERVICE_AREA_CITY = "Minglanilla"
 # A conservative coordinate envelope around Minglanilla. City validation is
@@ -426,14 +453,17 @@ def register(request):
     if body is None:
         return error("Invalid JSON request.")
     name = str(body.get("name", "")).strip()[:80]
-    email = str(body.get("email", "")).strip().lower()
+    email = normalize_email(body.get("email", ""))
+    email_error = email_validation_error(email)
     password = body.get("password", "")
     role = body.get("role") if body.get("role") in ("seeker", "owner") else "seeker"
-    if not name or not EMAIL_RE.match(email):
+    if not name:
         return error("Enter your name and a valid email.")
+    if email_error:
+        return error(email_error)
     if not isinstance(password, str) or len(password) < 8 or password != body.get("confirm"):
         return error("Password must be at least 8 characters and match the confirmation.")
-    if User.objects.filter(email=email).exists():
+    if email_is_registered(email):
         return error("That email is already registered.")
     user = User.objects.create_user(email=email, name=name, password=password, role=role)
     auth_login(request, user)
@@ -830,9 +860,10 @@ def request_email_change(request):
     body = json_body(request)
     if body is None:
         return error("Invalid JSON request.")
-    new_email = str(body.get("email", "")).strip().lower()
-    if len(new_email) > 254 or not EMAIL_RE.match(new_email):
-        return error("Enter a valid email address.")
+    new_email = normalize_email(body.get("email", ""))
+    email_error = email_validation_error(new_email)
+    if len(new_email) > 254 or email_error:
+        return error(email_error or "Enter a valid email address.")
     if new_email == request.user.email:
         return error("That is already your current email address.")
     if User.objects.filter(email__iexact=new_email).exclude(pk=request.user.pk).exists():
@@ -1433,13 +1464,20 @@ def manage_users(request):
         return error("Invalid JSON request.")
     if request.method == "POST":
         name = str(body.get("name", "")).strip()[:80]
-        email = str(body.get("email", "")).strip().lower()
+        email = normalize_email(body.get("email", ""))
+        email_error = email_validation_error(email)
         password = body.get("password", "")
         role = body.get("role")
-        if not name or not EMAIL_RE.match(email) or role not in ("admin", "owner", "staff", "seeker") or not isinstance(password, str) or len(password) < 8:
-            return error("Name, valid email, role and an 8+ character password are required.")
-        if User.objects.filter(email=email).exists():
-            return error("That email already exists.")
+        if not name:
+            return error("Enter a name.")
+        if email_error:
+            return error(email_error)
+        if role not in ("admin", "owner", "staff", "seeker"):
+            return error("Choose a valid account role.")
+        if not isinstance(password, str) or len(password) < 8:
+            return error("Password must be at least 8 characters.")
+        if email_is_registered(email):
+            return error("That email is already registered.")
         User.objects.create_user(email=email, name=name, password=password, role=role)
         return JsonResponse({"ok": True}, status=201)
     try:

@@ -1386,6 +1386,161 @@ class BookingReviewTests(TestCase):
         self.assertIsNone(rows[self.ended.id]["review"])
 
 
+class AccountEmailValidationTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            "admin@example.test", "Admin", "password-123", role="admin"
+        )
+
+    def post_admin_account(self, **overrides):
+        payload = {
+            "name": "New Person",
+            "email": "new@example.test",
+            "password": "password-123",
+            "role": "staff",
+        }
+        payload.update(overrides)
+        return self.client.post(
+            "/api/dashboard/users/",
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+
+    def test_admin_create_rejects_incomplete_email(self):
+        self.client.force_login(self.admin)
+        response = self.post_admin_account(email="dsd@gma")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"], "Enter a valid email address.")
+        self.assertFalse(User.objects.filter(name="New Person").exists())
+
+    def test_admin_create_rejects_mistyped_gmail_domains(self):
+        self.client.force_login(self.admin)
+        for email in (
+            "test@gmail.co",
+            "test@gmail.con",
+            "test@gmail.cm",
+            "test@gmail.om",
+        ):
+            with self.subTest(email=email):
+                response = self.post_admin_account(email=email)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(
+                    response.json()["error"],
+                    "Invalid email domain — Gmail addresses must end in @gmail.com.",
+                )
+        self.assertFalse(User.objects.filter(name="New Person").exists())
+
+    def test_admin_create_allows_exact_gmail_domain(self):
+        self.client.force_login(self.admin)
+        response = self.post_admin_account(email="new.person@gmail.com")
+
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertTrue(User.objects.filter(email="new.person@gmail.com").exists())
+
+    def test_admin_create_normalizes_email_and_rejects_duplicate_case_insensitively(self):
+        self.client.force_login(self.admin)
+        created = self.post_admin_account(
+            name="New Person", email="  New.Person@Example.Test "
+        )
+
+        self.assertEqual(created.status_code, 201, created.content)
+        self.assertTrue(User.objects.filter(email="new.person@example.test").exists())
+
+        duplicate = self.post_admin_account(
+            name="Duplicate Person", email="NEW.PERSON@example.TEST"
+        )
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertEqual(
+            duplicate.json()["error"], "That email is already registered."
+        )
+        self.assertFalse(User.objects.filter(name="Duplicate Person").exists())
+
+    def test_admin_create_requires_an_eight_character_password(self):
+        self.client.force_login(self.admin)
+        response = self.post_admin_account(password="short")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["error"], "Password must be at least 8 characters."
+        )
+        self.assertFalse(User.objects.filter(name="New Person").exists())
+
+    def test_register_rejects_incomplete_and_duplicate_emails(self):
+        invalid = self.client.post(
+            "/api/auth/register/",
+            data=json.dumps(
+                {
+                    "name": "Register User",
+                    "email": "dsd@gma",
+                    "password": "password-123",
+                    "confirm": "password-123",
+                    "role": "seeker",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertFalse(User.objects.filter(name="Register User").exists())
+
+        User.objects.create_user("taken@example.test", "Taken", "password-123")
+        duplicate = self.client.post(
+            "/api/auth/register/",
+            data=json.dumps(
+                {
+                    "name": "Register User",
+                    "email": "TAKEN@example.test",
+                    "password": "password-123",
+                    "confirm": "password-123",
+                    "role": "seeker",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertEqual(
+            duplicate.json()["error"], "That email is already registered."
+        )
+        self.assertFalse(User.objects.filter(name="Register User").exists())
+
+    def test_register_rejects_mistyped_gmail_domains(self):
+        response = self.client.post(
+            "/api/auth/register/",
+            data=json.dumps(
+                {
+                    "name": "Register User",
+                    "email": "test@gmail.co",
+                    "password": "password-123",
+                    "confirm": "password-123",
+                    "role": "seeker",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["error"],
+            "Invalid email domain — Gmail addresses must end in @gmail.com.",
+        )
+        self.assertFalse(User.objects.filter(name="Register User").exists())
+
+        allowed = self.client.post(
+            "/api/auth/register/",
+            data=json.dumps(
+                {
+                    "name": "Register User",
+                    "email": "register.user@gmail.com",
+                    "password": "password-123",
+                    "confirm": "password-123",
+                    "role": "seeker",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(allowed.status_code, 201, allowed.content)
+        self.assertTrue(User.objects.filter(email="register.user@gmail.com").exists())
+
+
 class DemoAccountTests(TestCase):
     @override_settings(DEBUG=True)
     def test_demo_accounts_only_lists_seeded_matching_accounts(self):

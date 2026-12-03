@@ -1,4 +1,5 @@
 import "./AdminDashboardPage.css";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import LocationMap from "../../components/maps/LocationMap.jsx";
 import Users from "../../components/dashboard/Users.jsx";
@@ -18,6 +19,23 @@ export default function AdminDashboardPage({
   onLoadSystem,
 }) {
   const properties = dashboard.accommodations || [];
+  const currentUser = layoutProps.user;
+  const [createOpen, setCreateOpen] = useState(false);
+
+  useEffect(() => {
+    setCreateOpen(false);
+  }, [tab]);
+
+  const headerActions =
+    tab === "Users & accounts" ? (
+      <button
+        type="button"
+        className="btn user-create-trigger"
+        onClick={() => setCreateOpen(true)}
+      >
+        + Create account
+      </button>
+    ) : null;
 
   return (
     <DashboardLayout
@@ -30,6 +48,7 @@ export default function AdminDashboardPage({
           ? "A snapshot of your properties, requests and rental payments."
           : ""
       }
+      actions={headerActions}
     >
       <DashboardContent {...contentProps} />
 
@@ -62,7 +81,13 @@ export default function AdminDashboardPage({
       )}
 
       {tab === "Users & accounts" && (
-        <Users users={users} onChange={onChangeUser} />
+        <Users
+          users={users}
+          onChange={onChangeUser}
+          currentUser={currentUser}
+          createOpen={createOpen}
+          onCloseCreate={() => setCreateOpen(false)}
+        />
       )}
 
       {tab === "System" && <System system={system} onLoad={onLoadSystem} />}

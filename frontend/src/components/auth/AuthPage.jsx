@@ -5,6 +5,13 @@ import { api, refreshCsrf } from "../../services/api.js";
 import Notice from "../common/Notice.jsx";
 import LogoMark from "../layout/LogoMark.jsx";
 import { staffRole } from "../../utils/app.js";
+import {
+  EMAIL_FORMAT_ERROR,
+  emailValidationError,
+  GMAIL_DOMAIN_ERROR,
+  MIN_PASSWORD_LENGTH,
+  normalizeEmail,
+} from "../../utils/validation.js";
 
 function AuthPage({ mode, onAuthenticated }) {
   const navigate = useNavigate();
@@ -12,6 +19,7 @@ function AuthPage({ mode, onAuthenticated }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
+  const [emailError, setEmailError] = useState("");
   const [password, setPassword] = useState("");
   const [demoAccounts, setDemoAccounts] = useState([]);
 
@@ -25,6 +33,7 @@ function AuthPage({ mode, onAuthenticated }) {
   const authenticate = async (values) => {
     setBusy(true);
     setError("");
+    setEmailError("");
     try {
       const result = await api(`/api/auth/${mode}/`, {
         method: "POST",
@@ -48,7 +57,15 @@ function AuthPage({ mode, onAuthenticated }) {
                 : "/my-staybnb"),
       );
     } catch (requestError) {
-      setError(requestError.message);
+      const requestMessage =
+        requestError.message || "Could not complete the request.";
+      if (mode === "register" && /gmail|email domain/i.test(requestMessage)) {
+        setEmailError(GMAIL_DOMAIN_ERROR);
+      } else if (mode === "register" && /valid email/i.test(requestMessage)) {
+        setEmailError(EMAIL_FORMAT_ERROR);
+      } else {
+        setError(requestMessage);
+      }
     } finally {
       setBusy(false);
     }
@@ -59,6 +76,12 @@ function AuthPage({ mode, onAuthenticated }) {
     const values = Object.fromEntries(
       new FormData(event.currentTarget).entries(),
     );
+    values.email = normalizeEmail(values.email);
+    const emailIssue =
+      mode === "register" ? emailValidationError(values.email) : "";
+    setEmailError(emailIssue);
+    setError("");
+    if (emailIssue) return;
     await authenticate(values);
   };
 
@@ -138,9 +161,25 @@ function AuthPage({ mode, onAuthenticated }) {
                 type="email"
                 autoComplete="email"
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  if (emailError) setEmailError("");
+                }}
+                aria-invalid={Boolean(emailError)}
+                aria-describedby={
+                  emailError ? "register-email-error" : undefined
+                }
                 required
               />
+              {emailError && (
+                <span
+                  className="field-error"
+                  id="register-email-error"
+                  role="alert"
+                >
+                  {emailError}
+                </span>
+              )}
             </div>
             <div className="field">
               <label htmlFor="password">Password</label>
@@ -153,7 +192,7 @@ function AuthPage({ mode, onAuthenticated }) {
                 }
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                minLength="8"
+                minLength={MIN_PASSWORD_LENGTH}
                 required
               />
             </div>
@@ -165,7 +204,7 @@ function AuthPage({ mode, onAuthenticated }) {
                   name="confirm"
                   type="password"
                   autoComplete="new-password"
-                  minLength="8"
+                  minLength={MIN_PASSWORD_LENGTH}
                   required
                 />
               </div>

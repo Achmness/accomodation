@@ -83,6 +83,7 @@ export default function DashboardLayout({
   eyebrow,
   heading,
   subtitle,
+  actions,
   notice,
   failed,
   busy,
@@ -146,6 +147,7 @@ export default function DashboardLayout({
             <h1 className="h-lg">{heading}</h1>
             {subtitle && <p className="dash-subtitle">{subtitle}</p>}
           </div>
+          {actions ? <div className="actions">{actions}</div> : null}
         </header>
 
         <Notice error={failed}>{notice}</Notice>
