@@ -4,6 +4,7 @@ import { api } from "../services/api.js";
 import useLoad from "../hooks/useLoad.js";
 import Notice from "../components/common/Notice.jsx";
 import LocationMap from "../components/maps/LocationMap.jsx";
+import PropertyPreviewCard from "../components/maps/PropertyPreviewCard.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 import { formatPrice } from "../utils/app.js";
 import { recordRecentlyViewed } from "../utils/stays.js";
@@ -233,76 +234,23 @@ function DetailPage({ user }) {
     .split("\n")
     .map((item) => item.trim())
     .filter(Boolean);
-  const mapCoverImage = (() => {
-    const images = property.images || [];
-    const cover = images.find((image) => image.is_cover && !image.room_id)
-      || images.find((image) => !image.room_id)
-      || images[0];
-    return cover?.url || "";
-  })();
   const mapRate = Number.isFinite(Number(monthlyRate)) && Number(monthlyRate) > 0
     ? monthlyRate
     : property.price;
   const mapPreviewCard = (
-    <article
-      className="detail-map-card"
-      aria-label={`${property.name} summary`}
-      onMouseDown={(event) => event.stopPropagation()}
-      onClick={(event) => event.stopPropagation()}
-    >
-      <button
-        type="button"
-        className="detail-map-card-close"
-        onClick={() => setMapPreviewOpen(false)}
-        aria-label="Hide property summary"
-      >
-        ×
-      </button>
-      <div className="detail-map-card-media">
-        {mapCoverImage ? (
-          <img src={mapCoverImage} alt="" />
-        ) : (
-          <span className="detail-map-card-placeholder" aria-hidden="true">
-            ⌂
-          </span>
-        )}
-      </div>
-      <div className="detail-map-card-body">
-        <span className="detail-map-card-eyebrow">
-          {[property.type, property.city].filter(Boolean).join(" · ")}
-        </span>
-        <h3>{property.name}</h3>
-        <div className="detail-map-card-meta">
-          <span
-            className={`detail-map-card-status ${
-              isPropertyAvailable ? "is-available" : "is-unavailable"
-            }`}
-          >
-            {isPropertyAvailable ? "Available" : "Unavailable"}
-          </span>
-          <strong>
-            {mapRate != null && Number(mapRate) > 0
-              ? `From ${formatPrice(mapRate)} / month`
-              : "Contact owner"}
-          </strong>
-        </div>
-        <button
-          type="button"
-          className="btn btn-accent btn-sm"
-          onClick={() => {
-            if (isPropertyAvailable) scrollToRoomDetails();
-          }}
-          disabled={!isPropertyAvailable}
-          aria-label={
-            isPropertyAvailable
-              ? "Available — view room details"
-              : "Unavailable"
-          }
-        >
-          {isPropertyAvailable ? "Available" : "Unavailable"}
-        </button>
-      </div>
-    </article>
+    <PropertyPreviewCard
+      property={property}
+      price={mapRate}
+      available={isPropertyAvailable}
+      onClose={() => setMapPreviewOpen(false)}
+      ctaLabel={isPropertyAvailable ? "View available rooms" : "Unavailable"}
+      onCta={isPropertyAvailable ? scrollToRoomDetails : undefined}
+      ctaAriaLabel={
+        isPropertyAvailable
+          ? "View available room details"
+          : "Unavailable"
+      }
+    />
   );
   return (
     <>
@@ -694,7 +642,6 @@ function DetailPage({ user }) {
                       priceBadges
                       preview={{ ...property, card: mapPreviewCard }}
                       previewOpen={mapPreviewOpen}
-                      previewPlacement="above"
                       onMarkerClick={() =>
                         setMapPreviewOpen((open) => !open)
                       }

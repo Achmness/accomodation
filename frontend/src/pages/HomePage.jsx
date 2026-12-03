@@ -1,14 +1,17 @@
 import "./HomePage.css";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../services/api.js";
 import useLoad from "../hooks/useLoad.js";
 import Notice from "../components/common/Notice.jsx";
 import PropertyCard from "../components/property/PropertyCard.jsx";
 import LocationMap from "../components/maps/LocationMap.jsx";
+import PropertyPreviewCard from "../components/maps/PropertyPreviewCard.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 import { TYPES } from "../utils/app.js";
 
 function HomePage() {
+  const [mapPreviewId, setMapPreviewId] = useState(null);
   const { data, error, loading } = useLoad(() => api("/api/home/"), []);
   if (loading) return <main className="page-loading">Loading Staybnb…</main>;
   if (error)
@@ -18,6 +21,18 @@ function HomePage() {
       </main>
     );
   const { stats, featured, categories, markers } = data;
+  const mapPreviewProperty =
+    markers.find((property) => property.id === mapPreviewId) || null;
+  const mapPreviewCard = mapPreviewProperty ? (
+    <PropertyPreviewCard
+      property={mapPreviewProperty}
+      price={mapPreviewProperty.price}
+      onClose={() => setMapPreviewId(null)}
+      to={`/properties/${mapPreviewProperty.id}`}
+      ctaLabel="View listing"
+      variant="editorial"
+    />
+  ) : null;
   return (
     <>
       <section className="hero">
@@ -170,6 +185,16 @@ function HomePage() {
           <LocationMap
             points={markers}
             className="map-frame map-frame--folium"
+            highlightedId={mapPreviewId}
+            priceBadges
+            zoomControlPosition="bottomright"
+            preview={
+              mapPreviewProperty
+                ? { ...mapPreviewProperty, card: mapPreviewCard }
+                : null
+            }
+            previewOpen={Boolean(mapPreviewProperty)}
+            onMarkerClick={(property) => setMapPreviewId(property.id)}
           />
         </div>
       </section>

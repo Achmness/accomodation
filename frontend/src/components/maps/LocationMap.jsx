@@ -1,17 +1,19 @@
 import "./LocationMap.css";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { divIcon } from "leaflet";
 import {
   CircleMarker,
   MapContainer,
   Marker,
+  Polygon,
   Popup,
   TileLayer,
   ZoomControl,
   useMap,
 } from "react-leaflet";
 import { formatPrice } from "../../utils/app.js";
+import { MINGLANILLA_POLYGON } from "../../utils/location.js";
 
 const MINGLANILLA_CENTER = [10.247, 123.8];
 
@@ -60,51 +62,129 @@ function MapResizer({ invalidateKey }) {
   return null;
 }
 
-function PreviewAnchor({ point, preferAbove = false, children }) {
+function MapRef({ mapRef }) {
   const map = useMap();
+
+  useEffect(() => {
+    if (!mapRef) return undefined;
+    mapRef.current = map;
+    return () => {
+      if (mapRef.current === map) mapRef.current = null;
+    };
+  }, [map, mapRef]);
+
+  return null;
+}
+
+function hasCoordinates(item) {
+  return (
+    item.lat != null &&
+    item.lng != null &&
+    Number.isFinite(Number(item.lat)) &&
+    Number.isFinite(Number(item.lng))
+  );
+}
+
+function PreviewAnchor({ point, children }) {
+  const map = useMap();
+  const anchorRef = useRef(null);
   const [position, setPosition] = useState(null);
-  const [below, setBelow] = useState(false);
 
   useEffect(() => {
     const update = () => {
       const next = map.latLngToContainerPoint([point.lat, point.lng]);
       const size = map.getSize();
-      const half = Math.min(170, Math.max(0, size.x / 2 - 12));
-      setBelow(!preferAbove && next.y < 210);
+      const card = anchorRef.current;
+      const width = Math.min(card?.offsetWidth || 340, Math.max(0, size.x - 16));
+      const height = card?.offsetHeight || 160;
+      const halfWidth = width / 2;
+      const aboveTop = next.y - height - 12;
+      const belowTop = next.y + 12;
+      const canPlaceAbove = aboveTop >= 8;
+      const canPlaceBelow = belowTop + height <= size.y - 8;
+      const placeBelow =
+        !canPlaceAbove &&
+        (canPlaceBelow || size.y - next.y > next.y);
+      const maxTop = Math.max(8, size.y - height - 8);
       setPosition({
-        x: Math.min(Math.max(next.x, half), Math.max(half, size.x - half)),
-        y: next.y,
+        x: Math.min(
+          Math.max(next.x, halfWidth + 8),
+          Math.max(halfWidth + 8, size.x - halfWidth - 8),
+        ),
+        y: Math.min(
+          Math.max(placeBelow ? belowTop : aboveTop, 8),
+          maxTop,
+        ),
       });
     };
     update();
     map.on("move zoom resize", update);
-    return () => map.off("move zoom resize", update);
-  }, [map, point.lat, point.lng, preferAbove]);
+    let observer;
+    if (anchorRef.current && "ResizeObserver" in window) {
+      observer = new ResizeObserver(update);
+      observer.observe(anchorRef.current);
+    }
+    return () => {
+      map.off("move zoom resize", update);
+      observer?.disconnect();
+    };
+  }, [map, point.lat, point.lng]);
 
-  if (!position) return null;
   return (
     <div
-      className={`property-map-preview-anchor${below ? " is-below" : ""}`}
-      style={{ left: position.x, top: position.y }}
+      ref={anchorRef}
+      className="property-map-preview-anchor"
+      style={{
+        left: position?.x ?? 0,
+        top: position?.y ?? 0,
+        visibility: position ? "visible" : "hidden",
+      }}
     >
       {children}
     </div>
   );
 }
 
-function PriceMarker({ point, onSelect }) {
+function PriceMarker({ point, onSelect, highlighted = false }) {
   const icon = useMemo(
     () =>
       divIcon({
         className: "property-price-icon",
-        html: `<span class="property-price-marker"><span class="property-price-pill">${escapeHtml(
+        html: `<span class="property-price-marker"><span class="property-price-pill${
+          highlighted ? " is-highlighted" : ""
+        }">${escapeHtml(
           formatPrice(point.price),
         )}</span><span class="property-price-pin" aria-hidden="true"></span></span>`,
         iconSize: [180, 58],
         iconAnchor: [90, 58],
       }),
-    [point.price],
+    [point.price, highlighted],
   );
+
+  return (
+    <Marker
+      position={[point.lat, point.lng]}
+      icon={icon}
+      eventHandlers={onSelect ? { click: () => onSelect(point) } : undefined}
+    />
+  );
+}
+
+function AdminStatusMarker({ point, onSelect, highlighted = false }) {
+  const icon = useMemo(() => {
+    const state =
+      point.status !== "active" || Number(point.available ?? 1) <= 0
+        ? "inactive"
+        : "active";
+    return divIcon({
+      className: "atlas-location-icon",
+      html: `<span class="atlas-location-pin atlas-location-pin--${state}${
+        highlighted ? " is-highlighted" : ""
+      }" aria-hidden="true"><span></span></span>`,
+      iconSize: [32, 40],
+      iconAnchor: [16, 38],
+    });
+  }, [point.lat, point.lng, point.status, point.available, highlighted]);
 
   return (
     <Marker
@@ -126,12 +206,21 @@ function LocationMap({
   priceBadges = false,
   preview = null,
   previewOpen = true,
-  previewPlacement = "auto",
   onMarkerClick,
+  showAllPoints = false,
+  adminStatusPins = false,
+  showServiceBoundary = false,
+  mapRef,
 }) {
-  const markers = (points || []).filter(isServiceAreaPoint);
+  const markers = (points || []).filter(
+    showAllPoints ? hasCoordinates : isServiceAreaPoint,
+  );
   const previewPoint =
-    preview && previewOpen && preview.card && isServiceAreaPoint(preview)
+    preview &&
+    previewOpen &&
+    preview.card &&
+    hasCoordinates(preview) &&
+    (showAllPoints || isServiceAreaPoint(preview))
       ? preview
       : null;
 
@@ -149,12 +238,35 @@ function LocationMap({
         />
         <ZoomControl position={zoomControlPosition} />
         <MapResizer invalidateKey={invalidateKey} />
+        <MapRef mapRef={mapRef} />
+        {showServiceBoundary && (
+          <Polygon
+            positions={MINGLANILLA_POLYGON}
+            pathOptions={{
+              color: "#B0683B",
+              weight: 2,
+              opacity: 0.75,
+              fillColor: "#B0683B",
+              fillOpacity: 0.035,
+              dashArray: "6 6",
+            }}
+            interactive={false}
+          />
+        )}
         {markers.map((point) =>
-          priceBadges ? (
+          adminStatusPins ? (
+            <AdminStatusMarker
+              key={point.id}
+              point={point}
+              onSelect={onMarkerClick}
+              highlighted={point.id === highlightedId}
+            />
+          ) : priceBadges ? (
             <PriceMarker
               key={point.id}
               point={point}
               onSelect={onMarkerClick}
+              highlighted={point.id === highlightedId}
             />
           ) : (
             <CircleMarker
@@ -179,12 +291,7 @@ function LocationMap({
           ),
         )}
         {previewPoint && (
-          <PreviewAnchor
-            point={previewPoint}
-            preferAbove={previewPlacement === "above"}
-          >
-            {previewPoint.card}
-          </PreviewAnchor>
+          <PreviewAnchor point={previewPoint}>{previewPoint.card}</PreviewAnchor>
         )}
       </MapContainer>
     </div>

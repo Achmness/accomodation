@@ -6,6 +6,7 @@ import useLoad from "../hooks/useLoad.js";
 import Notice from "../components/common/Notice.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 import LocationMap from "../components/maps/LocationMap.jsx";
+import PropertyPreviewCard from "../components/maps/PropertyPreviewCard.jsx";
 import GalleryModal from "../components/property/GalleryModal.jsx";
 import { formatPrice } from "../utils/app.js";
 import { recordRecentlyViewed } from "../utils/stays.js";
@@ -14,6 +15,7 @@ function BrowsePage({ user }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [hoveredPropertyId, setHoveredPropertyId] = useState(null);
+  const [mapPreviewId, setMapPreviewId] = useState(null);
   const [activeProperty, setActiveProperty] = useState(null);
   const [modalTab, setModalTab] = useState("Photos");
   const [openingPropertyId, setOpeningPropertyId] = useState(null);
@@ -47,6 +49,26 @@ function BrowsePage({ user }) {
     navigate(`/properties/${propertyId}${search}`);
     window.requestAnimationFrame(() => window.scrollTo(0, 0));
   };
+  const previewProperty = mapPreviewId == null
+    ? null
+    : (data?.results || []).find((property) => property.id === mapPreviewId) || null;
+  const previewAvailable = Boolean(
+    previewProperty
+      && previewProperty.status === "active"
+      && previewProperty.available > 0,
+  );
+  const mapPreviewCard = previewProperty ? (
+    <PropertyPreviewCard
+      property={previewProperty}
+      price={previewProperty.price}
+      available={previewAvailable}
+      onClose={() => setMapPreviewId(null)}
+      to={`/properties/${previewProperty.id}`}
+      ctaLabel="View property"
+      ctaAriaLabel={`View property details for ${previewProperty.name}`}
+      onCta={() => recordRecentlyViewed(previewProperty.id)}
+    />
+  ) : null;
   if (error)
     return (
       <main className="browse">
@@ -102,7 +124,12 @@ function BrowsePage({ user }) {
                     : "No rooms listed";
                   return (
                     <article
-                      className="property-result"
+                      className={`property-result${
+                        hoveredPropertyId === property.id ||
+                        mapPreviewId === property.id
+                          ? " is-highlighted"
+                          : ""
+                      }`}
                       key={property.id}
                       onMouseEnter={() => setHoveredPropertyId(property.id)}
                       onMouseLeave={() => setHoveredPropertyId(null)}
@@ -257,7 +284,12 @@ function BrowsePage({ user }) {
                 <LocationMap
                   points={data.results}
                   className="browse-map"
-                  highlightedId={hoveredPropertyId}
+                  highlightedId={hoveredPropertyId ?? mapPreviewId}
+                  priceBadges
+                  zoomControlPosition="bottomright"
+                  preview={previewProperty ? { ...previewProperty, card: mapPreviewCard } : null}
+                  previewOpen={Boolean(previewProperty)}
+                  onMarkerClick={(property) => setMapPreviewId(property.id)}
                 />
               </aside>
             </div>
