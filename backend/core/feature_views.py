@@ -28,6 +28,7 @@ from .models import (Accommodation, Booking, Payment, PaymentReceipt, PaymentSch
                      ReviewSummaryFeedback)
 from .permissions import permissions_for
 from .rental import booking_payment_status, create_move_in_payment, mark_payment_paid, refresh_overdue_schedules
+from .uploads import ALLOWED_IMAGE_SUFFIXES, image_size_error
 
 logger = logging.getLogger(__name__)
 
@@ -355,8 +356,11 @@ def property_images(request, aid):
         caption = str(caption)[:160]
         if category not in dict(PropertyImage.CATEGORY_CHOICES):
             return Response({"error": "Choose a valid image category."}, status=400)
-        if Path(upload.name).suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp") or upload.size > 4 * 1024 * 1024:
-            return Response({"error": "Images must be JPG, PNG or WEBP and no larger than 4 MB each."}, status=400)
+        if Path(upload.name).suffix.lower() not in ALLOWED_IMAGE_SUFFIXES:
+            return Response({"error": "Images must be JPG, PNG or WEBP files."}, status=400)
+        size_error = image_size_error(upload)
+        if size_error:
+            return Response({"error": size_error}, status=400)
         metadata.append((category, caption))
     last_order = images.order_by("-sort_order").values_list("sort_order", flat=True).first()
     next_order = (last_order if last_order is not None else -1) + 1

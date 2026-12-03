@@ -6,8 +6,14 @@ import StaffAccess from "./StaffAccess.jsx";
 import StatusBadge from "./StatusBadge.jsx";
 import { api } from "../../services/api.js";
 import { TYPES } from "../../utils/app.js";
+import {
+  imageSizeErrorMessage,
+  isImageWithinSizeLimit,
+  oversizedImages,
+} from "../../utils/images.js";
 
 const money = (value) => `₱${Number(value || 0).toLocaleString()}`;
+const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_CATEGORIES = [
   ["general", "General"],
   ["exterior", "Exterior"],
@@ -128,11 +134,9 @@ function PropertyManager({
 
   const addPropertyFiles = (fileList) => {
     const files = Array.from(fileList || []);
-    const allowed = files.filter((file) =>
-      ["image/jpeg", "image/png", "image/webp"].includes(file.type)
-      && file.size <= 4 * 1024 * 1024,
-    );
-    const rejectedCount = files.length - allowed.length;
+    const images = files.filter((file) => ACCEPTED_IMAGE_TYPES.includes(file.type));
+    const tooLarge = oversizedImages(images);
+    const allowed = images.filter(isImageWithinSizeLimit);
     if (allowed.length) {
       setPropertyUploads((old) => [
         ...old,
@@ -145,9 +149,14 @@ function PropertyManager({
         })),
       ]);
     }
-    setPropertyUploadStatus(rejectedCount
-      ? { error: true, message: `${rejectedCount} file(s) skipped. Choose JPG, PNG, or WEBP photos up to 4 MB each.` }
-      : null);
+    const messages = [];
+    if (tooLarge.length) messages.push(imageSizeErrorMessage(tooLarge));
+    if (images.length < files.length) {
+      messages.push("Choose JPG, PNG, or WEBP photos.");
+    }
+    setPropertyUploadStatus(
+      messages.length ? { error: true, message: messages.join(" ") } : null,
+    );
   };
 
   const updatePropertyFile = (fileId, patch) => {
@@ -167,20 +176,33 @@ function PropertyManager({
   const addRoomFiles = (roomId, fileList) => {
     const files = Array.from(fileList || []);
     if (!files.length) return;
-    setRoomUploads((old) => ({
+    const images = files.filter((file) => ACCEPTED_IMAGE_TYPES.includes(file.type));
+    const tooLarge = oversizedImages(images);
+    const allowed = images.filter(isImageWithinSizeLimit);
+    if (allowed.length) {
+      setRoomUploads((old) => ({
+        ...old,
+        [roomId]: [
+          ...(old[roomId] || []),
+          ...allowed.map((file, index) => ({
+            id: `${file.name}-${file.size}-${file.lastModified}-${Date.now()}-${index}`,
+            file,
+            caption: "",
+            category: "room",
+            preview: URL.createObjectURL(file),
+          })),
+        ],
+      }));
+    }
+    const messages = [];
+    if (tooLarge.length) messages.push(imageSizeErrorMessage(tooLarge));
+    if (images.length < files.length) {
+      messages.push("Choose JPG, PNG, or WEBP photos.");
+    }
+    setRoomUploadStatus((old) => ({
       ...old,
-      [roomId]: [
-        ...(old[roomId] || []),
-        ...files.map((file, index) => ({
-          id: `${file.name}-${file.size}-${file.lastModified}-${Date.now()}-${index}`,
-          file,
-          caption: "",
-          category: "room",
-          preview: URL.createObjectURL(file),
-        })),
-      ],
+      [roomId]: messages.length ? { error: true, message: messages.join(" ") } : null,
     }));
-    setRoomUploadStatus((old) => ({ ...old, [roomId]: null }));
   };
 
   const removeRoomFile = (roomId, fileId) => {
@@ -227,6 +249,14 @@ function PropertyManager({
       setPropertyUploadStatus({ error: true, message: "Choose at least one photo first." });
       return;
     }
+    const tooLarge = propertyUploads.filter((item) => !isImageWithinSizeLimit(item.file));
+    if (tooLarge.length) {
+      setPropertyUploadStatus({
+        error: true,
+        message: imageSizeErrorMessage(tooLarge.map((item) => item.file)),
+      });
+      return;
+    }
     const form = new FormData();
     propertyUploads.forEach((item) => {
       form.append("images", item.file);
@@ -253,6 +283,17 @@ function PropertyManager({
       setRoomUploadStatus((old) => ({
         ...old,
         [room.id]: { error: true, message: "Choose at least one photo first." },
+      }));
+      return;
+    }
+    const tooLarge = queue.filter((item) => !isImageWithinSizeLimit(item.file));
+    if (tooLarge.length) {
+      setRoomUploadStatus((old) => ({
+        ...old,
+        [room.id]: {
+          error: true,
+          message: imageSizeErrorMessage(tooLarge.map((item) => item.file)),
+        },
       }));
       return;
     }
@@ -796,7 +837,7 @@ function PropertyManager({
                 </div>
               )}
               <div className="acc-photo-upload-panel-footer">
-                <small>JPG, PNG or WEBP · up to 4 MB per photo</small>
+                <small>JPG, PNG or WEBP · up to 5 MB per photo</small>
                 <button className="btn btn-accent btn-sm" disabled={busy || !propertyUploads.length}>
                   {busy ? "Uploading…" : "Upload photos"}
                 </button>

@@ -26,6 +26,7 @@ from .feature_views import booking_review_data
 from .permissions import permissions_for
 from .rental import rental_end_date, create_move_in_payment
 from .models import RentalPricing
+from .uploads import image_size_error
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 GMAIL_DOMAIN_ERROR = "Invalid email domain — Gmail addresses must end in @gmail.com."
@@ -55,7 +56,6 @@ def email_is_registered(email, exclude_user_id=None):
     return accounts.exists()
 
 
-MAX_UPLOAD_SIZE = 4 * 1024 * 1024
 SERVICE_AREA_CITY = "Minglanilla"
 # Indicative Minglanilla municipal boundary (WGS84), simplified from the
 # NAMRIA/PSA-derived dataset published at
@@ -479,8 +479,9 @@ def validate_property_images(request):
         suffix = Path(image.name).suffix.lower()
         if suffix not in (".jpg", ".jpeg", ".png", ".webp"):
             return None, None, None, "Photos must be JPG, PNG or WEBP files."
-        if image.size > MAX_UPLOAD_SIZE:
-            return None, None, None, "Each photo must be 4 MB or smaller."
+        size_error = image_size_error(image)
+        if size_error:
+            return None, None, None, size_error
     return uploads, category, caption, None
 
 
@@ -913,8 +914,9 @@ def update_profile(request):
     previous_avatar = user.avatar
     newly_saved_avatar = ""
     if avatar_file:
-        if avatar_file.size > MAX_UPLOAD_SIZE:
-            return error("Choose an image smaller than 4 MB.")
+        size_error = image_size_error(avatar_file)
+        if size_error:
+            return error(size_error)
         suffix = Path(avatar_file.name).suffix.lower()
         if suffix not in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
             return error("Choose a PNG, JPG, WEBP, or GIF image.")

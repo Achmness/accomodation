@@ -8,6 +8,11 @@ import {
   MINGLANILLA_CITY,
   MINGLANILLA_CLAMP_MESSAGE,
 } from "../../utils/location.js";
+import {
+  imageSizeErrorMessage,
+  isImageWithinSizeLimit,
+  oversizedImages,
+} from "../../utils/images.js";
 
 const emptyProperty = {
   name: "",
@@ -45,12 +50,19 @@ function PropertyEditor({
   const [photos, setPhotos] = useState([]);
   const [photoCategory, setPhotoCategory] = useState("general");
   const [photoCaption, setPhotoCaption] = useState("");
+  const [photoError, setPhotoError] = useState("");
   const [locationError, setLocationError] = useState("");
   const [locationNotice, setLocationNotice] = useState("");
   const canEditDetails = !property || property.permissions?.details;
   const canEditLocation = !property || property.permissions?.location;
   const canManage = !property || property.permissions?.manage;
   const set = (key, value) => setValues((old) => ({ ...old, [key]: value }));
+  const selectPhotos = (fileList) => {
+    const files = Array.from(fileList || []);
+    const tooLarge = oversizedImages(files);
+    setPhotos(files.filter(isImageWithinSizeLimit));
+    setPhotoError(tooLarge.length ? imageSizeErrorMessage(tooLarge) : "");
+  };
   const updateCoordinate = (key, value) => {
     setLocationError("");
     const next = { ...values, [key]: value };
@@ -118,6 +130,12 @@ function PropertyEditor({
         return;
       }
     }
+    const tooLarge = oversizedImages(photos);
+    if (tooLarge.length) {
+      setPhotoError(imageSizeErrorMessage(tooLarge));
+      return;
+    }
+    setPhotoError("");
     const form = new FormData();
     Object.entries(values).forEach(([key, value]) => {
       if (
@@ -253,10 +271,18 @@ function PropertyEditor({
                 type="file"
                 accept=".jpg,.jpeg,.png,.webp"
                 multiple
-                onChange={(event) => setPhotos(Array.from(event.target.files || []))}
+                onChange={(event) => {
+                  selectPhotos(event.target.files);
+                  event.target.value = "";
+                }}
               />
-              <small>{photos.length ? `${photos.length} new photo(s) selected` : "Each photo can be up to 4 MB."}</small>
+              <small>{photos.length ? `${photos.length} new photo(s) selected` : "Each photo can be up to 5 MB."}</small>
             </label>
+            {photoError && (
+              <p className="form-error wide-field" role="alert">
+                {photoError}
+              </p>
+            )}
             {photos.length > 0 && (
               <>
                 <label>

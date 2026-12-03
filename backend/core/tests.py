@@ -470,6 +470,41 @@ class StaybnbApiTests(TestCase):
             self.assertEqual([row.category for row in rows], ["room", "bathroom"])
             self.assertTrue(all(row.room_id == self.room.id for row in rows))
 
+    def test_room_photo_upload_rejects_files_over_five_megabytes(self):
+        oversized = SimpleUploadedFile(
+            "too-big.png",
+            b"\x89PNG\r\n\x1a\n" + b"0" * (5 * 1024 * 1024),
+            content_type="image/png",
+        )
+        self.client.force_login(self.owner)
+        response = self.client.post(
+            f"/api/properties/{self.accommodation.id}/images/",
+            data={"room_id": str(self.room.id), "images": [oversized]},
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("5 MB", response.json()["error"])
+        self.assertIn("too-big.png", response.json()["error"])
+        self.assertFalse(
+            PropertyImage.objects.filter(accommodation=self.accommodation).exists()
+        )
+
+    def test_legacy_property_photo_upload_rejects_files_over_five_megabytes(self):
+        oversized = SimpleUploadedFile(
+            "legacy-big.png",
+            b"\x89PNG\r\n\x1a\n" + b"0" * (5 * 1024 * 1024),
+            content_type="image/png",
+        )
+        self.client.force_login(self.owner)
+        response = self.client.post(
+            f"/api/dashboard/accommodations/{self.accommodation.id}/photos/",
+            data={"images": [oversized]},
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("5 MB", response.json()["error"])
+        self.assertFalse(
+            PropertyImage.objects.filter(accommodation=self.accommodation).exists()
+        )
+
     def test_room_update_changes_label_price_status_and_monthly_pricing(self):
         RentalPricing.objects.create(accommodation=self.accommodation, room=self.room,
                                      period="monthly", price=Decimal("5000"))
@@ -1234,6 +1269,27 @@ class SeekerDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.seeker.refresh_from_db()
         self.assertEqual(self.seeker.phone, "+63 917 000 0000")
+
+    def test_profile_photo_over_five_megabytes_is_rejected(self):
+        oversized = SimpleUploadedFile(
+            "big-avatar.png",
+            b"\x89PNG\r\n\x1a\n" + b"0" * (5 * 1024 * 1024),
+            content_type="image/png",
+        )
+        self.client.force_login(self.seeker)
+        response = self.client.post(
+            "/api/auth/profile/",
+            data={
+                "name": self.seeker.name,
+                "email": self.seeker.email,
+                "phone": "",
+                "avatar": oversized,
+            },
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("5 MB", response.json()["error"])
+        self.seeker.refresh_from_db()
+        self.assertFalse(self.seeker.avatar)
 
     def test_profile_photo_upload_persists_and_is_returned_after_reload(self):
         png = (

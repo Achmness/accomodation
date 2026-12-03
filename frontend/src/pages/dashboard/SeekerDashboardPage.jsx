@@ -9,6 +9,10 @@ import StatusBadge from "../../components/dashboard/StatusBadge.jsx";
 import BookingReviewModal from "../../components/seeker/BookingReviewModal.jsx";
 import PaymentDashboardPage from "../PaymentDashboardPage.jsx";
 import { firstName, formatPrice, initials } from "../../utils/app.js";
+import {
+  imageSizeErrorMessage,
+  isImageWithinSizeLimit,
+} from "../../utils/images.js";
 import { SEEKER_TABS } from "../../utils/dashboardNavigation.js";
 import {
   clearRecentlyViewed,
@@ -212,6 +216,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [emailChangeError, setEmailChangeError] = useState("");
   const [avatarFile, setAvatarFile] = useState(null);
   const [avatarPreview, setAvatarPreview] = useState("");
+  const [avatarError, setAvatarError] = useState("");
   const [removeAvatar, setRemoveAvatar] = useState(false);
   const [passwords, setPasswords] = useState(emptyPassword);
   const [reviewBooking, setReviewBooking] = useState(null);
@@ -311,15 +316,16 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const pickAvatar = (event) => {
     const file = event.target.files?.[0] || null;
     if (file && !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) {
-      setError("Choose a PNG, JPG, WEBP, or GIF image.");
+      setAvatarError("Choose a PNG, JPG, WEBP, or GIF image.");
       event.target.value = "";
       return;
     }
-    if (file && file.size > 4 * 1024 * 1024) {
-      setError("Choose an image smaller than 4 MB.");
+    if (file && !isImageWithinSizeLimit(file)) {
+      setAvatarError(imageSizeErrorMessage([file]));
       event.target.value = "";
       return;
     }
+    setAvatarError("");
     setError("");
     setAvatarFile(file);
     setRemoveAvatar(false);
@@ -327,6 +333,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   };
 
   const clearAvatar = () => {
+    setAvatarError("");
     setAvatarFile(null);
     setAvatarPreview("");
     setRemoveAvatar(true);
@@ -345,6 +352,11 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
       return;
     }
     setPhoneError("");
+    if (avatarFile && !isImageWithinSizeLimit(avatarFile)) {
+      setAvatarError(imageSizeErrorMessage([avatarFile]));
+      return;
+    }
+    setAvatarError("");
     setBusy(true);
     setError("");
     setNotice("");
@@ -589,7 +601,12 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                 <Avatar user={previewUser} large />
                 <div>
                   <strong>Profile photo</strong>
-                  <small>PNG, JPG, WEBP, or GIF. Up to 4 MB.</small>
+                  <small>PNG, JPG, WEBP, or GIF. Up to 5 MB.</small>
+                  {avatarError && (
+                    <small className="seeker-field-error" role="alert">
+                      {avatarError}
+                    </small>
+                  )}
                   <div className="seeker-avatar-actions">
                     <input
                       ref={fileInputRef}
