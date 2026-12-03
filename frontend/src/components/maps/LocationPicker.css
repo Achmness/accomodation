@@ -11,6 +11,16 @@
   height: 260px;
 }
 
+.pin-picker > .pin-picker-notice {
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  border-top: 1px solid var(--line);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
 .pin-picker > small {
   display: block;
   padding: 0.5rem 0.65rem;

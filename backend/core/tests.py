@@ -19,6 +19,7 @@ from django.utils import timezone
 
 from .models import Accommodation, Booking, EmailChangeRequest, Inquiry, Payment, PaymentReceipt, PaymentSchedule, PaymentWebhookEvent, PropertyImage, RentalPricing, Review, Room, StaffAssignment, StaffPermission, User
 from .rental import add_months, create_move_in_payment
+from .views import _distance_to_minglanilla_boundary_meters, point_in_minglanilla, snap_to_minglanilla
 
 
 class StaybnbApiTests(TestCase):
@@ -38,8 +39,8 @@ class StaybnbApiTests(TestCase):
             type="Boarding house",
             city="Minglanilla",
             price=5000,
-            lat=10.3,
-            lng=123.9,
+            lat=10.26,
+            lng=123.79,
         )
         self.room = Room.objects.create(
             accommodation=self.accommodation, label="Room 1", price=5000
@@ -79,7 +80,7 @@ class StaybnbApiTests(TestCase):
         self.client.force_login(self.staff)
         response = self.post_json(
             f"/api/dashboard/accommodations/{self.accommodation.id}/",
-            {"name": "Changed Name", "lat": 10.25, "lng": 123.75},
+            {"name": "Changed Name", "lat": 10.25, "lng": 123.78},
         )
         self.assertEqual(response.status_code, 200)
         self.accommodation.refresh_from_db()
@@ -90,6 +91,68 @@ class StaybnbApiTests(TestCase):
             f"/api/dashboard/accommodations/{self.accommodation.id}/"
         )
         self.assertEqual(denied.status_code, 403)
+
+    def test_property_create_rejects_coordinates_outside_minglanilla(self):
+        self.client.force_login(self.owner)
+        response = self.post_json("/api/dashboard/accommodations/", {
+            "name": "Outside Stay", "city": "Minglanilla", "lat": 10.21, "lng": 123.76,
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("outside the service area", response.json()["error"])
+        self.assertFalse(Accommodation.objects.filter(name="Outside Stay").exists())
+
+    def test_property_update_rejects_coordinates_outside_minglanilla(self):
+        self.client.force_login(self.owner)
+        response = self.post_json(
+            f"/api/dashboard/accommodations/{self.accommodation.id}/",
+            {"lat": 10.29, "lng": 123.83},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.accommodation.refresh_from_db()
+        self.assertEqual((self.accommodation.lat, self.accommodation.lng), (10.26, 123.79))
+
+    def test_property_update_snaps_rounding_outside_boundary_inward(self):
+        self.client.force_login(self.owner)
+        lat = (10.281530852 + 10.262644812) / 2 - 0.00001
+        lng = (123.751157848 + 123.757528013) / 2
+        response = self.post_json(
+            f"/api/dashboard/accommodations/{self.accommodation.id}/",
+            {"lat": lat, "lng": lng},
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.accommodation.refresh_from_db()
+        self.assertTrue(point_in_minglanilla(self.accommodation.lat, self.accommodation.lng))
+
+    def test_minglanilla_polygon_covers_coastal_and_upland_barangay_sites(self):
+        barangay_sites = (
+            (10.324118, 123.764307, "Camp 7"),
+            (10.310888, 123.754777, "Camp 8"),
+            (10.278599, 123.785713, "Manduang"),
+            (10.259586, 123.782377, "Cadulawan"),
+            (10.303146, 123.791698, "Cuanos"),
+            (10.261197, 123.763632, "Guindaruhan"),
+            (10.239578, 123.802960, "Calajo-an"),
+            (10.238873, 123.791376, "Tulay"),
+            (10.232320, 123.783687, "Tungkop"),
+            (10.244621, 123.813624, "Tungkil"),
+            (10.252153, 123.806297, "Pakigne"),
+            (10.254815, 123.810005, "Linao"),
+            (10.257778, 123.790428, "Vito"),
+        )
+        for lat, lng, barangay in barangay_sites:
+            with self.subTest(barangay=barangay):
+                self.assertTrue(point_in_minglanilla(lat, lng))
+
+    def test_outside_city_pins_snap_to_nearest_minglanilla_edge(self):
+        outside_points = ((10.21, 123.76), (10.29, 123.83))  # Naga and Talisay sides
+        for lat, lng in outside_points:
+            with self.subTest(lat=lat, lng=lng):
+                snapped_lat, snapped_lng = snap_to_minglanilla(lat, lng)
+                self.assertTrue(point_in_minglanilla(snapped_lat, snapped_lng))
+                self.assertLessEqual(
+                    _distance_to_minglanilla_boundary_meters(snapped_lat, snapped_lng),
+                    1.1,
+                )
 
     def test_seeker_can_send_inquiry_and_booking_request(self):
         inquiry = self.post_json(
@@ -992,7 +1055,7 @@ class SeekerDashboardTests(TestCase):
             city="Minglanilla",
             address="Tulay",
             price=4500,
-            lat=10.3,
+            lat=10.26,
             lng=123.8,
         )
         self.room = Room.objects.create(
@@ -1272,7 +1335,7 @@ class BookingReviewTests(TestCase):
             city="Minglanilla",
             address="Tulay",
             price=4500,
-            lat=10.3,
+            lat=10.26,
             lng=123.8,
         )
         self.room = Room.objects.create(

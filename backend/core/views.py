@@ -1,5 +1,6 @@
 import json
 import hashlib
+import math
 import re
 import secrets
 from datetime import date, timedelta
@@ -56,14 +57,122 @@ def email_is_registered(email, exclude_user_id=None):
 
 MAX_UPLOAD_SIZE = 4 * 1024 * 1024
 SERVICE_AREA_CITY = "Minglanilla"
-# A conservative coordinate envelope around Minglanilla. City validation is
-# authoritative in this app; the envelope rejects pins clearly outside it.
-SERVICE_AREA_BOUNDS = {
-    "lat_min": 10.16,
-    "lat_max": 10.32,
-    "lng_min": 123.66,
-    "lng_max": 123.84,
+# Indicative Minglanilla municipal boundary (WGS84), simplified from the
+# NAMRIA/PSA-derived dataset published at
+# https://github.com/faeldon/philippines-json-maps (source data: CC BY-IGO).
+# Keep the same vertices as frontend/src/utils/location.js. These are service-
+# area boundaries, not a legally authoritative cadastral survey.
+MINGLANILLA_POLYGON = (
+    (10.237800763, 123.818069535),
+    (10.260678879, 123.816267426),
+    (10.274198788, 123.811924536),
+    (10.292866471, 123.798387285),
+    (10.327767463, 123.777928132),
+    (10.327592970, 123.775856229),
+    (10.326032111, 123.759693123),
+    (10.315549463, 123.759454224),
+    (10.308110634, 123.748822813),
+    (10.297566629, 123.744650807),
+    (10.296726710, 123.734471089),
+    (10.281530852, 123.751157848),
+    (10.262644812, 123.757528013),
+    (10.257322901, 123.768908456),
+    (10.230152157, 123.780677003),
+    (10.237957548, 123.799206015),
+)
+MINGLANILLA_CENTER = (10.268, 123.79)
+MINGLANILLA_BOUNDS = {
+    "minLat": min(point[0] for point in MINGLANILLA_POLYGON),
+    "maxLat": max(point[0] for point in MINGLANILLA_POLYGON),
+    "minLng": min(point[1] for point in MINGLANILLA_POLYGON),
+    "maxLng": max(point[1] for point in MINGLANILLA_POLYGON),
 }
+SERVICE_AREA_BORDER_TOLERANCE_METERS = 5
+
+
+def _point_on_segment(lat, lng, a, b):
+    dx, dy = b[1] - a[1], b[0] - a[0]
+    cross = (lng - a[1]) * dy - (lat - a[0]) * dx
+    return (
+        abs(cross) <= 1e-10
+        and min(a[1], b[1]) - 1e-10 <= lng <= max(a[1], b[1]) + 1e-10
+        and min(a[0], b[0]) - 1e-10 <= lat <= max(a[0], b[0]) + 1e-10
+    )
+
+
+def point_in_minglanilla(lat, lng):
+    """Return whether WGS84 coordinates lie in the Minglanilla polygon."""
+    inside = False
+    count = len(MINGLANILLA_POLYGON)
+    for index in range(count):
+        a = MINGLANILLA_POLYGON[index - 1]
+        b = MINGLANILLA_POLYGON[index]
+        if _point_on_segment(lat, lng, a, b):
+            return True
+        if (a[0] > lat) != (b[0] > lat):
+            crossing_lng = (b[1] - a[1]) * (lat - a[0]) / (b[0] - a[0]) + a[1]
+            if lng < crossing_lng:
+                inside = not inside
+    return inside
+
+
+def _distance_to_minglanilla_boundary_meters(lat, lng):
+    """Equirectangular distance to the nearest polygon segment, locally."""
+    cos_lat = math.cos(math.radians(lat))
+    point = (lng * 111320 * cos_lat, lat * 110540)
+    nearest_distance = float("inf")
+    for index, a in enumerate(MINGLANILLA_POLYGON):
+        b = MINGLANILLA_POLYGON[(index + 1) % len(MINGLANILLA_POLYGON)]
+        start = (a[1] * 111320 * cos_lat, a[0] * 110540)
+        end = (b[1] * 111320 * cos_lat, b[0] * 110540)
+        dx, dy = end[0] - start[0], end[1] - start[1]
+        length_squared = dx * dx + dy * dy
+        fraction = 0 if not length_squared else max(0, min(1, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / length_squared))
+        nearest_x, nearest_y = start[0] + fraction * dx, start[1] + fraction * dy
+        nearest_distance = min(nearest_distance, ((point[0] - nearest_x) ** 2 + (point[1] - nearest_y) ** 2) ** 0.5)
+    return nearest_distance
+
+
+def snap_to_minglanilla(lat, lng):
+    """Snap an outside point to the nearest polygon edge, just inside it."""
+    reference_lat = MINGLANILLA_CENTER[0]
+    meters_per_lng = 111320 * math.cos(math.radians(reference_lat))
+
+    def to_meters(point_lat, point_lng):
+        return (
+            (point_lng - MINGLANILLA_CENTER[1]) * meters_per_lng,
+            (point_lat - reference_lat) * 110540,
+        )
+
+    point = to_meters(lat, lng)
+    nearest = None
+    nearest_distance_squared = float("inf")
+    for index, vertex in enumerate(MINGLANILLA_POLYGON):
+        a = to_meters(*vertex)
+        b = to_meters(*MINGLANILLA_POLYGON[(index + 1) % len(MINGLANILLA_POLYGON)])
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length_squared = dx * dx + dy * dy
+        fraction = 0 if not length_squared else max(
+            0, min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length_squared)
+        )
+        candidate = (a[0] + fraction * dx, a[1] + fraction * dy)
+        distance_squared = (point[0] - candidate[0]) ** 2 + (point[1] - candidate[1]) ** 2
+        if distance_squared < nearest_distance_squared:
+            nearest_distance_squared = distance_squared
+            nearest = (candidate, dx, dy, math.hypot(dx, dy))
+
+    if nearest and nearest[3]:
+        boundary_point, dx, dy, length = nearest
+        normals = ((-dy / length, dx / length), (dy / length, -dx / length))
+        for offset in (0.5, 1, 2, 5, 10):
+            for normal_x, normal_y in normals:
+                snapped_x = boundary_point[0] + normal_x * offset
+                snapped_y = boundary_point[1] + normal_y * offset
+                snapped_lat = reference_lat + snapped_y / 110540
+                snapped_lng = MINGLANILLA_CENTER[1] + snapped_x / meters_per_lng
+                if point_in_minglanilla(snapped_lat, snapped_lng):
+                    return snapped_lat, snapped_lng
+    return MINGLANILLA_CENTER
 # Boarding houses and dormitories sell individual slots inside a shared room.
 # Apartment units and whole houses remain exclusive: one approved booking
 # reserves the entire space.
@@ -352,11 +461,11 @@ def validate_service_area(fields, current=None, creating=False):
         lng = fields.get("lng", current.lng if current else None)
         if (lat is None) != (lng is None):
             return "Enter both map coordinates, or leave both blank."
-        if lat is not None and not (
-            SERVICE_AREA_BOUNDS["lat_min"] <= lat <= SERVICE_AREA_BOUNDS["lat_max"]
-            and SERVICE_AREA_BOUNDS["lng_min"] <= lng <= SERVICE_AREA_BOUNDS["lng_max"]
-        ):
-            return "Choose a map pin inside Minglanilla, Cebu. The selected point is outside the service area."
+        if lat is not None:
+            if not point_in_minglanilla(lat, lng):
+                if _distance_to_minglanilla_boundary_meters(lat, lng) > SERVICE_AREA_BORDER_TOLERANCE_METERS:
+                    return "Choose a map pin inside Minglanilla, Cebu. The selected point is outside the service area."
+                fields["lat"], fields["lng"] = snap_to_minglanilla(lat, lng)
     return None
 
 
@@ -485,10 +594,11 @@ def home_data(request):
         for item in active.values("type").annotate(count=Count("id"))
     }
     featured = active.order_by("-featured", "-id")[:6]
-    markers = active.filter(
-        lat__gte=SERVICE_AREA_BOUNDS["lat_min"], lat__lte=SERVICE_AREA_BOUNDS["lat_max"],
-        lng__gte=SERVICE_AREA_BOUNDS["lng_min"], lng__lte=SERVICE_AREA_BOUNDS["lng_max"],
+    marker_candidates = active.filter(
+        lat__gte=MINGLANILLA_BOUNDS["minLat"], lat__lte=MINGLANILLA_BOUNDS["maxLat"],
+        lng__gte=MINGLANILLA_BOUNDS["minLng"], lng__lte=MINGLANILLA_BOUNDS["maxLng"],
     )
+    markers = [item for item in marker_candidates if item.lat is not None and point_in_minglanilla(item.lat, item.lng)]
     return JsonResponse({
         "stats": {**counts, "owners": User.objects.filter(role="owner", is_active=True).count()},
         "categories": categories,

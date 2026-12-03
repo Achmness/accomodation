@@ -2,6 +2,12 @@ import "./PropertyEditor.css";
 import { useEffect, useState } from "react";
 import LocationPicker from "../maps/LocationPicker.jsx";
 import { TYPES } from "../../utils/app.js";
+import {
+  clampToMinglanilla,
+  isOutsideMinglanilla,
+  MINGLANILLA_CITY,
+  MINGLANILLA_CLAMP_MESSAGE,
+} from "../../utils/location.js";
 
 const emptyProperty = {
   name: "",
@@ -19,16 +25,6 @@ const emptyProperty = {
   lng: "",
   status: "active",
   featured: false,
-};
-
-// Mirrors the backend service-area envelope. It rejects pins that are clearly
-// outside Minglanilla; it is not an exact municipal-boundary polygon.
-const SERVICE_AREA = {
-  city: "Minglanilla",
-  latMin: 10.16,
-  latMax: 10.32,
-  lngMin: 123.66,
-  lngMax: 123.84,
 };
 
 function PropertyEditor({
@@ -50,24 +46,52 @@ function PropertyEditor({
   const [photoCategory, setPhotoCategory] = useState("general");
   const [photoCaption, setPhotoCaption] = useState("");
   const [locationError, setLocationError] = useState("");
+  const [locationNotice, setLocationNotice] = useState("");
   const canEditDetails = !property || property.permissions?.details;
   const canEditLocation = !property || property.permissions?.location;
   const canManage = !property || property.permissions?.manage;
   const set = (key, value) => setValues((old) => ({ ...old, [key]: value }));
+  const updateCoordinate = (key, value) => {
+    setLocationError("");
+    const next = { ...values, [key]: value };
+    if (next.lat !== "" && next.lat != null && next.lng !== "" && next.lng != null) {
+      const lat = Number(next.lat);
+      const lng = Number(next.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && isOutsideMinglanilla(lat, lng)) {
+        const clamped = clampToMinglanilla(lat, lng);
+        next.lat = clamped.lat.toFixed(6);
+        next.lng = clamped.lng.toFixed(6);
+        setLocationNotice(MINGLANILLA_CLAMP_MESSAGE);
+      } else {
+        setLocationNotice("");
+      }
+    } else {
+      setLocationNotice("");
+    }
+    setValues(next);
+  };
 
   useEffect(() => {
-    setValues(
-      property
-        ? { ...property, status: property.status || "active" }
-        : { ...emptyProperty, status: "active" },
-    );
+    const next = property
+      ? { ...property, status: property.status || "active" }
+      : { ...emptyProperty, status: "active" };
+    const outside = isOutsideMinglanilla(next.lat, next.lng);
+    if (outside) {
+      const clamped = clampToMinglanilla(next.lat, next.lng);
+      next.lat = clamped.lat.toFixed(6);
+      next.lng = clamped.lng.toFixed(6);
+    }
+    setValues(next);
+    setLocationError("");
+    setLocationNotice(outside ? MINGLANILLA_CLAMP_MESSAGE : "");
   }, [property]);
 
   const submit = (event) => {
     event.preventDefault();
     setLocationError("");
+    setLocationNotice("");
     const city = String(values.city || "").trim();
-    if (city && city.toLowerCase() !== SERVICE_AREA.city.toLowerCase()) {
+    if (city && city.toLowerCase() !== MINGLANILLA_CITY.toLowerCase()) {
       setLocationError(
         "Staybnb only serves Minglanilla, Cebu. Change the city to Minglanilla before saving.",
       );
@@ -82,17 +106,15 @@ function PropertyEditor({
     if (hasLat && hasLng) {
       const lat = Number(values.lat);
       const lng = Number(values.lng);
-      if (
-        !Number.isFinite(lat) ||
-        !Number.isFinite(lng) ||
-        lat < SERVICE_AREA.latMin ||
-        lat > SERVICE_AREA.latMax ||
-        lng < SERVICE_AREA.lngMin ||
-        lng > SERVICE_AREA.lngMax
-      ) {
-        setLocationError(
-          "Choose a map pin inside Minglanilla, Cebu. The selected point is outside the service area.",
-        );
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        setLocationError("Enter valid latitude and longitude coordinates.");
+        return;
+      }
+      const clamped = clampToMinglanilla(lat, lng);
+      if (clamped.wasClamped) {
+        set("lat", clamped.lat.toFixed(6));
+        set("lng", clamped.lng.toFixed(6));
+        setLocationNotice(MINGLANILLA_CLAMP_MESSAGE);
         return;
       }
     }
@@ -313,10 +335,9 @@ function PropertyEditor({
                 min="-90"
                 max="90"
                 value={values.lat ?? ""}
-                onChange={(event) => {
-                  setLocationError("");
-                  set("lat", event.target.value);
-                }}
+                onChange={(event) =>
+                  updateCoordinate("lat", event.target.value)
+                }
               />
             </label>
             <label>
@@ -327,10 +348,9 @@ function PropertyEditor({
                 min="-180"
                 max="180"
                 value={values.lng ?? ""}
-                onChange={(event) => {
-                  setLocationError("");
-                  set("lng", event.target.value);
-                }}
+                onChange={(event) =>
+                  updateCoordinate("lng", event.target.value)
+                }
               />
             </label>
           </>
@@ -346,10 +366,16 @@ function PropertyEditor({
                 set("lat", lat.toFixed(6));
                 set("lng", lng.toFixed(6));
               }}
+              onClamp={(wasClamped) =>
+                setLocationNotice(
+                  wasClamped ? MINGLANILLA_CLAMP_MESSAGE : "",
+                )
+              }
+              notice={locationNotice}
             />
             <small>
-              Staybnb currently serves Minglanilla, Cebu only. Pins outside the
-              service area are rejected when you save.
+              Staybnb serves Minglanilla, Cebu only. The outlined area shows
+              the service boundary; pins outside it snap back inside.
             </small>
           </div>
         )}

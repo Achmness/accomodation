@@ -2,22 +2,32 @@ import "./LocationPicker.css";
 import {
   CircleMarker,
   MapContainer,
+  Polygon,
   TileLayer,
   useMapEvents,
 } from "react-leaflet";
+import {
+  clampToMinglanilla,
+  MINGLANILLA_CENTER,
+  MINGLANILLA_CLAMP_MESSAGE,
+  MINGLANILLA_POLYGON,
+} from "../../utils/location.js";
 
-const MINGLANILLA_CENTER = [10.268, 123.79];
-
-function MapClickPicker({ onPick }) {
+function MapClickPicker({ onPick, onClamp }) {
   useMapEvents({
     click(event) {
-      onPick(event.latlng.lat, event.latlng.lng);
+      const clamped = clampToMinglanilla(
+        event.latlng.lat,
+        event.latlng.lng,
+      );
+      onPick(clamped.lat, clamped.lng);
+      onClamp?.(clamped.wasClamped);
     },
   });
   return null;
 }
 
-function LocationPicker({ lat, lng, onPick }) {
+function LocationPicker({ lat, lng, onPick, onClamp, notice = "" }) {
   const hasPin =
     lat !== "" &&
     lng !== "" &&
@@ -38,7 +48,17 @@ function LocationPicker({ lat, lng, onPick }) {
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        <MapClickPicker onPick={onPick} />
+        <Polygon
+          positions={MINGLANILLA_POLYGON}
+          pathOptions={{
+            color: "#8B6238",
+            weight: 2,
+            opacity: 0.8,
+            fillColor: "#EAD9BC",
+            fillOpacity: 0.12,
+          }}
+        />
+        <MapClickPicker onPick={onPick} onClamp={onClamp} />
         {hasPin && (
           <CircleMarker
             center={center}
@@ -51,9 +71,15 @@ function LocationPicker({ lat, lng, onPick }) {
           />
         )}
       </MapContainer>
+      {notice && (
+        <p className="pin-picker-notice" role="status">
+          {notice}
+        </p>
+      )}
       <small>
-        Click the map to place or move the property pin. You can also enter
-        coordinates above. Property pins must remain within Minglanilla, Cebu.
+        Click the map to place or move the property pin. Pins outside
+        Minglanilla snap back inside. You can also enter coordinates above.
+        Property pins must remain within Minglanilla, Cebu.
       </small>
     </div>
   );
