@@ -173,11 +173,6 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
               Cash is settled by authorized confirmation; online payments require verified provider checks.
             </p>
           </div>
-          <div className="pay-actions">
-            <button className="btn btn-line btn-sm" onClick={onRefresh} disabled={busy}>
-              Refresh records
-            </button>
-          </div>
         </div>
 
         <div className="pay-tabs" role="tablist" aria-label="Payment status">
