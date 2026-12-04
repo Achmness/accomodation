@@ -266,6 +266,13 @@
   line-height: 1.35;
 }
 
+.property-result-compare {
+  width: 100%;
+  margin-top: 0.15rem;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.76rem;
+}
+
 .browse-empty {
   padding: 2rem;
   border: 1px solid var(--line);
@@ -355,6 +362,9 @@
     grid-column: 2;
     grid-row: 1;
     text-align: right;
+  }
+  .property-result-compare {
+    grid-column: 1 / -1;
   }
   .property-result-view {
     grid-column: 1 / -1;

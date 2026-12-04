@@ -4,6 +4,7 @@ import { api } from "../../services/api.js";
 import LocationMap from "../maps/LocationMap.jsx";
 import { formatPrice } from "../../utils/app.js";
 import { isFavorite, recordRecentlyViewed, setFavorite } from "../../utils/stays.js";
+import CompareToggle from "../comparison/CompareToggle.jsx";
 
 const categoryLabels = { room: "Rooms", bathroom: "Bathroom", exterior: "Building & Facilities", building: "Building & Facilities", facility: "Building & Facilities", common_area: "Building & Facilities", kitchen: "Dining", dining: "Dining", general: "All Photos", other: "All Photos" };
 const tabs = ["Prices", "Photos", "Reviews", "Info", "Map"];
@@ -144,7 +145,7 @@ export default function GalleryModal({ property, user, onClose, startTab="Photos
         <h3 id="available-rooms-title">{property.type === "House" ? "House availability" : property.type === "Apartment" ? "Available Apartment Units" : "Available Rooms"}</h3>
           <span className="available-room-count">{availableRoomCount} of {property.type === "House" ? 1 : rooms.length} {property.type === "House" ? "house" : property.type === "Apartment" ? "units" : "rooms"} available</span>
         </header>
-        {property.type === "House" ? <article className={`price-room-card${property.available ? "" : " is-unavailable"}`}><span className="price-room-icon" aria-hidden="true">⌂</span><div className="price-room-info"><h4>Entire house</h4><span className={`room-availability${property.available ? " is-available" : " is-unavailable"}`}>{property.available ? "Available" : "Reserved"}</span><small>Capacity: {property.max_occupants} · {property.bedrooms} bedrooms · {property.bathrooms} bathrooms</small></div><div className="price-room-action"><span className="price-room-rate">{hasMonthlyRate? <>{formatPrice(monthlyRate)} <small>/ month</small></>:<small>Rate on request</small>}</span><button type="button" className="btn btn-accent btn-sm" disabled={!property.available || !onRequestRoom} onClick={()=>onRequestRoom?.(null)}>{property.available ? "Request this house" : "Reserved"}</button></div></article> : rooms.length ? <div className="price-room-grid">{rooms.map((room)=>{
+        {property.type === "House" ? <article className={`price-room-card${property.available ? "" : " is-unavailable"}`}><span className="price-room-icon" aria-hidden="true">⌂</span><div className="price-room-info"><h4>Entire house</h4><span className={`room-availability${property.available ? " is-available" : " is-unavailable"}`}>{property.available ? "Available" : "Reserved"}</span><small>Capacity: {property.max_occupants} · {property.bedrooms} bedrooms · {property.bathrooms} bathrooms</small></div><div className="price-room-action"><span className="price-room-rate">{hasMonthlyRate? <>{formatPrice(monthlyRate)} <small>/ month</small></>:<small>Rate on request</small>}</span><button type="button" className="btn btn-accent btn-sm" disabled={!property.available || !onRequestRoom} onClick={()=>onRequestRoom?.(null)}>{property.available ? "Request this house" : "Reserved"}</button><CompareToggle property={property} disabled={!property.available}/></div></article> : rooms.length ? <div className="price-room-grid">{rooms.map((room)=>{
           const isAvailable=room.status==="available";
           const status=room.status==="maintenance"?"Under Maintenance":property.type==="Dormitory"?"Fully Occupied":property.type==="Apartment"?"Reserved":"Occupied";
           const slots=formatRoomSlots(room);
@@ -154,6 +155,7 @@ export default function GalleryModal({ property, user, onClose, startTab="Photos
             <div className="price-room-action">
               <span className="price-room-rate">{Number(room.price)>0? <>{formatPrice(room.price)} <small>/ {property.type === "Dormitory"?"person / ":""}month</small></>:<small>Rate on request</small>}</span>
               <button type="button" className="btn btn-accent btn-sm" disabled={!isAvailable||!onRequestRoom} onClick={()=>onRequestRoom?.(room)}>{isAvailable?"Request this room":"Unavailable"}</button>
+              <CompareToggle property={property} room={room} disabled={!isAvailable}/>
             </div>
           </article>;
         })}</div>:<p className="empty">No rooms have been listed for this property yet.</p>}

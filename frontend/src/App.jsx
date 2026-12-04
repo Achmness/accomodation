@@ -19,6 +19,8 @@ import DashboardPage from "./pages/dashboard/DashboardPage.jsx";
 import SeekerDashboardPage from "./pages/dashboard/SeekerDashboardPage.jsx";
 import PaymentDashboardPage from "./pages/PaymentDashboardPage.jsx";
 import EmailChangeConfirmationPage from "./pages/EmailChangeConfirmationPage.jsx";
+import ComparisonPage from "./pages/ComparisonPage.jsx";
+import ComparisonTray from "./components/comparison/ComparisonTray.jsx";
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -58,6 +60,7 @@ export default function App() {
           element={<EmailChangeConfirmationPage onUserUpdate={setUser} />}
         />
         <Route path="/properties" element={<PropertiesPage user={user} />} />
+        <Route path="/compare" element={<ComparisonPage />} />
         <Route path="/payments" element={authLoaded ? <PaymentDashboardPage user={user} /> : <main className="page-loading">Loading…</main>} />
         <Route
           path="/properties/:id"
@@ -125,6 +128,7 @@ export default function App() {
           }
         />
       </Routes>
+      <ComparisonTray />
     </>
   );
 }

@@ -158,3 +158,23 @@ The account email remains the login identifier and is read-only in the seeker Pe
 Development defaults to Django's console email backend when `EMAIL_BACKEND` is unset and `DEBUG=true`; the verification message and link appear in the Django terminal. For real email delivery, configure the SMTP values in the local `.env` (`EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS` or `EMAIL_USE_SSL`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, and `DEFAULT_FROM_EMAIL`). The configured `APP_BASE_URL` must be the public frontend origin used in the confirmation link. Never commit real SMTP credentials. Production requests fail with HTTP 503 if the configured email backend lacks the required sender/SMTP host settings or cannot send the email.
 
 Historical verification notes from prior provider work are not evidence that Xendit has been tested. See the current change report for the tests run against this Xendit implementation and for any PostgreSQL or credential limitations.
+
+## Room comparison and monthly budget planning
+
+Room-level comparison is a frontend feature built on the existing `GET /api/properties/<aid>/` detail response. No model, endpoint, or migration was added.
+
+- `frontend/src/utils/comparison.js` stores selections in `localStorage` under `staybnb-comparison-units`. Unit keys are `room:<room_id>` or `property:<property_id>` so two rooms at the same property remain independent. Duplicate keys are ignored and the list is capped at four.
+- `frontend/src/utils/budget.js` stores one monthly budget (`staybnb-comparison-budget`) and per-unit estimates (`staybnb-comparison-estimates`) separately from official listing data. It handles missing values, negative input (clamped to zero), zero/missing budgets, partial totals, remaining budget, and usage percentage.
+- `CompareToggle` is integrated into `GalleryModal` Prices cards, `PropertyDetailsPage` room rows and whole-house block, and the Browse/Favorites "Compare rooms" shortcuts. Unavailable rooms and Houses cannot be newly selected. `ComparisonTray` shows the global selection counter, removable chips, clear action, and a Compare selected link at two or more selections.
+- `ComparisonPage` at `/compare` is public. It re-fetches each selected property, matches room IDs, silently drops deleted/inaccessible units, keeps unavailable rooms with a warning and remove action, and displays property/room data, rent, minimum stay, capacity, amenities, rules, and "Not specified" for fields the backend does not store (deposit, advance, electricity, water, internet, other charges, room-specific facilities). It also provides the tenant-only monthly budget planner. Houses are compared as one "Entire house" unit; non-House properties without rooms are excluded.
+
+Verification performed for this feature:
+
+```powershell
+npm --prefix frontend run build
+.\.venv\Scripts\python.exe backend\manage.py check
+.\.venv\Scripts\python.exe backend\manage.py test core
+# temporary Node utility script (not committed): node compare-utils-test.mjs
+```
+
+The Vite build, Django system check, and all 80 backend tests passed. A temporary Node script exercised comparison deduplication, the four-unit cap, removal, persistence, budget sanitization, partial totals, complete totals, usage percentages, negative/zero handling, and estimate storage/removal; it passed. No browser-based end-to-end test was run in this environment.

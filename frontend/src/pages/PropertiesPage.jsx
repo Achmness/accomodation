@@ -10,9 +10,11 @@ import PropertyPreviewCard from "../components/maps/PropertyPreviewCard.jsx";
 import GalleryModal from "../components/property/GalleryModal.jsx";
 import { formatPrice } from "../utils/app.js";
 import { recordRecentlyViewed } from "../utils/stays.js";
+import useComparison from "../hooks/useComparison.js";
 
 function BrowsePage({ user }) {
   const navigate = useNavigate();
+  const { units: comparedUnits } = useComparison();
   const [params, setParams] = useSearchParams();
   const [hoveredPropertyId, setHoveredPropertyId] = useState(null);
   const [mapPreviewId, setMapPreviewId] = useState(null);
@@ -92,6 +94,11 @@ function BrowsePage({ user }) {
               <div className="browse-list" aria-label="Property results">
                 {data.results.map((property) => {
                   const isOpening = openingPropertyId === property.id;
+                  const comparedCount = comparedUnits.filter(
+                    (unit) => unit.propertyId === property.id,
+                  ).length;
+                  const compareable =
+                    property.type === "House" || property.rooms > 0;
                   const location =
                     [property.address, property.city]
                       .filter(Boolean)
@@ -267,6 +274,21 @@ function BrowsePage({ user }) {
                         <p className="property-result-availability">
                           {availability}
                         </p>
+                        {compareable && (
+                          <button
+                            type="button"
+                            className="btn btn-line btn-sm property-result-compare"
+                            onClick={() => openProperty(property, "Prices")}
+                            disabled={isOpening}
+                            aria-label={`Compare rooms at ${property.name}`}
+                          >
+                            {isOpening
+                              ? "Opening…"
+                              : comparedCount
+                                ? `Compare rooms (${comparedCount})`
+                                : "Compare rooms"}
+                          </button>
+                        )}
                       </div>
                     </article>
                   );

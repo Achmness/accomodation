@@ -361,6 +361,22 @@
   white-space: nowrap;
 }
 
+.room-offer-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+
+.room-offer-actions .btn {
+  white-space: nowrap;
+}
+
+.detail-compare-row {
+  margin-top: 0.9rem;
+}
+
 .detail-photo-filters {
   display: flex;
   flex-wrap: wrap;

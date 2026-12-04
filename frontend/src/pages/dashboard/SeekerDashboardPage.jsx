@@ -7,6 +7,7 @@ import ErrorBoundary from "../../components/ErrorBoundary.jsx";
 import LogoMark from "../../components/layout/LogoMark.jsx";
 import StatusBadge from "../../components/dashboard/StatusBadge.jsx";
 import BookingReviewModal from "../../components/seeker/BookingReviewModal.jsx";
+import GalleryModal from "../../components/property/GalleryModal.jsx";
 import PaymentDashboardPage from "../PaymentDashboardPage.jsx";
 import { firstName, formatPrice, initials } from "../../utils/app.js";
 import {
@@ -14,6 +15,7 @@ import {
   isImageWithinSizeLimit,
 } from "../../utils/images.js";
 import { SEEKER_TABS } from "../../utils/dashboardNavigation.js";
+import useComparison from "../../hooks/useComparison.js";
 import {
   clearRecentlyViewed,
   favoriteIds,
@@ -154,7 +156,7 @@ function PropertyMiniCard({ property }) {
   );
 }
 
-function FavoriteCard({ property, onRemove }) {
+function FavoriteCard({ property, onRemove, onCompare, comparedCount = 0 }) {
   return (
     <article className="seeker-fav-card">
       <Link className="seeker-fav-media" to={`/properties/${property.id}`}>
@@ -177,6 +179,11 @@ function FavoriteCard({ property, onRemove }) {
           <button type="button" className="btn btn-line btn-sm" onClick={() => onRemove(property.id)}>
             ♥ Remove
           </button>
+          {(property.type === "House" || property.rooms > 0) && (
+            <button type="button" className="btn btn-line btn-sm" onClick={() => onCompare(property)}>
+              {comparedCount ? `Compare rooms (${comparedCount})` : "Compare rooms"}
+            </button>
+          )}
           <Link className="btn btn-accent btn-sm" to={`/properties/${property.id}`}>
             View property
           </Link>
@@ -197,6 +204,7 @@ const PH_MOBILE_FORMATS = [/^09\d{9}$/, /^\+639\d{9}$/, /^639\d{9}$/];
 
 function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { units: comparedUnits } = useComparison();
   const requestedTab = searchParams.get("tab") || "overview";
   const tab = SEEKER_TABS.some((item) => item.id === requestedTab) ? requestedTab : "overview";
   const [data, setData] = useState(null);
@@ -220,6 +228,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [removeAvatar, setRemoveAvatar] = useState(false);
   const [passwords, setPasswords] = useState(emptyPassword);
   const [reviewBooking, setReviewBooking] = useState(null);
+  const [compareProperty, setCompareProperty] = useState(null);
   const fileInputRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -296,6 +305,16 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const removeFavorite = (id) => {
     setFavorite(id, false);
     setFavorites(favoriteIds());
+  };
+
+  const openComparePicker = async (property) => {
+    setError("");
+    try {
+      const detail = await api(`/api/properties/${property.id}/`);
+      setCompareProperty(detail.property);
+    } catch (compareError) {
+      setError(compareError.message);
+    }
   };
 
   const clearHistory = () => {
@@ -791,7 +810,17 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
             {favoriteProperties.length ? (
               <div className="seeker-fav-grid">
                 {favoriteProperties.map((property) => (
-                  <FavoriteCard key={property.id} property={property} onRemove={removeFavorite} />
+                  <FavoriteCard
+                    key={property.id}
+                    property={property}
+                    onRemove={removeFavorite}
+                    onCompare={openComparePicker}
+                    comparedCount={
+                      comparedUnits.filter(
+                        (unit) => unit.propertyId === property.id,
+                      ).length
+                    }
+                  />
                 ))}
               </div>
             ) : (
@@ -984,6 +1013,15 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
           booking={reviewBooking}
           onClose={() => setReviewBooking(null)}
           onSaved={saveReview}
+        />
+      )}
+      {compareProperty && (
+        <GalleryModal
+          key={`compare-${compareProperty.id}`}
+          property={compareProperty}
+          user={user}
+          startTab="Prices"
+          onClose={() => setCompareProperty(null)}
         />
       )}
     </div>

@@ -676,6 +676,13 @@
   opacity:.55;
 }
 
+.price-room-action .compare-toggle,
+.price-room-card .compare-toggle {
+  min-width:0;
+  padding:.35rem .7rem;
+  font-size:.76rem;
+}
+
 .price-room-note {
   margin:.25rem 0 0;
   padding-top:.6rem;
