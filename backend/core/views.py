@@ -1415,6 +1415,17 @@ def manage_rooms(request, aid):
     return JsonResponse({"room": room_data(room)})
 
 
+def _staff_permission_codes(body):
+    codes = []
+    if body.get("can_edit_details"):
+        codes.append("edit_details")
+    if body.get("can_edit_location"):
+        codes.append("edit_location")
+    if body.get("can_confirm_cash_payments"):
+        codes.append("confirm_cash_payments")
+    return codes
+
+
 @require_http_methods(["GET", "POST", "PATCH", "DELETE"])
 def manage_staff(request, aid):
     accommodation, perms, response = get_authorized_accommodation(request.user, aid, "manage")
@@ -1434,10 +1445,20 @@ def manage_staff(request, aid):
         return error("Invalid JSON request.")
     if request.method == "POST":
         email = str(body.get("email", "")).strip().lower()
+        if not email:
+            return error("Enter a Staybnb staff account email address.")
         staff = User.objects.filter(email=email, role="staff", is_active=True).first()
         if not staff:
-            return error("No active property-management account with that email.")
-        assignment, _ = StaffAssignment.objects.get_or_create(staff=staff, accommodation=accommodation)
+            return error("No active Staybnb staff account found with that email.")
+        if StaffAssignment.objects.filter(staff=staff, accommodation=accommodation).exists():
+            return error("That staff account is already assigned to this property.", 409)
+        codes = _staff_permission_codes(body)
+        with transaction.atomic():
+            assignment = StaffAssignment.objects.create(staff=staff, accommodation=accommodation)
+            if codes:
+                StaffPermission.objects.bulk_create([
+                    StaffPermission(assignment=assignment, code=code) for code in codes
+                ])
         return JsonResponse({"id": assignment.id}, status=201)
     try:
         assignment = StaffAssignment.objects.get(staff_id=int(body.get("staff_id")), accommodation=accommodation)
@@ -1446,13 +1467,7 @@ def manage_staff(request, aid):
     if request.method == "DELETE":
         assignment.delete()
         return JsonResponse({"ok": True})
-    codes = []
-    if body.get("can_edit_details"):
-        codes.append("edit_details")
-    if body.get("can_edit_location"):
-        codes.append("edit_location")
-    if body.get("can_confirm_cash_payments"):
-        codes.append("confirm_cash_payments")
+    codes = _staff_permission_codes(body)
     with transaction.atomic():
         assignment.permissions.all().delete()
         StaffPermission.objects.bulk_create([

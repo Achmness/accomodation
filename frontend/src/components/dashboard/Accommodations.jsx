@@ -74,6 +74,7 @@ function PropertyManager({
   const [categoryFilter, setCategoryFilter] = useState("all");
   const propertyUploadsRef = useRef([]);
   const propertyFileInputRef = useRef(null);
+  const managerScrollRef = useRef(null);
 
   const rooms = useMemo(() => property.room_list || [], [property.room_list]);
   const selectedUploadRoom = useMemo(
@@ -111,6 +112,10 @@ function PropertyManager({
     setPhotoFilter("all");
     setCategoryFilter("all");
   }, [property.id]);
+
+  useEffect(() => {
+    if (managerScrollRef.current) managerScrollRef.current.scrollTop = 0;
+  }, [panelTab, property.id]);
 
   useEffect(
     () => () => {
@@ -265,8 +270,7 @@ function PropertyManager({
         </div>
       </header>
 
-      <div className="acc-manager-scroll">
-        <div className="acc-tabs" role="tablist" aria-label="Property management">
+      <div className="acc-tabs" role="tablist" aria-label="Property management">
         {[
           ["rooms", property.type === "House" ? "House listing" : `${property.type === "Apartment" ? "Units" : "Rooms"} (${property.rooms})`],
           ["photos", `Photos (${property.images?.length || 0})`],
@@ -285,6 +289,8 @@ function PropertyManager({
           </button>
         ))}
       </div>
+
+      <div className="acc-manager-scroll" ref={managerScrollRef}>
 
       {panelTab === "rooms" && (
         <div className="acc-panel-body">

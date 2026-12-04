@@ -1,61 +1,270 @@
-/* Staff assignment rows inside the dashboard. */
+/* Staff access guidance, assignment form, and permission cards inside the property modal. */
 
 .staff-access {
-  padding: 1rem 1.15rem;
-  border-top: 1px solid var(--line);
-}
-
-.staff-access h3 {
-  margin: 0 0 0.7rem;
-  font: 600 1rem/1.3 var(--sans);
-}
-
-.staff-row {
-  display: flex;
-  align-items: center;
+  display: grid;
   gap: 1rem;
-  padding: 0.5rem 0;
-  border-top: 1px solid var(--line);
-  font-size: 0.8rem;
+  padding: 0;
 }
 
-.staff-row > span {
-  flex: 1;
+.staff-access-head h3 {
+  margin: 0;
+  font: 600 1rem/1.3 var(--sans);
+  color: var(--ink);
 }
 
-.staff-row label {
+.staff-subtitle {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.staff-perm-guide {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.staff-perm-item {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--color-bg-soft);
+}
+
+.staff-perm-item dt {
+  color: var(--ink);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.staff-perm-item dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.staff-add-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(185, 111, 69, 0.06);
+}
+
+.staff-add-head {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.staff-add-head strong {
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+
+.staff-add-head small {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.staff-add-row {
   display: flex;
-  flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.6rem;
+}
+
+.staff-add-row input[type="email"] {
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.staff-add-row input[type="email"]:focus {
+  border-color: var(--color-accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.staff-add-row .btn {
+  min-height: 42px;
   white-space: nowrap;
 }
 
-.staff-row label input {
+.staff-add-perms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.85rem;
+}
+
+.staff-add-perms-label {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.staff-check-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+}
+
+.staff-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.staff-check:hover {
+  border-color: var(--color-accent);
+}
+
+.staff-check input {
   width: auto;
   min-height: unset;
+  margin: 0;
+  accent-color: var(--color-accent-dark);
+  cursor: pointer;
 }
 
-@media (max-width: 600px) {
-  .staff-row {
+.staff-feedback {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.staff-feedback.is-success {
+  color: var(--color-success);
+}
+
+.staff-feedback.is-error,
+.staff-card-error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.staff-loading {
+  margin: 0;
+  font-size: 0.82rem;
+}
+
+.staff-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.staff-card {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.staff-card-info {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.staff-card-info strong {
+  color: var(--ink);
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.staff-card-info small {
+  color: var(--muted);
+  font-size: 0.76rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.staff-card-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem 0.75rem;
+}
+
+.staff-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.staff-saved-tag {
+  padding: 0.16rem 0.55rem;
+  border: 1px solid var(--color-success-border);
+  border-radius: 999px;
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.staff-remove-btn {
+  min-height: 36px;
+  padding: 0.3rem 0.65rem;
+  color: var(--color-danger);
+  font-size: 0.72rem;
+}
+
+.staff-remove-btn:hover {
+  background: var(--color-danger-bg);
+}
+
+.staff-card-error {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 760px) {
+  .staff-perm-guide {
+    grid-template-columns: 1fr;
+  }
+  .staff-card {
+    grid-template-columns: 1fr;
     align-items: flex-start;
-    flex-wrap: wrap;
   }
-  .staff-row > span {
-    flex-basis: 100%;
+  .staff-card-controls {
+    justify-content: flex-start;
   }
-}
-
-.staff-access {
-  padding: 1.2rem 1.5rem;
-}
-
-.staff-access h3 {
-  margin-bottom: 0.85rem;
-}
-
-@media (max-width: 700px) {
-  .staff-access {
-    padding: 1rem 1.1rem;
+  .staff-add-row .btn {
+    width: 100%;
   }
 }

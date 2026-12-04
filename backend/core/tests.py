@@ -539,6 +539,43 @@ class StaybnbApiTests(TestCase):
         pricing = RentalPricing.objects.get(accommodation=self.accommodation, room=self.room, period="monthly")
         self.assertEqual(pricing.price, Decimal("7500.00"))
 
+    def test_manage_staff_assigns_initial_permissions_and_rejects_missing_or_duplicate_accounts(self):
+        new_staff = User.objects.create_user(
+            "newstaff@example.test", "New Staff", "password-123", role="staff"
+        )
+        self.client.force_login(self.owner)
+        missing = self.post_json(
+            f"/api/dashboard/accommodations/{self.accommodation.id}/staff/",
+            {"email": "missing@example.test", "can_edit_details": True},
+        )
+        self.assertEqual(missing.status_code, 400)
+        self.assertIn("staff account", missing.json()["error"].lower())
+
+        created = self.post_json(
+            f"/api/dashboard/accommodations/{self.accommodation.id}/staff/",
+            {
+                "email": new_staff.email,
+                "can_edit_details": True,
+                "can_edit_location": False,
+                "can_confirm_cash_payments": True,
+            },
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+
+        duplicate = self.post_json(
+            f"/api/dashboard/accommodations/{self.accommodation.id}/staff/",
+            {"email": new_staff.email, "can_edit_details": True},
+        )
+        self.assertEqual(duplicate.status_code, 409)
+        self.assertIn("already assigned", duplicate.json()["error"].lower())
+
+        listed = self.client.get(f"/api/dashboard/accommodations/{self.accommodation.id}/staff/")
+        self.assertEqual(listed.status_code, 200)
+        assigned = next(item for item in listed.json()["staff"] if item["email"] == new_staff.email)
+        self.assertTrue(assigned["can_edit_details"])
+        self.assertFalse(assigned["can_edit_location"])
+        self.assertTrue(assigned["can_confirm_cash_payments"])
+
     def test_booking_can_only_be_cancelled_while_pending(self):
         booking = Booking.objects.create(
             accommodation=self.accommodation, room=self.room, seeker=self.seeker,
