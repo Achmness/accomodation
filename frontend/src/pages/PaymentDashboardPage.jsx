@@ -4,7 +4,9 @@ import { api } from "../services/api.js";
 import StatusBadge from "../components/dashboard/StatusBadge.jsx";
 
 const money = (value) => `₱${Number(value || 0).toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;
-const statusLabel = (value) => String(value || "unpaid").replaceAll("_", " ");
+const statusLabel = (value) => value === "cancelled_unpaid"
+  ? "Canceled (Unpaid past move-in)"
+  : String(value || "unpaid").replaceAll("_", " ");
 const byDueDate = (left, right) => String(left.due_date || "").localeCompare(String(right.due_date || ""));
 
 function formatDate(value) {
@@ -259,7 +261,8 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
     paymentsByBooking.set(payment.booking_id, rows);
   });
 
-  const obligations = uniqueBookings.filter((booking) => booking.payment_status !== "paid");
+  const cancelledUnpaidBookings = uniqueBookings.filter((booking) => booking.auto_cancelled_unpaid);
+  const obligations = uniqueBookings.filter((booking) => booking.payment_status !== "paid" && !booking.auto_cancelled_unpaid);
   const overdueBookings = obligations
     .filter((booking) => booking.payment_status === "overdue")
     .sort(byDueDate);
@@ -301,8 +304,9 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
   const renderObligation = (booking, kind) => {
     const bookingPayments = paymentsByBooking.get(booking.id) || [];
     const pendingPayment = bookingPayments.find((payment) => payment.status === "pending");
+    const isAutoCancelled = Boolean(booking.auto_cancelled_unpaid);
     const isOverdue = booking.payment_status === "overdue" && booking.status === "approved";
-    const canCancelPending = pendingPayment && ["xendit", "maya"].includes(pendingPayment.method);
+    const canCancelPending = !isAutoCancelled && pendingPayment && ["xendit", "maya"].includes(pendingPayment.method);
     const canResumePending = pendingPayment?.method === "xendit";
     const isCashPending = pendingPayment?.method === "cash";
     const isOnlinePending = pendingPayment && !isCashPending;
@@ -311,7 +315,11 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
 
     let actionNote = "";
     if (isOverdue) {
-      actionNote = "Payment overdue. Please settle this payment with the property owner.";
+      actionNote = booking.can_pay
+        ? `Payment is due. Online checkout remains open through move-in; coordinate with the property owner for offline settlement by ${formatDate(booking.auto_cancel_deadline)}.`
+        : `Online checkout is locked. Coordinate directly with the property owner. Offline settlement is due by ${formatDate(booking.auto_cancel_deadline)}.`;
+    } else if (booking.auto_cancelled_unpaid) {
+      actionNote = "This booking was canceled because full rent was not paid within one day after move-in.";
     } else if (isOnlinePending) {
       if (pendingPayment.method === "xendit") {
         actionNote = "Checkout started but not completed. Resume it, or cancel to choose another method.";
@@ -344,12 +352,15 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
             <div className="payment-obligation-meta">
               <span>Due {formatDate(booking.due_date)}</span>
               <span>Full rent</span>
+              {booking.status === "approved" && booking.payment_status !== "paid" && (
+                <span>Auto-cancel deadline {formatDate(booking.auto_cancel_deadline)}</span>
+              )}
             </div>
           </div>
           <strong className="payment-obligation-amount">{money(booking.amount_due)}</strong>
           <div className="payment-obligation-actions">
             <div className="payment-obligation-button-group">
-              {isOverdue && (
+              {!isAutoCancelled && isOverdue && (
                 <>
                   {canResumePending && booking.can_pay && (
                     <button
@@ -399,7 +410,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                 </>
               )}
 
-              {!isOverdue && isOnlinePending && (
+              {!isAutoCancelled && !isOverdue && isOnlinePending && (
                 <>
                   {canResumePending && (
                     <button
@@ -431,7 +442,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                 </>
               )}
 
-              {!isOverdue && isCashPending && (
+              {!isAutoCancelled && !isOverdue && isCashPending && (
                 <>
                   <button
                     type="button"
@@ -451,7 +462,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                 </>
               )}
 
-              {!isOverdue && payableNow && (
+              {!isAutoCancelled && !isOverdue && payableNow && (
                 <>
                   <button
                     type="button"
@@ -472,7 +483,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                 </>
               )}
 
-              {!isOverdue && !pendingPayment && !payableNow && (
+              {(isAutoCancelled || (!isOverdue && !pendingPayment && !payableNow)) && (
                 <button
                   type="button"
                   className="btn btn-line btn-sm"
@@ -598,6 +609,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
       )}
 
       {showAttention && (
+        <>
         <section
           className="payment-section"
           id="payment-section-attention"
@@ -625,6 +637,18 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
             <p className="payment-section-empty">No overdue payments.</p>
           )}
         </section>
+        {cancelledUnpaidBookings.length > 0 && (
+          <section className="payment-section" aria-labelledby="cancelled-unpaid-heading">
+            <div className="payment-section-heading">
+              <div><span className="payment-section-eyebrow">Past the grace period</span><h2 id="cancelled-unpaid-heading">Canceled unpaid bookings</h2></div>
+              <span className="payment-section-count">{cancelledUnpaidBookings.length}</span>
+            </div>
+            <div className="payment-obligation-list">
+              {cancelledUnpaidBookings.map((booking) => renderObligation(booking, "cancelled"))}
+            </div>
+          </section>
+        )}
+        </>
       )}
 
       {showUpcoming && (

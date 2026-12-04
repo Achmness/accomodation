@@ -35,6 +35,26 @@
   color: var(--color-text);
 }
 
+.location-map.detail-map .leaflet-popup-content-wrapper,
+.location-map.atlas-map .leaflet-popup-content-wrapper {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.location-map.detail-map .leaflet-popup-content,
+.location-map.atlas-map .leaflet-popup-content {
+  margin: 0;
+}
+
+.location-map.detail-map .leaflet-popup-tip-container,
+.location-map.detail-map .leaflet-popup-close-button,
+.location-map.atlas-map .leaflet-popup-tip-container,
+.location-map.atlas-map .leaflet-popup-close-button {
+  display: none;
+}
+
 .location-map {
   position: relative;
   z-index: 0;

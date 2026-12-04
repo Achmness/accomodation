@@ -580,6 +580,11 @@ user/account management and system information. Overview includes role
 counts, recent accounts, accommodation counts, and recent requests.
 Tables and form cards use warm-ivory surfaces, muted headers, warm
 borders, and the same brown/terracotta palette.
+The Location atlas marker summary uses a horizontal warm-ivory card up to
+400px wide, with a 132px cover, property type and city, owner, active or
+inactive status, starting monthly rate, circular close control, and a
+full-width terracotta Preview action. Its Leaflet popup chrome is removed
+to keep the card edges and spacing consistent with the map surface.
 7. User role design
 The role-admin, role-owner, and role-staff CSS hooks share the
 same primary/brown highlight tokens. There are no separate role-specific

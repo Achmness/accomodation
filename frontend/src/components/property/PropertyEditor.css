@@ -252,6 +252,21 @@
   gap: 0.75rem;
 }
 
+.property-cover-preview {
+  display: flex;
+  width: fit-content;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.property-cover-preview img {
+  width: 120px;
+  height: 76px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  object-fit: cover;
+}
+
 .property-image-row {
   display: grid;
   grid-template-columns: 100px minmax(120px, 1fr) minmax(150px, 1.4fr) 80px auto;

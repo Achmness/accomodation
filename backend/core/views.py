@@ -14,6 +14,7 @@ from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, Max, Q, Sum
 from django.http import JsonResponse
+from django.http.multipartparser import MultiPartParser
 from django.middleware.csrf import get_token
 from django.utils.dateparse import parse_date
 from django.utils import timezone
@@ -187,9 +188,20 @@ def json_body(request):
     return body if isinstance(body, dict) else None
 
 
+def multipart_parts(request):
+    if request.method == "POST":
+        return request.POST, request.FILES
+    if not hasattr(request, "_staybnb_multipart_parts"):
+        request._staybnb_multipart_parts = MultiPartParser(
+            request.META, request, request.upload_handlers
+        ).parse()
+    return request._staybnb_multipart_parts
+
+
 def request_data(request):
     if request.content_type and request.content_type.startswith("multipart/form-data"):
-        data = request.POST.dict()
+        post, _files = multipart_parts(request)
+        data = post.dict()
         for key in ("featured",):
             if key in data:
                 data[key] = data[key].lower() in ("1", "true", "yes", "on")
@@ -438,8 +450,6 @@ def property_fields(body, perms, creating=False, current=None):
                 fields[key] = value
     if perms.get("manage") and "status" in body:
         fields["status"] = body["status"] if body["status"] in ("active", "inactive") else "active"
-    if perms.get("admin") and "featured" in body:
-        fields["featured"] = bool(body["featured"])
     return fields, None
 
 
@@ -470,9 +480,12 @@ def validate_service_area(fields, current=None, creating=False):
 
 
 def validate_property_images(request):
-    uploads = request.FILES.getlist("images") or request.FILES.getlist("image")
-    category = request.POST.get("photo_category", "general")
-    caption = request.POST.get("photo_caption", "").strip()[:160]
+    post, files = multipart_parts(request)
+    uploads = files.getlist("images") or files.getlist("image")
+    if post.get("replace_cover") == "1" and len(uploads) > 1:
+        return None, None, None, "Choose one cover photo at a time."
+    category = post.get("photo_category", "general")
+    caption = post.get("photo_caption", "").strip()[:160]
     if category not in dict(PropertyImage.CATEGORY_CHOICES):
         return None, None, None, "Choose a valid photo category."
     for image in uploads:
@@ -485,9 +498,24 @@ def validate_property_images(request):
     return uploads, category, caption, None
 
 
-def save_property_images(accommodation, uploads, category="general", caption=""):
+def save_property_images(accommodation, uploads, category="general", caption="", replace_cover=False):
     if not uploads:
         return []
+    if replace_cover:
+        old_covers = list(accommodation.images.filter(is_cover=True))
+        old_paths = [image.image for image in old_covers]
+        with transaction.atomic():
+            for image in old_covers:
+                image.delete()
+            created = []
+            for image in uploads:
+                suffix = Path(image.name).suffix.lower()
+                filename = default_storage.save(f"uploads/{secrets.token_hex(8)}{suffix}", image)
+                created.append(PropertyImage.objects.create(accommodation=accommodation,
+                    image=filename, category=category, caption=caption, sort_order=0, is_cover=True))
+        for path in old_paths:
+            default_storage.delete(path)
+        return created
     last_order = accommodation.images.aggregate(last=Max("sort_order"))["last"]
     next_order = (last_order if last_order is not None else -1) + 1
     has_cover = accommodation.images.filter(is_cover=True).exists()
@@ -1090,6 +1118,8 @@ def change_password(request):
 def dashboard_home(request):
     if not can_manage_dashboard(request.user):
         return error("Sign in with a property-team account to continue.", 401)
+    from .rental import cancel_unpaid_post_move_in_bookings
+    cancel_unpaid_post_move_in_bookings()
     accommodations = scoped_accommodations(request.user)
     ids = list(accommodations.values_list("id", flat=True))
     bookings = Booking.objects.filter(accommodation_id__in=ids)
@@ -1154,6 +1184,8 @@ def dashboard_accommodations(request):
             return error("Select an active property owner.")
     if not str(body.get("name", "")).strip():
         return error("A property name is required.")
+    if "featured" in body:
+        return error("Use the featured property control to change this setting.", 400)
     fields, validation_error = property_fields(body, {"details": True, "location": True, "manage": True,
                                                        "admin": request.user.role == "admin"}, creating=True)
     if validation_error:
@@ -1168,7 +1200,7 @@ def dashboard_accommodations(request):
     if accommodation.price > 0:
         RentalPricing.objects.get_or_create(accommodation=accommodation, room=None, period="monthly",
             defaults={"price": accommodation.price})
-    save_property_images(accommodation, uploads, category, caption)
+    save_property_images(accommodation, uploads, category, caption, request.POST.get("replace_cover") == "1")
     return JsonResponse({"property": accommodation_data(accommodation, include_rooms=True)}, status=201)
 
 
@@ -1193,6 +1225,10 @@ def manage_accommodation(request, aid):
     body = request_data(request)
     if body is None:
         return error("Invalid JSON request.")
+    if "featured" in body:
+        if request.user.role != "admin":
+            return error("Only administrators can feature properties.", 403)
+        return error("Use the featured property control to change this setting.", 400)
     fields, validation_error = property_fields(
         body, {**perms, "admin": request.user.role == "admin"}, current=accommodation
     )
@@ -1209,7 +1245,8 @@ def manage_accommodation(request, aid):
         if validation_error:
             return error(validation_error)
     uploads = []
-    if request.FILES and not perms["details"]:
+    _post, files = multipart_parts(request) if request.content_type and request.content_type.startswith("multipart/form-data") else ({}, request.FILES)
+    if files and not perms["details"]:
         return error("You do not have permission to change property photos.", 403)
     uploads, category, caption, upload_error = validate_property_images(request)
     if upload_error:
@@ -1218,8 +1255,31 @@ def manage_accommodation(request, aid):
         setattr(accommodation, key, value)
     if fields:
         accommodation.save(update_fields=list(fields))
-    save_property_images(accommodation, uploads, category, caption)
+    post, _files = multipart_parts(request) if request.content_type and request.content_type.startswith("multipart/form-data") else (request.POST, request.FILES)
+    save_property_images(accommodation, uploads, category, caption, post.get("replace_cover") == "1")
     return JsonResponse({"property": accommodation_data(accommodation, include_rooms=True)})
+
+
+@require_http_methods(["POST"])
+def toggle_featured_property(request, aid):
+    if not request.user.is_authenticated or request.user.role != "admin":
+        return error("Only administrators can feature properties.", 403)
+    body = json_body(request)
+    if body is None or not isinstance(body.get("featured"), bool):
+        return error("Choose whether this property should be featured.")
+    try:
+        with transaction.atomic():
+            # Lock the admin row so concurrent feature requests serialize.
+            User.objects.select_for_update().get(pk=request.user.pk)
+            property_obj = Accommodation.objects.select_for_update().get(pk=aid)
+            if body["featured"] and not property_obj.featured:
+                if Accommodation.objects.filter(featured=True).count() >= 6:
+                    return error("Maximum of 6 featured properties reached. Unfeature another listing first.", 409)
+            property_obj.featured = body["featured"]
+            property_obj.save(update_fields=["featured"])
+    except Accommodation.DoesNotExist:
+        return error("Accommodation not found.", 404)
+    return JsonResponse({"ok": True, "featured": property_obj.featured})
 
 
 @require_http_methods(["GET", "POST", "PATCH", "DELETE"])

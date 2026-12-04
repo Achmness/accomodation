@@ -11,6 +11,7 @@ import {
   isInsideMinglanilla,
   MINGLANILLA_CENTER,
 } from "../../utils/location.js";
+import { formatPrice } from "../../utils/app.js";
 
 function hasCoordinates(property) {
   return (
@@ -34,10 +35,15 @@ function propertyStatus(property) {
 }
 
 function AtlasPreviewCard({ property, onClose }) {
-  const status = propertyStatus(property);
-  const coverImage = property.image
-    || property.images?.find((image) => image.is_cover)?.url
-    || property.images?.[0]?.url;
+  const status = property.status === "active" ? "active" : "inactive";
+  const coverImage =
+    property.images?.find((image) => image.is_cover && !image.room_id)?.url
+    || property.images?.find((image) => !image.room_id)?.url
+    || property.images?.[0]?.url
+    || property.image;
+  const rateLabel = Number(property.price) > 0
+    ? `From ${formatPrice(property.price)} / month`
+    : "Contact owner";
 
   return (
     <article
@@ -46,14 +52,6 @@ function AtlasPreviewCard({ property, onClose }) {
       onMouseDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
     >
-      <button
-        type="button"
-        className="atlas-preview-close"
-        onClick={onClose}
-        aria-label="Close property preview"
-      >
-        ×
-      </button>
       <div className="atlas-preview-media">
         {coverImage ? (
           <img src={coverImage} alt="" />
@@ -62,23 +60,30 @@ function AtlasPreviewCard({ property, onClose }) {
         )}
       </div>
       <div className="atlas-preview-body">
-        <span className="atlas-preview-eyebrow">
-          {[property.type, propertyLocation(property)]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
-        <strong className="atlas-preview-title">{property.name}</strong>
+        <div className="atlas-preview-topline">
+          <span className="atlas-preview-eyebrow">
+            {[property.type, property.city || "Minglanilla"]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          <button
+            type="button"
+            className="atlas-preview-close"
+            onClick={onClose}
+            aria-label="Close property preview"
+          >
+            ×
+          </button>
+        </div>
+        <h3 className="atlas-preview-title">{property.name}</h3>
         <span className="atlas-preview-owner">
           {property.owner_name || "Owner not listed"}
         </span>
-        <div className="atlas-preview-badges">
-          <span className={`atlas-status atlas-status--${status}`}>
-            {status === "active"
-              ? "Active"
-              : status === "unavailable"
-                ? "Unavailable"
-                : "Inactive"}
+        <div className="atlas-preview-meta">
+          <span className={`atlas-preview-status atlas-preview-status--${status}`}>
+            {status === "active" ? "Active" : "Inactive"}
           </span>
+          <strong>{rateLabel}</strong>
         </div>
         <Link
           className="btn btn-accent btn-sm"

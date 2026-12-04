@@ -108,6 +108,15 @@ function DashboardPage({ user, onLogout }) {
       "Property deleted.",
     );
 
+  const toggleFeatured = (propertyId, featured) =>
+    run(
+      () => api(`/api/dashboard/accommodations/${propertyId}/featured/`, {
+        method: "POST",
+        body: { featured },
+      }),
+      featured ? "Property featured." : "Property removed from featured.",
+    );
+
   const changePropertyImage = (propertyId, payload, method) =>
     run(
       () =>
@@ -230,6 +239,7 @@ function DashboardPage({ user, onLogout }) {
     onAddProperty: addProperty,
     onSaveProperty: saveProperty,
     onDeleteProperty: deleteProperty,
+    onToggleFeatured: toggleFeatured,
     onPhotoUpdate: changePropertyImage,
     onUploadPhotos: uploadPropertyPhotos,
     onUpdateRoom: updateRoom,

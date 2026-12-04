@@ -44,6 +44,7 @@ urlpatterns = [
     path("dashboard/", views.dashboard_home, name="dashboard"),
     path("dashboard/accommodations/", views.dashboard_accommodations, name="dashboard-accommodations"),
     path("dashboard/accommodations/<int:aid>/", views.manage_accommodation, name="manage-accommodation"),
+    path("dashboard/accommodations/<int:aid>/featured/", views.toggle_featured_property, name="toggle-featured-property"),
     path("dashboard/accommodations/<int:aid>/photos/", views.manage_property_images, name="manage-property-images"),
     path("dashboard/accommodations/<int:aid>/rooms/", views.manage_rooms, name="manage-rooms"),
     path("dashboard/accommodations/<int:aid>/staff/", views.manage_staff, name="manage-staff"),

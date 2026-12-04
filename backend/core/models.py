@@ -261,6 +261,7 @@ class Booking(models.Model):
     currency = models.CharField(max_length=3, default="PHP")
     guest_count = models.PositiveSmallIntegerField(default=1)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
+    cancellation_reason = models.CharField(max_length=40, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

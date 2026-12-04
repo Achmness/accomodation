@@ -170,6 +170,13 @@ Room-level comparison is a frontend feature built on the existing `GET /api/prop
 - `CompareToggle` is integrated into `GalleryModal` Prices cards, `PropertyDetailsPage` room rows and whole-house block, and the Browse/Favorites "Compare rooms" shortcuts. Unavailable rooms and Houses cannot be newly selected. `ComparisonTray` shows the global selection counter, removable chips, clear action, and a Compare selected link at two or more selections.
 - `ComparisonPage` at `/compare` is public. It re-fetches each selected property, matches room IDs, silently drops deleted/inaccessible units, keeps unavailable rooms with a warning and remove action, and displays property/room data, rent, minimum stay, capacity, amenities, rules, and "Not specified" for fields the backend does not store (deposit, advance, electricity, water, internet, other charges, room-specific facilities). It also provides the tenant-only monthly budget planner. Houses are compared as one "Entire house" unit; non-House properties without rooms are excluded.
 
+## Cover photos, featured listings, and unpaid move-in rent
+
+- Property create/edit accepts one cover photo at a time, capped at 2 MB. Replacing the cover deletes the old cover record and stored file; the separate accommodation photo manager remains available for gallery images.
+- Featured status is changed through the admin-only accommodation control. The API serializes admin toggles and rejects a seventh featured listing with a clear error. The admin Accommodations view includes a Featured filter and badge.
+- An approved booking's full move-in rent can be settled through the move-in date and a one-day grace period. Online checkout is blocked after move-in; the owner or staff with cash confirmation permission can confirm a full offline settlement through the grace deadline. After that deadline, seeker payment reads, authorized team dashboard reads, or settlement attempts lazily cancel unpaid bookings, store the cancellation reason, and release room capacity. This follows the existing lazy-refresh model; no background worker is configured.
+- Booking cancellation reason is stored by migration `0020_booking_cancellation_reason.py` so the seeker's Rental payments card can distinguish an unpaid auto-cancellation from other cancellations.
+
 Verification performed for this feature:
 
 ```powershell

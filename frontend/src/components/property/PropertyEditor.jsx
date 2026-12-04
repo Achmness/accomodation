@@ -30,7 +30,6 @@ const emptyProperty = {
   lat: "",
   lng: "",
   status: "active",
-  featured: false,
 };
 
 function PropertyEditor({
@@ -49,8 +48,6 @@ function PropertyEditor({
       : { ...emptyProperty, status: "active" },
   );
   const [photos, setPhotos] = useState([]);
-  const [photoCategory, setPhotoCategory] = useState("general");
-  const [photoCaption, setPhotoCaption] = useState("");
   const [photoError, setPhotoError] = useState("");
   const [locationError, setLocationError] = useState("");
   const [locationNotice, setLocationNotice] = useState("");
@@ -59,7 +56,7 @@ function PropertyEditor({
   const canManage = !property || property.permissions?.manage;
   const set = (key, value) => setValues((old) => ({ ...old, [key]: value }));
   const selectPhotos = (fileList) => {
-    const files = Array.from(fileList || []);
+    const files = Array.from(fileList || []).slice(0, 1);
     const tooLarge = oversizedImages(files);
     setPhotos(files.filter(isImageWithinSizeLimit));
     setPhotoError(tooLarge.length ? imageSizeErrorMessage(tooLarge) : "");
@@ -151,6 +148,7 @@ function PropertyEditor({
           "permissions",
           "image",
           "images",
+          "featured",
           "status",
         ].includes(key) ||
         (key === "owner_id" && property)
@@ -159,9 +157,10 @@ function PropertyEditor({
       form.append(key, value ?? "");
     });
     form.append("status", property ? (values.status || "active") : "active");
-    form.append("photo_category", photoCategory);
-    form.append("photo_caption", photoCaption);
-    photos.forEach((photo) => form.append("images", photo));
+    if (photos[0]) {
+      form.append("replace_cover", "1");
+      form.append("images", photos[0]);
+    }
     onSave(form, property?.id);
   };
   return (
@@ -267,40 +266,27 @@ function PropertyEditor({
               />
             </label>
             <label className="wide-field">
-              Property photos (select multiple)
+              {property?.images?.find((photo) => photo.is_cover)?.url && (
+                <span className="property-cover-preview">
+                  <span className="field-label">Current cover photo</span>
+                  <img src={property.images.find((photo) => photo.is_cover).url} alt={`${property.name} current cover`} />
+                </span>
+              )}
+              Property cover photo
               <input
                 type="file"
                 accept=".jpg,.jpeg,.png,.webp"
-                multiple
                 onChange={(event) => {
                   selectPhotos(event.target.files);
                   event.target.value = "";
                 }}
               />
-              <small>{photos.length ? `${photos.length} new photo(s) selected` : `Each photo can be up to ${MAX_IMAGE_SIZE_MB} MB.`}</small>
+              <small>{photos.length ? "1 cover photo selected" : `One JPG, PNG or WEBP file · up to ${MAX_IMAGE_SIZE_MB} MB.`}</small>
             </label>
             {photoError && (
               <p className="form-error wide-field" role="alert">
                 {photoError}
               </p>
-            )}
-            {photos.length > 0 && (
-              <>
-                <label>
-                  Photo category
-                  <select value={photoCategory} onChange={(event) => setPhotoCategory(event.target.value)}>
-                    {[
-                      ["general", "General"], ["exterior", "Exterior"], ["room", "Room"],
-                      ["bathroom", "Bathroom"], ["kitchen", "Kitchen"], ["facility", "Facility"],
-                      ["common_area", "Common area"], ["other", "Other"],
-                    ].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                </label>
-                <label>
-                  Caption for selected photos
-                  <input maxLength="160" value={photoCaption} onChange={(event) => setPhotoCaption(event.target.value)} />
-                </label>
-              </>
             )}
           </>
         )}
@@ -421,16 +407,6 @@ function PropertyEditor({
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
             </select>
-          </label>
-        )}
-        {isAdmin && (
-          <label className="checkbox-field">
-            <input
-              type="checkbox"
-              checked={Boolean(values.featured)}
-              onChange={(event) => set("featured", event.target.checked)}
-            />{" "}
-            Feature this property
           </label>
         )}
       </div>

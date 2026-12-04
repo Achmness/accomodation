@@ -5,7 +5,9 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
-from .models import PaymentReceipt, PaymentSchedule
+from .models import Booking, PaymentReceipt, PaymentSchedule
+
+UNPAID_POST_MOVE_IN_GRACE_DAYS = 1
 
 
 def add_months(day, months):
@@ -62,6 +64,9 @@ def mark_payment_paid(
     if payment.status != "pending":
         raise ValueError("Only pending payments can be marked paid.")
     schedule = PaymentSchedule.objects.select_for_update().get(pk=payment.schedule_id)
+    booking = Booking.objects.select_for_update().get(pk=payment.booking_id)
+    if booking.status != "approved":
+        raise ValueError("This booking is no longer active and cannot be settled.")
     if schedule.status == "paid":
         raise ValueError("This move-in payment has already been settled.")
     if Payment.objects.filter(schedule=schedule, status="paid").exclude(pk=payment.pk).exists():
@@ -132,3 +137,45 @@ def booking_payment_status(booking, schedules=None):
     if any(payment_due_status(row, today=today) == "due" for row in outstanding):
         return "due"
     return "unpaid"
+
+
+def cancel_unpaid_post_move_in_bookings(today=None, queryset=None):
+    """Cancel approved bookings after the move-in grace deadline and free room capacity."""
+    from .models import Booking, Payment
+
+    today = today or timezone.localdate()
+    bookings = queryset if queryset is not None else Booking.objects.filter(status="approved", move_in__lt=today)
+    cancelled = 0
+    for booking in bookings.select_related("room", "accommodation"):
+        deadline = booking.move_in + timedelta(days=UNPAID_POST_MOVE_IN_GRACE_DAYS)
+        if today <= deadline or booking.rental_total_amount <= 0:
+            continue
+        if booking.payment_schedules.filter(status="paid").exists() or Payment.objects.filter(
+            booking=booking, status="paid"
+        ).exists():
+            continue
+        with transaction.atomic():
+            locked = Booking.objects.select_for_update().filter(
+                pk=booking.pk, status="approved"
+            ).first()
+            if not locked or today <= locked.move_in + timedelta(days=UNPAID_POST_MOVE_IN_GRACE_DAYS):
+                continue
+            if locked.payment_schedules.filter(status="paid").exists() or Payment.objects.filter(
+                booking=locked, status="paid"
+            ).exists():
+                continue
+            locked.status = "cancelled"
+            locked.cancellation_reason = "unpaid_post_move_in"
+            locked.save(update_fields=("status", "cancellation_reason"))
+            if locked.room_id:
+                from .models import Room
+                room = Room.objects.select_for_update().select_related("accommodation").get(pk=locked.room_id)
+                active_bookings = Booking.objects.filter(room=room, status="approved")
+                occupied_slots = sum(active_bookings.values_list("guest_count", flat=True))
+                if room.accommodation.type in ("Boarding house", "Dormitory"):
+                    room.status = "occupied" if occupied_slots >= room.max_occupants else "available"
+                else:
+                    room.status = "occupied" if occupied_slots else "available"
+                room.save(update_fields=("status",))
+            cancelled += 1
+    return cancelled

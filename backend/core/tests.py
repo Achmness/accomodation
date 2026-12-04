@@ -15,6 +15,7 @@ from django.core import mail
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
+from django.test.client import MULTIPART_CONTENT, encode_multipart
 from django.utils import timezone
 
 from .models import Accommodation, Booking, EmailChangeRequest, Inquiry, Payment, PaymentReceipt, PaymentSchedule, PaymentWebhookEvent, PropertyImage, RentalPricing, Review, Room, StaffAssignment, StaffPermission, User
@@ -110,6 +111,44 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.accommodation.refresh_from_db()
         self.assertEqual((self.accommodation.lat, self.accommodation.lng), (10.26, 123.79))
+
+    def test_featured_toggle_is_admin_only_and_limited_to_six(self):
+        denied = self.post_json(f"/api/dashboard/accommodations/{self.accommodation.id}/featured/", {"featured": True})
+        self.assertEqual(denied.status_code, 403)
+        admin = User.objects.create_user("admin-feature@example.test", "Admin", "password-123", role="admin")
+        [Accommodation.objects.create(owner=self.owner, name=f"Feature {index}", featured=True) for index in range(5)]
+        self.client.force_login(admin)
+        accepted = self.post_json(f"/api/dashboard/accommodations/{self.accommodation.id}/featured/", {"featured": True})
+        self.assertEqual(accepted.status_code, 200, accepted.content)
+        seventh = Accommodation.objects.create(owner=self.owner, name="Seventh")
+        rejected = self.post_json(f"/api/dashboard/accommodations/{seventh.id}/featured/", {"featured": True})
+        self.assertEqual(rejected.status_code, 409)
+        self.assertEqual(rejected.json()["error"], "Maximum of 6 featured properties reached. Unfeature another listing first.")
+        self.assertFalse(Accommodation.objects.get(pk=seventh.pk).featured)
+
+    def test_cover_replacement_removes_previous_cover(self):
+        old = PropertyImage.objects.create(accommodation=self.accommodation, image="uploads/old-cover.png", is_cover=True)
+        png = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+            b"\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
+            b"\x1f\x15\xc4\x89\x00\x00\x00\x0bIDATx\x9cc``\x00\x02\x00\x00\x05\x00\x01"
+            b"\xa5\xf6E\x40\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        self.client.force_login(self.owner)
+        with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            response = self.client.patch(
+                f"/api/dashboard/accommodations/{self.accommodation.id}/",
+                data=encode_multipart("BoUnDaRyStRiNg", {
+                    "replace_cover": "1",
+                    "images": SimpleUploadedFile("new.png", png, content_type="image/png"),
+                }),
+                content_type=MULTIPART_CONTENT,
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertFalse(PropertyImage.objects.filter(pk=old.pk).exists())
+            covers = PropertyImage.objects.filter(accommodation=self.accommodation, is_cover=True)
+            self.assertEqual(covers.count(), 1)
+            self.assertTrue(covers.get().image.endswith(".png"))
 
     def test_property_update_snaps_rounding_outside_boundary_inward(self):
         self.client.force_login(self.owner)
@@ -761,6 +800,35 @@ class StaybnbApiTests(TestCase):
         self.room.refresh_from_db()
         self.assertEqual(booking.status, "approved")
         self.assertEqual(self.room.status, "occupied")
+
+    def test_unpaid_booking_cancels_after_one_day_grace_and_releases_room(self):
+        move_in = date(2026, 12, 4)
+        booking = Booking.objects.create(
+            accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=move_in, rental_end=move_in + timedelta(days=30),
+            rental_total_amount=Decimal("500"), status="approved",
+        )
+        self.room.status = "occupied"
+        self.room.save(update_fields=["status"])
+        PaymentSchedule.objects.create(booking=booking, amount_due=Decimal("500"), due_date=move_in - timedelta(days=1))
+        with patch("django.utils.timezone.localdate", return_value=move_in + timedelta(days=1)):
+            self.client.force_login(self.seeker)
+            within_grace = self.client.get("/api/payments/")
+            row = next(item for item in within_grace.json()["bookings"] if item["id"] == booking.id)
+            self.assertEqual(row["auto_cancel_deadline"], (move_in + timedelta(days=1)).isoformat())
+            self.assertFalse(row["auto_cancelled_unpaid"])
+            booking.refresh_from_db()
+            self.assertEqual(booking.status, "approved")
+        with patch("django.utils.timezone.localdate", return_value=move_in + timedelta(days=2)):
+            response = self.client.get("/api/payments/")
+        row = next(item for item in response.json()["bookings"] if item["id"] == booking.id)
+        booking.refresh_from_db()
+        self.room.refresh_from_db()
+        self.assertEqual(booking.status, "cancelled")
+        self.assertEqual(booking.cancellation_reason, "unpaid_post_move_in")
+        self.assertEqual(self.room.status, "available")
+        self.assertTrue(row["auto_cancelled_unpaid"])
+        self.assertEqual(row["payment_status"], "cancelled_unpaid")
 
     def test_overdue_cash_settlement_updates_balances_and_audit_trail(self):
         today = date(2026, 12, 5)

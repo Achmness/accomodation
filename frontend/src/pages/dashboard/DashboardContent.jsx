@@ -18,6 +18,7 @@ export default function DashboardContent({
   onAddProperty,
   onSaveProperty,
   onDeleteProperty,
+  onToggleFeatured,
   onPhotoUpdate,
   onUploadPhotos,
   onUpdateRoom,
@@ -51,6 +52,7 @@ export default function DashboardContent({
           run={run}
           onSaveProperty={onSaveProperty}
           onDeleteProperty={onDeleteProperty}
+          onToggleFeatured={onToggleFeatured}
           onPhotoUpdate={onPhotoUpdate}
           onUploadPhotos={onUploadPhotos}
           onUpdateRoom={onUpdateRoom}

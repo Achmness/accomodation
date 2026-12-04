@@ -850,6 +850,7 @@ function Accommodations({
   run,
   onSaveProperty,
   onDeleteProperty,
+  onToggleFeatured,
   onPhotoUpdate,
   onUploadPhotos,
   onUpdateRoom,
@@ -882,7 +883,8 @@ function Accommodations({
     const needle = query.trim().toLowerCase();
     return properties.filter((property) => {
       if (typeFilter && property.type !== typeFilter) return false;
-      if (statusFilter && property.status !== statusFilter) return false;
+      if (statusFilter === "featured" && !property.featured) return false;
+      if (statusFilter && statusFilter !== "featured" && property.status !== statusFilter) return false;
       if (availabilityFilter === "available" && property.available < 1) return false;
       if (availabilityFilter === "full" && property.available > 0) return false;
       if (!needle) return true;
@@ -900,6 +902,7 @@ function Accommodations({
   }, [availabilityFilter, properties, query, statusFilter, typeFilter]);
 
   const selected = properties.find((property) => property.id === selectedId) || null;
+  const featuredCount = properties.filter((property) => property.featured).length;
   const hasFilters = query || typeFilter || statusFilter || availabilityFilter;
 
   useEffect(() => {
@@ -948,13 +951,20 @@ function Accommodations({
     <div className="dashboard-content acc">
       <div className="top acc-top">
         <div>
-          <span className="eyebrow">Your portfolio</span>
+          <span className="eyebrow">
+            {user.role === "admin" ? "Minglanilla directory" : "Your portfolio"}
+          </span>
           <h2 className="h-sm">
-            {user.role === "staff" ? "Assigned properties" : "Accommodations"}
+            {user.role === "admin"
+              ? "Manage listings"
+              : user.role === "staff"
+                ? "Assigned properties"
+                : "Accommodations"}
           </h2>
           <p className="muted">
             {properties.length} propert{properties.length === 1 ? "y" : "ies"} ·{" "}
             {properties.reduce((sum, property) => sum + property.rooms, 0)} rooms
+            {user.role === "admin" && ` · ${featuredCount}/6 featured`}
           </p>
         </div>
         {user.role !== "staff" && (
@@ -991,6 +1001,7 @@ function Accommodations({
             <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
+            {user.role === "admin" && <option value="featured">Featured</option>}
           </select>
         </label>
         <label>
@@ -1070,8 +1081,11 @@ function Accommodations({
                       <small>No photo yet</small>
                     </div>
                   )}
-                  <StatusBadge status={property.status} />
-                  {(canEdit || canDelete) && (
+                  <div className="acc-card-badges">
+                    <StatusBadge status={property.status} />
+                    {property.featured && <span className="status-badge status-featured">Featured</span>}
+                  </div>
+                  {(canEdit || canDelete || user.role === "admin") && (
                     <div className="acc-card-menu">
                       <button
                         type="button"
@@ -1087,6 +1101,14 @@ function Accommodations({
                       </button>
                       {openActionMenuId === property.id && (
                         <div className="acc-card-menu-list" role="menu" aria-label={`${property.name} actions`}>
+                          {user.role === "admin" && (
+                            <button type="button" role="menuitem" onClick={() => {
+                              setOpenActionMenuId(null);
+                              onToggleFeatured(property.id, !property.featured);
+                            }}>
+                              {property.featured ? "Remove from featured" : "Feature property"}
+                            </button>
+                          )}
                           {canEdit && (
                             <button
                               type="button"

@@ -28,7 +28,9 @@ from .models import (Accommodation, Booking, Payment, PaymentReceipt, PaymentSch
                      ReviewSummaryFeedback)
 from .permissions import permissions_for
 from .rental import (
+    UNPAID_POST_MOVE_IN_GRACE_DAYS,
     booking_payment_status,
+    cancel_unpaid_post_move_in_bookings,
     create_move_in_payment,
     mark_payment_paid,
     payment_due_status,
@@ -903,6 +905,7 @@ def _payment_context(request):
 def tenant_payments(request):
     if request.user.role != "seeker":
         return Response({"error": "Seeker account required."}, status=403)
+    cancel_unpaid_post_move_in_bookings(queryset=Booking.objects.filter(seeker=request.user, status="approved"))
     schedules = _payment_context(request)
     bookings = []
     seen_bookings = set()
@@ -918,6 +921,10 @@ def tenant_payments(request):
         payment_status = booking_payment_status(
             booking, schedules_by_booking[booking.id]
         )
+        auto_cancelled = booking.cancellation_reason == "unpaid_post_move_in"
+        if auto_cancelled:
+            payment_status = "cancelled_unpaid"
+        cancellation_deadline = booking.move_in + timedelta(days=UNPAID_POST_MOVE_IN_GRACE_DAYS)
         bookings.append({
             "id": booking.id,
             "property_id": booking.accommodation_id,
@@ -929,6 +936,8 @@ def tenant_payments(request):
             "amount_due": str(schedule.amount_due),
             "due_date": schedule.due_date.isoformat(),
             "move_in": booking.move_in.isoformat(),
+            "auto_cancel_deadline": cancellation_deadline.isoformat(),
+            "auto_cancelled_unpaid": auto_cancelled,
             "can_pay": (
                 booking.status == "approved"
                 and payment_status != "paid"
@@ -966,13 +975,23 @@ def tenant_payments(request):
 def create_payment(request, booking_id, method):
     if request.user.role != "seeker" or method not in ("cash", "xendit"):
         return Response({"error": "A seeker account and supported payment method are required."}, status=403)
+    cancel_unpaid_post_move_in_bookings(
+        queryset=Booking.objects.filter(pk=booking_id, seeker=request.user, status="approved")
+    )
     with transaction.atomic():
         booking = Booking.objects.select_for_update().select_related("accommodation").filter(
             pk=booking_id, seeker=request.user, status="approved"
         ).first()
         if not booking:
+            cancelled = Booking.objects.filter(
+                pk=booking_id, seeker=request.user, cancellation_reason="unpaid_post_move_in"
+            ).exists()
+            if cancelled:
+                return Response({"error": "This booking was canceled because full rent was not paid by the post-move-in grace deadline."}, status=409)
             return Response({"error": "Approved booking not found."}, status=404)
         today = timezone.localdate()
+        if today > booking.move_in + timedelta(days=UNPAID_POST_MOVE_IN_GRACE_DAYS):
+            return Response({"error": "This booking was canceled because full rent was not paid by the post-move-in grace deadline."}, status=409)
         if today > booking.move_in and method != "cash":
             return Response({
                 "error": "Payment overdue. Please settle this payment with the property owner."
@@ -1100,6 +1119,14 @@ def confirm_cash_payment(request, payment_id):
         return Response({"error": "Cash payment not found."}, status=404)
     if not (request.user.role == "admin" or _can_manage(request.user, payment.booking.accommodation, "confirm_payments")):
         return Response({"error": "You are not authorized to confirm cash for this property."}, status=403)
+    cancel_unpaid_post_move_in_bookings(
+        queryset=Booking.objects.filter(pk=payment.booking_id, status="approved")
+    )
+    payment.booking.refresh_from_db(fields=("status",))
+    today = timezone.localdate()
+    deadline = payment.booking.move_in + timedelta(days=UNPAID_POST_MOVE_IN_GRACE_DAYS)
+    if payment.booking.status != "approved" or today > deadline:
+        return Response({"error": "Offline rent can be confirmed only while the booking is active and within its post-move-in grace period."}, status=409)
     if not isinstance(request.data, dict):
         return Response({"error": "A JSON object is required."}, status=400)
     raw_amount = request.data.get("amount_received")
@@ -1120,6 +1147,8 @@ def confirm_cash_payment(request, payment_id):
         return Response({"error": "Enter a valid payment date."}, status=400)
     if payment_date > timezone.localdate():
         return Response({"error": "Payment date cannot be in the future."}, status=400)
+    if payment_date > deadline:
+        return Response({"error": "Payment must have been received by the post-move-in grace deadline."}, status=409)
     paid_at = timezone.make_aware(
         datetime.combine(payment_date, datetime_time.min),
         timezone.get_current_timezone(),
@@ -1222,6 +1251,7 @@ def _team_payments(user):
 def team_payment_dashboard(request):
     if request.user.role not in ("owner", "staff", "admin"):
         return Response({"error": "Property team account required."}, status=403)
+    cancel_unpaid_post_move_in_bookings()
     qs = _team_payments(request.user)
     payments = list(qs.order_by("-created_at")[:200])
     from .views import scoped_accommodations

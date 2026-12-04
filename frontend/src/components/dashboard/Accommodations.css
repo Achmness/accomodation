@@ -11,7 +11,7 @@
 
 .acc-toolbar {
   display: grid;
-  grid-template-columns: minmax(220px, 1.6fr) repeat(3, minmax(140px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.75rem;
   margin-bottom: 1.25rem;
   padding: 1rem;
@@ -114,12 +114,24 @@
   object-position: center;
 }
 
-.acc-card-media > .status-badge {
+.acc-card-badges {
   position: absolute;
   top: 0.75rem;
   left: 0.75rem;
   z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.acc-card-badges .status-badge {
   box-shadow: 0 2px 8px rgba(59, 36, 21, 0.16);
+}
+
+.acc-card-badges .status-featured {
+  border: 1px solid var(--color-accent-soft);
+  background: var(--color-card);
+  color: var(--color-primary);
 }
 
 .acc-card-menu {
