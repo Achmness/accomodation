@@ -8,13 +8,14 @@ import SiteFooter from "../components/layout/SiteFooter.jsx";
 import LocationMap from "../components/maps/LocationMap.jsx";
 import PropertyPreviewCard from "../components/maps/PropertyPreviewCard.jsx";
 import GalleryModal from "../components/property/GalleryModal.jsx";
+import RoomComparisonModal from "../components/comparison/RoomComparisonModal.jsx";
 import { formatPrice } from "../utils/app.js";
 import { recordRecentlyViewed } from "../utils/stays.js";
 import useComparison from "../hooks/useComparison.js";
 
 function BrowsePage({ user }) {
   const navigate = useNavigate();
-  const { units: comparedUnits } = useComparison();
+  const { count: existingRoomComparisonCount } = useComparison();
   const [params, setParams] = useSearchParams();
   const [hoveredPropertyId, setHoveredPropertyId] = useState(null);
   const [mapPreviewId, setMapPreviewId] = useState(null);
@@ -22,6 +23,9 @@ function BrowsePage({ user }) {
   const [modalTab, setModalTab] = useState("Photos");
   const [openingPropertyId, setOpeningPropertyId] = useState(null);
   const [modalError, setModalError] = useState("");
+  const [comparisonNotice, setComparisonNotice] = useState("");
+  const [comparedProperties, setComparedProperties] = useState([]);
+  const [comparisonModalOpen, setComparisonModalOpen] = useState(false);
   const openingRequest = useRef(0);
   const query = params.toString();
   const { data, error, loading } = useLoad(
@@ -50,6 +54,26 @@ function BrowsePage({ user }) {
     const search = activeProperty.type === "House" ? "" : `?room=${room.id}`;
     navigate(`/properties/${propertyId}${search}`);
     window.requestAnimationFrame(() => window.scrollTo(0, 0));
+  };
+  const togglePropertyComparison = (property) => {
+    const alreadySelected = comparedProperties.some(
+      (item) => item.id === property.id,
+    );
+    if (alreadySelected) {
+      setComparedProperties((current) =>
+        current.filter((item) => item.id !== property.id),
+      );
+      setComparisonNotice("");
+      return;
+    }
+    if (comparedProperties.length >= 3) {
+      setComparisonNotice(
+        "You can compare up to 3 listings. Remove a selected listing before adding another.",
+      );
+      return;
+    }
+    setComparedProperties((current) => [...current, property]);
+    setComparisonNotice("");
   };
   const previewProperty = mapPreviewId == null
     ? null
@@ -83,7 +107,7 @@ function BrowsePage({ user }) {
     );
   return (
     <>
-      <section className="browse">
+      <section className={`browse${comparedProperties.length >= 2 ? " has-comparison" : ""}`}>
         <div className="browse-container">
           {error && <Notice error>{error}</Notice>}
           {modalError && <Notice error>{modalError}</Notice>}
@@ -91,14 +115,15 @@ function BrowsePage({ user }) {
             <p className="empty browse-empty">Finding properties…</p>
           ) : (
             <div className="browse-results">
+              {comparisonNotice && (
+                <p className="compare-limit-notice" role="status">
+                  {comparisonNotice}
+                </p>
+              )}
               <div className="browse-list" aria-label="Property results">
                 {data.results.map((property) => {
                   const isOpening = openingPropertyId === property.id;
-                  const comparedCount = comparedUnits.filter(
-                    (unit) => unit.propertyId === property.id,
-                  ).length;
-                  const compareable =
-                    property.type === "House" || property.rooms > 0;
+                  const compareable = Number(property.rooms) > 0;
                   const location =
                     [property.address, property.city]
                       .filter(Boolean)
@@ -259,6 +284,25 @@ function BrowsePage({ user }) {
                           </span>
                           <span>{amenityLabel}</span>
                         </button>
+                        {compareable && (
+                          <button
+                            type="button"
+                            className={`btn btn-line btn-sm property-result-compare-select${comparedProperties.some((item) => item.id === property.id) ? " is-selected" : ""}`}
+                            onClick={() => togglePropertyComparison(property)}
+                            aria-pressed={comparedProperties.some(
+                              (item) => item.id === property.id,
+                            )}
+                            aria-label={
+                              comparedProperties.some((item) => item.id === property.id)
+                                ? `Remove ${property.name} from comparison`
+                                : `Compare ${property.name}`
+                            }
+                          >
+                            {comparedProperties.some((item) => item.id === property.id)
+                              ? "✓ Selected"
+                              : "Compare"}
+                          </button>
+                        )}
                       </div>
                       <div className="property-result-pricing">
                         <button
@@ -274,21 +318,6 @@ function BrowsePage({ user }) {
                         <p className="property-result-availability">
                           {availability}
                         </p>
-                        {compareable && (
-                          <button
-                            type="button"
-                            className="btn btn-line btn-sm property-result-compare"
-                            onClick={() => openProperty(property, "Prices")}
-                            disabled={isOpening}
-                            aria-label={`Compare rooms at ${property.name}`}
-                          >
-                            {isOpening
-                              ? "Opening…"
-                              : comparedCount
-                                ? `Compare rooms (${comparedCount})`
-                                : "Compare rooms"}
-                          </button>
-                        )}
                       </div>
                     </article>
                   );
@@ -318,6 +347,39 @@ function BrowsePage({ user }) {
           )}
         </div>
       </section>
+      {comparedProperties.length >= 2 && (
+        <aside
+          className={`property-compare-bar${existingRoomComparisonCount ? " has-room-comparison" : ""}`}
+          aria-label="Listing comparison"
+        >
+          <strong>{comparedProperties.length} listings selected</strong>
+          <div>
+            <button
+              type="button"
+              className="btn btn-line btn-sm"
+              onClick={() => {
+                setComparedProperties([]);
+                setComparisonNotice("");
+              }}
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              className="btn btn-accent btn-sm"
+              onClick={() => setComparisonModalOpen(true)}
+            >
+              Compare ({comparedProperties.length})
+            </button>
+          </div>
+        </aside>
+      )}
+      {comparisonModalOpen && (
+        <RoomComparisonModal
+          properties={comparedProperties}
+          onClose={() => setComparisonModalOpen(false)}
+        />
+      )}
       {activeProperty && (
         <GalleryModal
           key={`${activeProperty.id}-${modalTab}`}

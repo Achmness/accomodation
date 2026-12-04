@@ -450,6 +450,17 @@
   font-weight: 500;
 }
 
+.compare-budget-inputs input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.compare-budget-inputs input:not([readonly]):placeholder-shown {
+  border-style: dashed;
+  background: var(--color-bg-soft);
+  color: var(--color-text-muted);
+}
+
 .compare-budget-inputs input {
   width: 100%;
   padding: 0.4rem 0.5rem;
@@ -459,6 +470,13 @@
   color: var(--color-text);
   font: inherit;
   font-size: 0.82rem;
+}
+
+.compare-budget-inputs input[readonly] {
+  border-color: var(--color-border);
+  background: var(--color-soft);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
 }
 
 .compare-budget-inputs input:focus {
@@ -473,25 +491,29 @@
 }
 
 .compare-budget-summary > div {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: baseline;
-  justify-content: space-between;
   gap: 0.2rem 0.75rem;
   padding-top: 0.35rem;
   border-top: 1px dashed var(--color-border);
 }
 
 .compare-budget-summary dt {
+  min-width: 0;
   color: var(--color-text-muted);
   font-size: 0.75rem;
+  overflow-wrap: anywhere;
 }
 
 .compare-budget-summary dd {
+  min-width: 0;
+  margin: 0;
   color: var(--color-text);
   font-size: 0.82rem;
   font-weight: 600;
   text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .compare-budget-summary dd small {

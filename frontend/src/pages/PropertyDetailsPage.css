@@ -373,8 +373,18 @@
   white-space: nowrap;
 }
 
-.detail-compare-row {
-  margin-top: 0.9rem;
+.detail-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.detail-section-actions > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
 }
 
 .detail-photo-filters {

@@ -271,25 +271,6 @@ export default function ComparisonPage() {
     };
   }, [units, removeMany]);
 
-  useEffect(() => {
-    if (!rows.length) return;
-    setEstimates((current) => {
-      let changed = false;
-      const next = { ...current };
-      for (const row of rows) {
-        if (next[row.key]) continue;
-        next[row.key] = {
-          ...EMPTY_ESTIMATE,
-          rent: row.officialRent > 0 ? String(row.officialRent) : "",
-        };
-        changed = true;
-      }
-      if (!changed) return current;
-      writeEstimates(next);
-      return next;
-    });
-  }, [rows]);
-
   const sections = useMemo(
     () => [
       {
@@ -358,10 +339,7 @@ export default function ComparisonPage() {
   };
 
   const resetEstimate = (row) => {
-    const nextEstimate = {
-      ...EMPTY_ESTIMATE,
-      rent: row.officialRent > 0 ? String(row.officialRent) : "",
-    };
+    const nextEstimate = { ...EMPTY_ESTIMATE };
     setEstimates((current) => {
       const next = { ...current, [row.key]: nextEstimate };
       writeEstimates(next);
@@ -372,10 +350,7 @@ export default function ComparisonPage() {
   const resetAll = () => {
     const next = {};
     for (const row of rows) {
-      next[row.key] = {
-        ...EMPTY_ESTIMATE,
-        rent: row.officialRent > 0 ? String(row.officialRent) : "",
-      };
+      next[row.key] = { ...EMPTY_ESTIMATE };
     }
     setEstimates(next);
     writeEstimates(next);
@@ -574,7 +549,13 @@ export default function ComparisonPage() {
                 <div className="compare-budget-grid">
                   {rows.map((row) => {
                     const estimate = estimates[row.key] || EMPTY_ESTIMATE;
-                    const summary = summarizeBudget(budgetInput, estimate);
+                    const summary = summarizeBudget(budgetInput, {
+                      ...estimate,
+                      rent:
+                        row.officialRent > 0
+                          ? String(row.officialRent)
+                          : "",
+                    });
                     const additionalFields = BUDGET_FIELDS.length - 1;
                     const additionalLabel =
                       summary.additionalMissing === additionalFields
@@ -592,7 +573,7 @@ export default function ComparisonPage() {
                         key={row.key}
                       >
                         <header>
-                          <span>{row.property.name}</span>
+                          <span>Property: {row.property.name}</span>
                           <strong>{row.unitLabel}</strong>
                           <small>
                             Official rent: {row.rentLabel}
@@ -603,29 +584,32 @@ export default function ComparisonPage() {
                             <label key={field.key}>
                               <span>
                                 {field.label}
-                                {field.official && row.officialRent > 0 && (
-                                  <small>
-                                    Official {formatPrice(row.officialRent)}
-                                  </small>
-                                )}
                               </span>
                               <input
-                                type="number"
+                                type={field.official ? "text" : "number"}
                                 min="0"
                                 step="0.01"
                                 inputMode="decimal"
-                                value={estimate[field.key] ?? ""}
-                                onChange={(event) =>
-                                  updateEstimate(
-                                    row.key,
-                                    field.key,
-                                    event.target.value,
-                                  )
+                                value={
+                                  field.official
+                                    ? row.officialRent > 0
+                                      ? formatPrice(row.officialRent)
+                                      : ""
+                                    : estimate[field.key] ?? ""
                                 }
+                                onChange={
+                                  field.official
+                                    ? undefined
+                                    : (event) =>
+                                        updateEstimate(
+                                          row.key,
+                                          field.key,
+                                          event.target.value,
+                                        )
+                                }
+                                readOnly={field.official}
                                 placeholder={
-                                  field.official && row.officialRent > 0
-                                    ? `Official ${formatPrice(row.officialRent)}`
-                                    : "Not estimated"
+                                  field.official ? NOT_SPECIFIED : "Not estimated"
                                 }
                               />
                             </label>

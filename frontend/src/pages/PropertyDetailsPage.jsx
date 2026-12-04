@@ -10,7 +10,7 @@ import { formatPrice } from "../utils/app.js";
 import { recordRecentlyViewed } from "../utils/stays.js";
 import "./PropertyDetailsPage.css";
 import GalleryModal from "../components/property/GalleryModal.jsx";
-import CompareToggle from "../components/comparison/CompareToggle.jsx";
+import RoomComparisonModal from "../components/comparison/RoomComparisonModal.jsx";
 
 const availableSlotsLabel = (value) => {
   const count = Number(value);
@@ -45,6 +45,7 @@ function DetailPage({ user }) {
   const [noticeScope, setNoticeScope] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [roomComparisonOpen, setRoomComparisonOpen] = useState(false);
   const [galleryTab, setGalleryTab] = useState("Photos");
   const [galleryPhotosOnly, setGalleryPhotosOnly] = useState(false);
   const [mapPreviewOpen, setMapPreviewOpen] = useState(true);
@@ -351,55 +352,61 @@ function DetailPage({ user }) {
                             : "Room details"}
                     </h2>
                   </div>
-                  {property.type !== "House" && (
-                    selectedRoomData && !showAllRooms ? (
+                  <div className="detail-section-actions">
+                    {property.type !== "House" && (
+                      selectedRoomData && !showAllRooms ? (
+                        <button
+                          type="button"
+                          className="btn btn-line btn-sm detail-switch-room"
+                          onClick={() => setShowAllRooms(true)}
+                        >
+                          Switch room ({availableRoomTotal} available)
+                        </button>
+                      ) : (
+                        <p>
+                          {property.available} of {property.rooms}{" "}
+                          {property.type === "Apartment" ? "units" : "rooms"} available
+                        </p>
+                      )
+                    )}
+                    {property.room_list.length >= 2 && (
                       <button
                         type="button"
-                        className="btn btn-line btn-sm detail-switch-room"
-                        onClick={() => setShowAllRooms(true)}
+                        className="btn btn-line btn-sm"
+                        onClick={() => setRoomComparisonOpen(true)}
                       >
-                        Switch room ({availableRoomTotal} available)
+                        Compare rooms
                       </button>
-                    ) : (
-                      <p>
-                        {property.available} of {property.rooms}{" "}
-                        {property.type === "Apartment" ? "units" : "rooms"} available
-                      </p>
-                    )
-                  )}
+                    )}
+                  </div>
                 </div>
                 {property.type === "House" ? (
-                  <>
-                    <dl className="detail-facts">
-                      {Number(property.bedrooms) > 0 && (
-                        <div>
-                          <dt>Bedrooms</dt>
-                          <dd>{property.bedrooms}</dd>
-                        </div>
-                      )}
-                      {Number(property.bathrooms) > 0 && (
-                        <div>
-                          <dt>Bathrooms</dt>
-                          <dd>{property.bathrooms}</dd>
-                        </div>
-                      )}
+                  <dl className="detail-facts">
+                    {Number(property.bedrooms) > 0 && (
                       <div>
-                        <dt>Maximum occupants</dt>
-                        <dd>{property.max_occupants || "—"}</dd>
+                        <dt>Bedrooms</dt>
+                        <dd>{property.bedrooms}</dd>
                       </div>
+                    )}
+                    {Number(property.bathrooms) > 0 && (
                       <div>
-                        <dt>Availability</dt>
-                        <dd>
-                          <span className={`room-status ${property.available ? "available" : "occupied"}`}>
-                            {property.available ? "Available" : "Reserved"}
-                          </span>
-                        </dd>
+                        <dt>Bathrooms</dt>
+                        <dd>{property.bathrooms}</dd>
                       </div>
-                    </dl>
-                    <div className="detail-compare-row">
-                      <CompareToggle property={property} disabled={!property.available} />
+                    )}
+                    <div>
+                      <dt>Maximum occupants</dt>
+                      <dd>{property.max_occupants || "—"}</dd>
                     </div>
-                  </>
+                    <div>
+                      <dt>Availability</dt>
+                      <dd>
+                        <span className={`room-status ${property.available ? "available" : "occupied"}`}>
+                          {property.available ? "Available" : "Reserved"}
+                        </span>
+                      </dd>
+                    </div>
+                  </dl>
                 ) : selectedRoomData && !showAllRooms ? (
                   <article className="room-offer room-offer--selected">
                     <div className="room-offer-icon" aria-hidden="true">
@@ -434,11 +441,6 @@ function DetailPage({ user }) {
                     </div>
                     <div className="room-offer-actions">
                       <span className="room-selected-badge">Selected</span>
-                      <CompareToggle
-                        property={property}
-                        room={selectedRoomData}
-                        disabled={selectedRoomData.status !== "available"}
-                      />
                     </div>
                   </article>
                 ) : (
@@ -495,11 +497,6 @@ function DetailPage({ user }) {
                                   : "Request this room"}
                             </button>
                           )}
-                          <CompareToggle
-                            property={property}
-                            room={room}
-                            disabled={room.status !== "available"}
-                          />
                         </div>
                       </article>
                     ))}
@@ -860,6 +857,12 @@ function DetailPage({ user }) {
           </div>
         </div>
       </section>
+      {roomComparisonOpen && property.room_list.length >= 2 && (
+        <RoomComparisonModal
+          property={property}
+          onClose={() => setRoomComparisonOpen(false)}
+        />
+      )}
       {galleryOpen && <GalleryModal property={property} user={user} startTab={galleryTab} photosOnly={galleryPhotosOnly} onClose={() => setGalleryOpen(false)} onRequestRoom={isPreviewMode ? undefined : requestRoom} />}
       <SiteFooter />
     </>
