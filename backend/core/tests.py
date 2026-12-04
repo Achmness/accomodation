@@ -473,10 +473,10 @@ class StaybnbApiTests(TestCase):
             self.assertEqual([row.category for row in rows], ["room", "bathroom"])
             self.assertTrue(all(row.room_id == self.room.id for row in rows))
 
-    def test_room_photo_upload_rejects_files_over_five_megabytes(self):
+    def test_room_photo_upload_rejects_files_over_two_megabytes(self):
         oversized = SimpleUploadedFile(
             "too-big.png",
-            b"\x89PNG\r\n\x1a\n" + b"0" * (5 * 1024 * 1024),
+            b"\x89PNG\r\n\x1a\n" + b"0" * (2 * 1024 * 1024),
             content_type="image/png",
         )
         self.client.force_login(self.owner)
@@ -485,16 +485,31 @@ class StaybnbApiTests(TestCase):
             data={"room_id": str(self.room.id), "images": [oversized]},
         )
         self.assertEqual(response.status_code, 400, response.content)
-        self.assertIn("5 MB", response.json()["error"])
+        self.assertIn("2 MB", response.json()["error"])
         self.assertIn("too-big.png", response.json()["error"])
         self.assertFalse(
             PropertyImage.objects.filter(accommodation=self.accommodation).exists()
         )
 
-    def test_legacy_property_photo_upload_rejects_files_over_five_megabytes(self):
+    def test_room_photo_upload_accepts_files_at_exact_two_megabytes(self):
+        exact_limit = b"\x89PNG\r\n\x1a\n" + b"0" * (2 * 1024 * 1024 - 8)
+        upload = SimpleUploadedFile("exact-2mb.png", exact_limit, content_type="image/png")
+        self.client.force_login(self.owner)
+        with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            response = self.client.post(
+                f"/api/properties/{self.accommodation.id}/images/",
+                data={"room_id": str(self.room.id), "images": [upload]},
+            )
+            self.assertEqual(response.status_code, 201, response.content)
+            self.assertEqual(
+                PropertyImage.objects.filter(accommodation=self.accommodation, room=self.room).count(),
+                1,
+            )
+
+    def test_legacy_property_photo_upload_rejects_files_over_two_megabytes(self):
         oversized = SimpleUploadedFile(
             "legacy-big.png",
-            b"\x89PNG\r\n\x1a\n" + b"0" * (5 * 1024 * 1024),
+            b"\x89PNG\r\n\x1a\n" + b"0" * (2 * 1024 * 1024),
             content_type="image/png",
         )
         self.client.force_login(self.owner)
@@ -503,7 +518,7 @@ class StaybnbApiTests(TestCase):
             data={"images": [oversized]},
         )
         self.assertEqual(response.status_code, 400, response.content)
-        self.assertIn("5 MB", response.json()["error"])
+        self.assertIn("2 MB", response.json()["error"])
         self.assertFalse(
             PropertyImage.objects.filter(accommodation=self.accommodation).exists()
         )
@@ -1413,10 +1428,10 @@ class SeekerDashboardTests(TestCase):
         self.seeker.refresh_from_db()
         self.assertEqual(self.seeker.phone, "+63 917 000 0000")
 
-    def test_profile_photo_over_five_megabytes_is_rejected(self):
+    def test_profile_photo_over_two_megabytes_is_rejected(self):
         oversized = SimpleUploadedFile(
             "big-avatar.png",
-            b"\x89PNG\r\n\x1a\n" + b"0" * (5 * 1024 * 1024),
+            b"\x89PNG\r\n\x1a\n" + b"0" * (2 * 1024 * 1024),
             content_type="image/png",
         )
         self.client.force_login(self.seeker)
@@ -1430,7 +1445,7 @@ class SeekerDashboardTests(TestCase):
             },
         )
         self.assertEqual(response.status_code, 400, response.content)
-        self.assertIn("5 MB", response.json()["error"])
+        self.assertIn("2 MB", response.json()["error"])
         self.seeker.refresh_from_db()
         self.assertFalse(self.seeker.avatar)
 

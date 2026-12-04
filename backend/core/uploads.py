@@ -4,8 +4,8 @@ Keep these values in sync with frontend/src/utils/images.js so the browser and
 the API reject the same files.
 """
 
-MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
-MAX_IMAGE_SIZE_MB = 5
+MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024
+MAX_IMAGE_SIZE_MB = 2
 MAX_IMAGE_SIZE_ERROR = f"Each image must be {MAX_IMAGE_SIZE_MB} MB or smaller."
 ALLOWED_IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
 

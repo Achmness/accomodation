@@ -11,6 +11,7 @@ import {
 import {
   imageSizeErrorMessage,
   isImageWithinSizeLimit,
+  MAX_IMAGE_SIZE_MB,
   oversizedImages,
 } from "../../utils/images.js";
 
@@ -276,7 +277,7 @@ function PropertyEditor({
                   event.target.value = "";
                 }}
               />
-              <small>{photos.length ? `${photos.length} new photo(s) selected` : "Each photo can be up to 5 MB."}</small>
+              <small>{photos.length ? `${photos.length} new photo(s) selected` : `Each photo can be up to ${MAX_IMAGE_SIZE_MB} MB.`}</small>
             </label>
             {photoError && (
               <p className="form-error wide-field" role="alert">

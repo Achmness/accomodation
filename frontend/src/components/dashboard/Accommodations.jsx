@@ -4,11 +4,11 @@ import { Link } from "react-router-dom";
 import PropertyEditor from "../property/PropertyEditor.jsx";
 import StaffAccess from "./StaffAccess.jsx";
 import StatusBadge from "./StatusBadge.jsx";
-import { api } from "../../services/api.js";
 import { TYPES } from "../../utils/app.js";
 import {
   imageSizeErrorMessage,
   isImageWithinSizeLimit,
+  MAX_IMAGE_SIZE_MB,
   oversizedImages,
 } from "../../utils/images.js";
 
@@ -57,7 +57,6 @@ function PropertyManager({
   onDeleteRoom,
   onPhotoUpdate,
   onUploadPhotos,
-  onRefresh,
   onEditDetails,
   run,
   staffEmail,
@@ -67,20 +66,21 @@ function PropertyManager({
 }) {
   const canDetails = Boolean(property.permissions?.details);
   const canManage = Boolean(property.permissions?.manage);
-  const canLocation = Boolean(property.permissions?.location);
   const [propertyUploads, setPropertyUploads] = useState([]);
   const [propertyUploadOpen, setPropertyUploadOpen] = useState(false);
   const [propertyUploadStatus, setPropertyUploadStatus] = useState(null);
-  const [roomUploads, setRoomUploads] = useState({});
-  const [roomUploadStatus, setRoomUploadStatus] = useState({});
-  const [uploadingRoomId, setUploadingRoomId] = useState(null);
+  const [uploadTargetRoomId, setUploadTargetRoomId] = useState("");
   const [photoFilter, setPhotoFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
-  const roomUploadsRef = useRef({});
   const propertyUploadsRef = useRef([]);
   const propertyFileInputRef = useRef(null);
 
   const rooms = useMemo(() => property.room_list || [], [property.room_list]);
+  const selectedUploadRoom = useMemo(
+    () => rooms.find((room) => String(room.id) === String(uploadTargetRoomId)) || null,
+    [rooms, uploadTargetRoomId],
+  );
+  const effectiveUploadRoomId = selectedUploadRoom ? String(selectedUploadRoom.id) : "";
   const roomLabels = useMemo(
     () => Object.fromEntries(rooms.map((room) => [room.id, room.label])),
     [rooms],
@@ -97,36 +97,23 @@ function PropertyManager({
   }, [categoryFilter, photoFilter, property.images]);
 
   useEffect(() => {
-    roomUploadsRef.current = roomUploads;
-  }, [roomUploads]);
-
-  useEffect(() => {
     propertyUploadsRef.current = propertyUploads;
   }, [propertyUploads]);
 
   useEffect(() => {
-    setRoomUploads((old) => {
-      Object.values(old)
-        .flat()
-        .forEach((item) => URL.revokeObjectURL(item.preview));
-      return {};
-    });
-    setRoomUploadStatus({});
     setPropertyUploads((old) => {
       old.forEach((item) => URL.revokeObjectURL(item.preview));
       return [];
     });
     setPropertyUploadOpen(false);
     setPropertyUploadStatus(null);
+    setUploadTargetRoomId("");
     setPhotoFilter("all");
     setCategoryFilter("all");
   }, [property.id]);
 
   useEffect(
     () => () => {
-      Object.values(roomUploadsRef.current)
-        .flat()
-        .forEach((item) => URL.revokeObjectURL(item.preview));
       propertyUploadsRef.current.forEach((item) => URL.revokeObjectURL(item.preview));
     },
     [],
@@ -137,6 +124,7 @@ function PropertyManager({
     const images = files.filter((file) => ACCEPTED_IMAGE_TYPES.includes(file.type));
     const tooLarge = oversizedImages(images);
     const allowed = images.filter(isImageWithinSizeLimit);
+    const defaultCategory = effectiveUploadRoomId ? "room" : "general";
     if (allowed.length) {
       setPropertyUploads((old) => [
         ...old,
@@ -144,7 +132,7 @@ function PropertyManager({
           id: `${file.name}-${file.size}-${file.lastModified}-${Date.now()}-${index}`,
           file,
           caption: "",
-          category: "general",
+          category: defaultCategory,
           preview: URL.createObjectURL(file),
         })),
       ]);
@@ -157,6 +145,15 @@ function PropertyManager({
     setPropertyUploadStatus(
       messages.length ? { error: true, message: messages.join(" ") } : null,
     );
+  };
+
+  const handleUploadTargetChange = (nextRoomId) => {
+    setUploadTargetRoomId(nextRoomId);
+    const nextDefault = nextRoomId ? "room" : "general";
+    const previousDefault = nextRoomId ? "general" : "room";
+    setPropertyUploads((old) => old.map((item) => (
+      item.category === previousDefault ? { ...item, category: nextDefault } : item
+    )));
   };
 
   const updatePropertyFile = (fileId, patch) => {
@@ -173,54 +170,12 @@ function PropertyManager({
     });
   };
 
-  const addRoomFiles = (roomId, fileList) => {
-    const files = Array.from(fileList || []);
-    if (!files.length) return;
-    const images = files.filter((file) => ACCEPTED_IMAGE_TYPES.includes(file.type));
-    const tooLarge = oversizedImages(images);
-    const allowed = images.filter(isImageWithinSizeLimit);
-    if (allowed.length) {
-      setRoomUploads((old) => ({
-        ...old,
-        [roomId]: [
-          ...(old[roomId] || []),
-          ...allowed.map((file, index) => ({
-            id: `${file.name}-${file.size}-${file.lastModified}-${Date.now()}-${index}`,
-            file,
-            caption: "",
-            category: "room",
-            preview: URL.createObjectURL(file),
-          })),
-        ],
-      }));
-    }
-    const messages = [];
-    if (tooLarge.length) messages.push(imageSizeErrorMessage(tooLarge));
-    if (images.length < files.length) {
-      messages.push("Choose JPG, PNG, or WEBP photos.");
-    }
-    setRoomUploadStatus((old) => ({
-      ...old,
-      [roomId]: messages.length ? { error: true, message: messages.join(" ") } : null,
-    }));
-  };
-
-  const removeRoomFile = (roomId, fileId) => {
-    setRoomUploads((old) => {
-      const queue = old[roomId] || [];
-      const target = queue.find((item) => item.id === fileId);
-      if (target) URL.revokeObjectURL(target.preview);
-      return { ...old, [roomId]: queue.filter((item) => item.id !== fileId) };
-    });
-  };
-
-  const updateRoomFile = (roomId, fileId, patch) => {
-    setRoomUploads((old) => ({
-      ...old,
-      [roomId]: (old[roomId] || []).map((item) =>
-        item.id === fileId ? { ...item, ...patch } : item,
-      ),
-    }));
+  const closePhotoUploadPanel = () => {
+    propertyUploads.forEach((item) => URL.revokeObjectURL(item.preview));
+    setPropertyUploads([]);
+    if (propertyFileInputRef.current) propertyFileInputRef.current.value = "";
+    setPropertyUploadStatus(null);
+    setPropertyUploadOpen(false);
   };
 
   const saveRoom = async (event) => {
@@ -258,6 +213,9 @@ function PropertyManager({
       return;
     }
     const form = new FormData();
+    if (effectiveUploadRoomId) {
+      form.set("room_id", effectiveUploadRoomId);
+    }
     propertyUploads.forEach((item) => {
       form.append("images", item.file);
       form.append("captions", item.caption);
@@ -265,68 +223,22 @@ function PropertyManager({
     });
     const ok = await onUploadPhotos(property.id, form);
     if (ok) {
+      const targetLabel = selectedUploadRoom?.label;
       propertyUploads.forEach((item) => URL.revokeObjectURL(item.preview));
       setPropertyUploads([]);
       if (propertyFileInputRef.current) propertyFileInputRef.current.value = "";
       setPropertyUploadOpen(false);
-      setPropertyUploadStatus({ error: false, message: "Property photos uploaded." });
+      if (photoFilter !== "all") {
+        setPhotoFilter(effectiveUploadRoomId ? `room-${effectiveUploadRoomId}` : "property");
+      }
+      setPropertyUploadStatus({
+        error: false,
+        message: targetLabel
+          ? `Photos uploaded to ${targetLabel}.`
+          : "Property photos uploaded.",
+      });
     } else {
       setPropertyUploadStatus({ error: true, message: "Photo upload failed. Review the dashboard message and try again." });
-    }
-  };
-
-  const submitRoomPhotos = async (event, room) => {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    const queue = roomUploads[room.id] || [];
-    if (!queue.length) {
-      setRoomUploadStatus((old) => ({
-        ...old,
-        [room.id]: { error: true, message: "Choose at least one photo first." },
-      }));
-      return;
-    }
-    const tooLarge = queue.filter((item) => !isImageWithinSizeLimit(item.file));
-    if (tooLarge.length) {
-      setRoomUploadStatus((old) => ({
-        ...old,
-        [room.id]: {
-          error: true,
-          message: imageSizeErrorMessage(tooLarge.map((item) => item.file)),
-        },
-      }));
-      return;
-    }
-    const form = new FormData();
-    form.set("room_id", room.id);
-    queue.forEach((item) => {
-      form.append("images", item.file);
-      form.append("captions", item.caption);
-      form.append("categories", item.category);
-    });
-    setUploadingRoomId(room.id);
-    setRoomUploadStatus((old) => ({ ...old, [room.id]: null }));
-    try {
-      await api(`/api/properties/${property.id}/images/`, { method: "POST", body: form });
-      queue.forEach((item) => URL.revokeObjectURL(item.preview));
-      setRoomUploads((old) => ({ ...old, [room.id]: [] }));
-      const input = formElement?.querySelector('input[type="file"]');
-      if (input) input.value = "";
-      setRoomUploadStatus((old) => ({
-        ...old,
-        [room.id]: {
-          error: false,
-          message: `Uploaded ${queue.length} photo${queue.length === 1 ? "" : "s"} to ${room.label}.`,
-        },
-      }));
-      await onRefresh?.();
-    } catch (error) {
-      setRoomUploadStatus((old) => ({
-        ...old,
-        [room.id]: { error: true, message: error.message || "Photo upload failed." },
-      }));
-    } finally {
-      setUploadingRoomId(null);
     }
   };
 
@@ -342,11 +254,6 @@ function PropertyManager({
           </p>
         </div>
         <div className="acc-manager-head-actions">
-          {canDetails || canLocation ? (
-            <button type="button" className="btn btn-line btn-sm" onClick={onEditDetails}>
-              Edit property
-            </button>
-          ) : null}
           <button
             type="button"
             className="dash-modal-close"
@@ -538,102 +445,6 @@ function PropertyManager({
                           )}
                         </div>
                       </div>
-                      {canDetails && (
-                        <form
-                          className="room-photo-upload acc-room-photo"
-                          onSubmit={(event) => submitRoomPhotos(event, room)}
-                        >
-                          <div className="acc-room-upload-bar">
-                            <label className="acc-room-file-picker">
-                              <span>Choose files</span>
-                              <input
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                multiple
-                                onChange={(event) => {
-                                  addRoomFiles(room.id, event.target.files);
-                                  event.target.value = "";
-                                }}
-                              />
-                            </label>
-                            <span className="acc-room-upload-count">
-                              {(roomUploads[room.id] || []).length
-                                ? `${(roomUploads[room.id] || []).length} file${
-                                    (roomUploads[room.id] || []).length === 1 ? "" : "s"
-                                  } selected`
-                                : "No files selected"}
-                            </span>
-                            <button
-                              className="btn btn-line btn-sm"
-                              disabled={busy || uploadingRoomId === room.id}
-                            >
-                              {uploadingRoomId === room.id ? "Uploading…" : "Upload room photos"}
-                            </button>
-                          </div>
-                          {(roomUploads[room.id] || []).length > 0 && (
-                            <div className="acc-room-file-list">
-                              {(roomUploads[room.id] || []).map((item) => (
-                                <div className="acc-room-file" key={item.id}>
-                                  <div className="acc-room-file-preview">
-                                    <img src={item.preview} alt="" />
-                                  </div>
-                                  <div className="acc-room-file-body">
-                                    <span className="acc-room-file-name" title={item.file.name}>
-                                      {item.file.name}
-                                    </span>
-                                    <div className="acc-room-file-fields">
-                                      <input
-                                        value={item.caption}
-                                        maxLength="160"
-                                        placeholder="Caption (optional)"
-                                        aria-label={`Caption for ${item.file.name}`}
-                                        onChange={(event) =>
-                                          updateRoomFile(room.id, item.id, {
-                                            caption: event.target.value,
-                                          })
-                                        }
-                                      />
-                                      <select
-                                        value={item.category}
-                                        aria-label={`Category for ${item.file.name}`}
-                                        onChange={(event) =>
-                                          updateRoomFile(room.id, item.id, {
-                                            category: event.target.value,
-                                          })
-                                        }
-                                      >
-                                        {PHOTO_CATEGORIES.map(([value, label]) => (
-                                          <option key={value} value={value}>
-                                            {label}
-                                          </option>
-                                        ))}
-                                      </select>
-                                    </div>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    className="acc-room-file-remove"
-                                    aria-label={`Remove ${item.file.name}`}
-                                    onClick={() => removeRoomFile(room.id, item.id)}
-                                  >
-                                    ×
-                                  </button>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                          {roomUploadStatus[room.id] && (
-                            <p
-                              className={`acc-upload-status ${
-                                roomUploadStatus[room.id].error ? "is-error" : "is-success"
-                              }`}
-                              role="status"
-                            >
-                              {roomUploadStatus[room.id].message}
-                            </p>
-                          )}
-                        </form>
-                      )}
                     </>
                   )}
                 </article>
@@ -764,11 +575,21 @@ function PropertyManager({
                   className="btn btn-accent btn-sm acc-photo-upload-toggle"
                   aria-expanded={propertyUploadOpen}
                   onClick={() => {
-                    setPropertyUploadOpen((open) => !open);
+                    if (propertyUploadOpen) {
+                      closePhotoUploadPanel();
+                      return;
+                    }
+                    if (photoFilter.startsWith("room-")) {
+                      const filteredRoomId = photoFilter.slice(5);
+                      if (rooms.some((room) => String(room.id) === filteredRoomId)) {
+                        handleUploadTargetChange(filteredRoomId);
+                      }
+                    }
                     setPropertyUploadStatus(null);
+                    setPropertyUploadOpen(true);
                   }}
                 >
-                  Upload property photos
+                  Upload photos
                 </button>
               )}
             </div>
@@ -778,11 +599,34 @@ function PropertyManager({
             <form className="acc-photo-upload-panel" onSubmit={submitPhotos}>
               <div className="acc-photo-upload-panel-head">
                 <div>
-                  <strong>Property photos</strong>
-                  <small>These images belong to the whole property. Each file starts in General.</small>
+                  <strong>
+                    {selectedUploadRoom ? `Room photos · ${selectedUploadRoom.label}` : "Property photos"}
+                  </strong>
+                  <small>
+                    {selectedUploadRoom
+                      ? "These images will belong to the selected room. Each file starts in Room."
+                      : "These images belong to the whole property. Each file starts in General."}
+                  </small>
                 </div>
-                <span className="acc-photo-scope">Property</span>
+                <span className="acc-photo-scope">
+                  {selectedUploadRoom ? selectedUploadRoom.label : "Property"}
+                </span>
               </div>
+              <label className="acc-photo-target">
+                Upload to
+                <select
+                  value={effectiveUploadRoomId}
+                  aria-label="Assign uploaded photos to"
+                  onChange={(event) => handleUploadTargetChange(event.target.value)}
+                >
+                  <option value="">Whole property (general)</option>
+                  {rooms.map((room) => (
+                    <option key={room.id} value={String(room.id)}>
+                      {room.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label className="acc-photo-files">
                 Choose files
                 <input
@@ -837,10 +681,20 @@ function PropertyManager({
                 </div>
               )}
               <div className="acc-photo-upload-panel-footer">
-                <small>JPG, PNG or WEBP · up to 5 MB per photo</small>
-                <button className="btn btn-accent btn-sm" disabled={busy || !propertyUploads.length}>
-                  {busy ? "Uploading…" : "Upload photos"}
-                </button>
+                <small>JPG, PNG or WEBP · up to {MAX_IMAGE_SIZE_MB} MB per photo</small>
+                <div className="acc-photo-upload-panel-actions">
+                  <button
+                    type="button"
+                    className="btn btn-line btn-sm"
+                    disabled={busy}
+                    onClick={closePhotoUploadPanel}
+                  >
+                    Cancel
+                  </button>
+                  <button className="btn btn-accent btn-sm" disabled={busy || !propertyUploads.length}>
+                    {busy ? "Uploading…" : "Upload photos"}
+                  </button>
+                </div>
               </div>
             </form>
           )}
@@ -995,7 +849,6 @@ function Accommodations({
   onUpdateRoom,
   onAddRoom,
   onDeleteRoom,
-  onRefresh,
 }) {
   const properties = dashboard.accommodations || [];
   const [query, setQuery] = useState("");
@@ -1173,7 +1026,6 @@ function Accommodations({
               onDeleteRoom={onDeleteRoom}
               onPhotoUpdate={onPhotoUpdate}
               onUploadPhotos={onUploadPhotos}
-              onRefresh={onRefresh}
               onEditDetails={() => setEditor(selected)}
               run={run}
               staffEmail={staffEmail}

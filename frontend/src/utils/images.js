@@ -1,7 +1,7 @@
 // Shared per-image upload limit. Mirrors MAX_IMAGE_SIZE_BYTES in
 // backend/core/uploads.py so the browser and API reject the same files.
-export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
-export const MAX_IMAGE_SIZE_MB = 5;
+export const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024;
+export const MAX_IMAGE_SIZE_MB = 2;
 
 export const IMAGE_SIZE_ERROR = `Each image must be ${MAX_IMAGE_SIZE_MB} MB or smaller.`;
 

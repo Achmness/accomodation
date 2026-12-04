@@ -466,23 +466,6 @@ form.inline select {
   }
 }
 
-.room-photo-upload {
-  display:flex;
-  align-items:center;
-  flex-wrap:wrap;
-  gap:.4rem;
-}
-
-.room-photo-upload input[type=file] {
-  max-width:220px;
-}
-
-@media(max-width:760px) {
-  .room-photo-upload {
-    grid-column:1/-1;
-  }
-}
-
 /* Shared status badges, modals and dashboard content. */
 
 .status-badge {

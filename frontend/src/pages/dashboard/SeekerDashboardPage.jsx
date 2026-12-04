@@ -13,6 +13,7 @@ import { firstName, formatPrice, initials } from "../../utils/app.js";
 import {
   imageSizeErrorMessage,
   isImageWithinSizeLimit,
+  MAX_IMAGE_SIZE_MB,
 } from "../../utils/images.js";
 import { SEEKER_TABS } from "../../utils/dashboardNavigation.js";
 import useComparison from "../../hooks/useComparison.js";
@@ -620,7 +621,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                 <Avatar user={previewUser} large />
                 <div>
                   <strong>Profile photo</strong>
-                  <small>PNG, JPG, WEBP, or GIF. Up to 5 MB.</small>
+                  <small>PNG, JPG, WEBP, or GIF. Up to {MAX_IMAGE_SIZE_MB} MB.</small>
                   {avatarError && (
                     <small className="seeker-field-error" role="alert">
                       {avatarError}

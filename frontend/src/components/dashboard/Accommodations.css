@@ -395,8 +395,13 @@
   font-size: 0.82rem;
 }
 
+.acc-manager-head > div:first-child {
+  min-width: 0;
+}
+
 .acc-manager-head-actions {
   display: flex;
+  flex: 0 0 auto;
   flex-wrap: wrap;
   gap: 0.5rem;
 }
@@ -538,84 +543,7 @@
 .acc-house-facts h3 { margin: 0 0 0.45rem; }
 .acc-house-facts p { margin: 0.35rem 0; color: var(--muted); }
 
-.acc-room-photo {
-  grid-column: 1 / -1;
-  width: 100%;
-  padding-top: 0.65rem;
-  border-top: 1px dashed var(--line);
-}
-
-.acc-room-photo input[type="file"] {
-  max-width: 220px;
-}
-
-.acc-room-upload-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.625rem;
-}
-
-.acc-room-file-picker {
-  position: relative;
-  display: inline-flex;
-  overflow: hidden;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 38px;
-  padding: 0.45rem 0.85rem;
-  border: 1px solid #e2d7c7;
-  border-radius: 9999px;
-  background: #fbf7f2;
-  color: #2c2118;
-  font-size: 0.78rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.acc-room-file-picker:hover {
-  border-color: #b0683b;
-  background: #efe7da;
-}
-
-.acc-room-file-picker:focus-within {
-  border-color: #b0683b;
-  box-shadow: 0 0 0 3px rgba(176, 104, 59, 0.18);
-}
-
-.acc-room-file-picker span {
-  white-space: nowrap;
-}
-
-.acc-room-photo .acc-room-file-picker input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.acc-room-upload-count {
-  color: var(--muted);
-  font-size: 0.78rem;
-  white-space: nowrap;
-}
-
-.acc-room-upload-bar .btn {
-  min-height: 38px;
-  margin-left: auto;
-  padding: 0.35rem 0.8rem;
-  border-radius: 9999px;
-  background: #b0683b;
-  color: #fff;
-  font-size: 0.76rem;
-}
-
-.acc-room-upload-bar .btn:hover,
-.acc-photo-upload-panel-footer .btn:hover,
+.acc-photo-upload-panel-footer .btn-accent:hover,
 .acc-photo-toolbar-actions .acc-photo-upload-toggle:hover {
   background: #2c2118;
   color: #fff;
@@ -879,12 +807,33 @@
   font-size: 0.75rem;
 }
 
+.acc-photo-upload-panel > .acc-photo-target,
 .acc-photo-upload-panel > .acc-photo-files {
   display: grid;
   gap: 0.35rem;
   color: #2c2118;
   font-size: 0.75rem;
   font-weight: 600;
+}
+
+.acc-photo-target select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #e2d7c7;
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.acc-photo-target select:focus {
+  border-color: var(--color-accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
 .acc-photo-upload-panel input[type="file"] {
@@ -923,12 +872,34 @@
   gap: 0.5rem;
 }
 
+.acc-photo-upload-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
 .acc-photo-upload-panel-footer .btn {
   min-height: 38px;
   border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.acc-photo-upload-panel-footer .btn-line {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--ink);
+}
+
+.acc-photo-upload-panel-footer .btn-line:hover {
+  border-color: var(--color-accent);
+  background: #efe7da;
+}
+
+.acc-photo-upload-panel-footer .btn-accent {
   background: #b0683b;
   color: #fff;
-  white-space: nowrap;
 }
 
 .acc-photo-toolbar-actions .acc-photo-upload-toggle {
@@ -1140,13 +1111,6 @@
   .acc-manager-card {
     max-height: calc(100vh - 2rem);
   }
-  .acc-manager-head {
-    flex-direction: column;
-  }
-  .acc-manager-head-actions {
-    width: 100%;
-    align-items: center;
-  }
   .acc-room-edit {
     grid-template-columns: 1fr;
   }
@@ -1188,10 +1152,6 @@
   }
   .acc-panel-body {
     padding: 1rem;
-  }
-  .acc-room-upload-bar .btn {
-    width: 100%;
-    margin-left: 0;
   }
   .acc-room-file {
     grid-template-columns: 36px minmax(0, 1fr) auto;
