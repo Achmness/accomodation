@@ -174,12 +174,12 @@ function DashboardPage({ user, onLogout }) {
       "Room deleted.",
     );
 
-  const confirmCash = (paymentId) =>
+  const confirmCash = (paymentId, settlement) =>
     run(
       () =>
         api(`/api/payments/${paymentId}/cash-confirm/`, {
           method: "POST",
-          body: {},
+          body: settlement,
         }),
       "Cash payment confirmed.",
     );

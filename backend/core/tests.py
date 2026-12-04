@@ -378,7 +378,7 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(payment.amount_due, booking.rental_total_amount)
         self.assertEqual(payment.due_date, start - timedelta(days=1))
 
-    def test_move_in_payment_is_full_rent_and_blocks_late_payment(self):
+    def test_move_in_payment_is_full_rent_and_allows_late_cash_report_only(self):
         booking = Booking.objects.create(
             accommodation=self.accommodation, room=self.room, seeker=self.seeker,
             move_in=date.today() + timedelta(days=5), rental_total_amount=Decimal("1500"),
@@ -403,9 +403,12 @@ class StaybnbApiTests(TestCase):
             move_in=date.today() - timedelta(days=1), rental_total_amount=Decimal("500"),
             status="approved",
         )
-        rejected = self.post_json(f"/api/payments/bookings/{late.id}/cash/", {})
-        self.assertEqual(rejected.status_code, 409)
-        self.assertIn("move-in date has passed", rejected.json()["error"])
+        online_rejected = self.post_json(f"/api/payments/bookings/{late.id}/xendit/", {})
+        self.assertEqual(online_rejected.status_code, 409)
+        self.assertIn("Payment overdue", online_rejected.json()["error"])
+        cash_reported = self.post_json(f"/api/payments/bookings/{late.id}/cash/", {})
+        self.assertEqual(cash_reported.status_code, 201, cash_reported.content)
+        self.assertEqual(Payment.objects.get(booking=late).status, "pending")
 
     def test_payments_list_backfills_a_missing_move_in_payment(self):
         booking = Booking.objects.create(
@@ -657,7 +660,10 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(denied.status_code, 403)
         assignment = StaffAssignment.objects.get(staff=self.staff, accommodation=self.accommodation)
         StaffPermission.objects.create(assignment=assignment, code="confirm_cash_payments")
-        accepted = self.post_json(f"/api/payments/{payment.id}/cash-confirm/", {})
+        accepted = self.post_json(f"/api/payments/{payment.id}/cash-confirm/", {
+            "amount_received": "500.00",
+            "payment_date": date.today().isoformat(),
+        })
         self.assertEqual(accepted.status_code, 200, accepted.content)
         payment.refresh_from_db()
         schedule.refresh_from_db()
@@ -665,6 +671,140 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(schedule.status, "paid")
         self.assertEqual(payment.verified_by_id, self.staff.id)
         self.assertTrue(PaymentReceipt.objects.filter(payment=payment).exists())
+
+    def test_move_in_payment_becomes_overdue_only_after_its_due_date(self):
+        booking = Booking.objects.create(
+            accommodation=self.accommodation,
+            room=self.room,
+            seeker=self.seeker,
+            move_in=date(2026, 12, 4),
+            rental_end=date(2027, 12, 4),
+            rental_total_amount=Decimal("500"),
+            status="approved",
+        )
+        self.room.status = "occupied"
+        self.room.save(update_fields=["status"])
+        schedule = PaymentSchedule.objects.create(
+            booking=booking,
+            amount_due=Decimal("500"),
+            due_date=date(2026, 12, 3),
+        )
+        self.client.force_login(self.seeker)
+
+        expectations = (
+            (date(2026, 12, 2), "unpaid", "pending"),
+            (date(2026, 12, 3), "due", "pending"),
+            (date(2026, 12, 4), "overdue", "overdue"),
+        )
+        for today, payment_status, schedule_status in expectations:
+            with patch("django.utils.timezone.localdate", return_value=today):
+                response = self.client.get("/api/payments/")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["bookings"][0]["payment_status"], payment_status)
+            schedule.refresh_from_db()
+            self.assertEqual(schedule.status, schedule_status)
+
+        self.assertEqual(response.json()["bookings"][0]["can_pay"], True)
+        booking.refresh_from_db()
+        self.room.refresh_from_db()
+        self.assertEqual(booking.status, "approved")
+        self.assertEqual(self.room.status, "occupied")
+
+    def test_overdue_cash_settlement_updates_balances_and_audit_trail(self):
+        today = date(2026, 12, 5)
+        payment_date = date(2026, 12, 4)
+        booking = Booking.objects.create(
+            accommodation=self.accommodation,
+            room=self.room,
+            seeker=self.seeker,
+            move_in=date(2026, 12, 4),
+            rental_end=date(2027, 12, 4),
+            rental_total_amount=Decimal("500"),
+            status="approved",
+        )
+        self.room.status = "occupied"
+        self.room.save(update_fields=["status"])
+        schedule = PaymentSchedule.objects.create(
+            booking=booking,
+            amount_due=Decimal("500"),
+            due_date=date(2026, 12, 3),
+        )
+
+        with patch("django.utils.timezone.localdate", return_value=today):
+            self.client.force_login(self.seeker)
+            created = self.post_json(f"/api/payments/bookings/{booking.id}/cash/", {})
+            self.assertEqual(created.status_code, 201, created.content)
+            payment = Payment.objects.get(schedule=schedule)
+            self.assertEqual(payment.status, "pending")
+            self.assertFalse(PaymentReceipt.objects.filter(payment=payment).exists())
+
+            self.client.force_login(self.seeker)
+            seeker_data = self.client.get("/api/payments/").json()
+            self.assertEqual(seeker_data["bookings"][0]["payment_status"], "overdue")
+            self.assertEqual(seeker_data["payments"][0]["due_status"], "overdue")
+            self.assertEqual(seeker_data["payments"][0]["balance"], "500.00")
+
+            self.client.force_login(self.owner)
+            team_response = self.client.get("/api/dashboard/payments/")
+            self.assertEqual(team_response.status_code, 200)
+            team_data = team_response.json()
+            self.assertEqual(team_data["totals"]["overdue_amount"], "500.00")
+            self.assertEqual(len(team_data["overdue_schedules"]), 1)
+
+            missing_details = self.post_json(f"/api/payments/{payment.id}/cash-confirm/", {})
+            self.assertEqual(missing_details.status_code, 400)
+            partial = self.post_json(f"/api/payments/{payment.id}/cash-confirm/", {
+                "amount_received": "499.00",
+                "payment_date": payment_date.isoformat(),
+            })
+            self.assertEqual(partial.status_code, 409)
+            payment.refresh_from_db()
+            self.assertEqual(payment.status, "pending")
+
+            confirmed = self.post_json(f"/api/payments/{payment.id}/cash-confirm/", {
+                "amount_received": "500.00",
+                "payment_date": payment_date.isoformat(),
+            })
+            self.assertEqual(confirmed.status_code, 200, confirmed.content)
+            payment.refresh_from_db()
+            schedule.refresh_from_db()
+            booking.refresh_from_db()
+            self.room.refresh_from_db()
+            self.assertEqual(payment.status, "paid")
+            self.assertEqual(payment.amount, Decimal("500.00"))
+            self.assertEqual(payment.verified_by_id, self.owner.id)
+            self.assertEqual(timezone.localtime(payment.paid_at).date(), payment_date)
+            self.assertEqual(schedule.status, "paid")
+            self.assertEqual(schedule.paid_at, payment.paid_at)
+            self.assertEqual(booking.status, "approved")
+            self.assertEqual(self.room.status, "occupied")
+            self.assertEqual(PaymentReceipt.objects.filter(payment=payment).count(), 1)
+
+            repeated = self.post_json(f"/api/payments/{payment.id}/cash-confirm/", {
+                "amount_received": "500.00",
+                "payment_date": payment_date.isoformat(),
+            })
+            self.assertEqual(repeated.status_code, 200, repeated.content)
+            self.assertEqual(PaymentReceipt.objects.filter(payment=payment).count(), 1)
+
+            self.client.force_login(self.seeker)
+            seeker_data = self.client.get("/api/payments/").json()
+            self.assertEqual(seeker_data["bookings"][0]["payment_status"], "paid")
+            self.assertFalse(seeker_data["bookings"][0]["can_pay"])
+            self.assertEqual(seeker_data["payments"][0]["status"], "paid")
+            self.assertEqual(seeker_data["payments"][0]["due_status"], "paid")
+            self.assertEqual(seeker_data["payments"][0]["balance"], "0.00")
+            self.assertEqual(seeker_data["payments"][0]["paid_date"], payment_date.isoformat())
+            self.assertEqual(seeker_data["payments"][0]["verified_by"], self.owner.name)
+
+            self.client.force_login(self.owner)
+            team_data = self.client.get("/api/dashboard/payments/").json()
+            self.assertEqual(Decimal(team_data["totals"]["overdue_amount"]), Decimal("0"))
+            self.assertEqual(team_data["totals"]["overdue"], 0)
+            self.assertEqual(team_data["counts"]["overdue"], 0)
+            self.assertEqual(team_data["counts"]["paid"], 1)
+            self.assertEqual(Decimal(team_data["totals"]["collected"]), Decimal("500.00"))
+            self.assertEqual(team_data["overdue_schedules"], [])
 
     def _maya_webhook_request(self, payload, private_key, nonce="test-nonce"):
         from core.feature_views import _maya_flatten
@@ -1059,7 +1199,10 @@ class StaybnbApiTests(TestCase):
         payment = Payment.objects.get(schedule=schedule)
         self.assertEqual(payment.status, "pending")
         self.client.force_login(self.owner)
-        confirmed = self.post_json(f"/api/payments/{payment.id}/cash-confirm/", {})
+        confirmed = self.post_json(f"/api/payments/{payment.id}/cash-confirm/", {
+            "amount_received": "500.00",
+            "payment_date": date.today().isoformat(),
+        })
         self.assertEqual(confirmed.status_code, 200, confirmed.content)
         payment.refresh_from_db()
         self.assertEqual(payment.status, "paid")

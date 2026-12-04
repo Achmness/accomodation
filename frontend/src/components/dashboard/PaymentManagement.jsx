@@ -13,7 +13,19 @@ const TABS = [
 
 const money = (value) => `₱${Number(value || 0).toLocaleString()}`;
 const dateOnly = (value) => (value ? String(value).slice(0, 10) : "—");
-const transactionDate = (payment) => dateOnly(payment.paid_at || payment.created_at);
+const manilaDate = (value) => {
+  if (!value) return "—";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(value));
+  const part = (type) => parts.find((item) => item.type === type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+};
+const transactionDate = (payment) =>
+  payment.paid_date || (payment.paid_at ? manilaDate(payment.paid_at) : dateOnly(payment.created_at));
 
 function SummaryCard({ label, value, hint, tone = "neutral" }) {
   return (
@@ -34,15 +46,22 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
   const [sort, setSort] = useState("newest");
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState(null);
+  const [cashConfirmation, setCashConfirmation] = useState(null);
+  const [cashAmountReceived, setCashAmountReceived] = useState("");
+  const [cashPaymentDate, setCashPaymentDate] = useState(() => manilaDate(new Date()));
+  const [cashError, setCashError] = useState("");
 
   useEffect(() => {
-    if (!detail) return undefined;
+    if (!detail && !cashConfirmation) return undefined;
     const closeOnEscape = (event) => {
-      if (event.key === "Escape") setDetail(null);
+      if (event.key === "Escape") {
+        setDetail(null);
+        setCashConfirmation(null);
+      }
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [detail]);
+  }, [detail, cashConfirmation]);
 
   useEffect(() => {
     setPage(1);
@@ -83,12 +102,28 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
   const safePage = Math.min(page, totalPages);
   const visible = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-  const confirmCash = async (payment) => {
-    if (!window.confirm(`Confirm that ${money(payment.amount)} in cash was received from ${payment.tenant}?`)) {
-      return;
+  const openCashConfirmation = (payment) => {
+    setCashError("");
+    setCashAmountReceived("");
+    setCashPaymentDate(manilaDate(new Date()));
+    setDetail(null);
+    setCashConfirmation(payment);
+  };
+
+  const submitCashConfirmation = async (event) => {
+    event.preventDefault();
+    if (!cashConfirmation) return;
+    setCashError("");
+    const ok = await onConfirm(cashConfirmation.id, {
+      amount_received: cashAmountReceived,
+      payment_date: cashPaymentDate,
+    });
+    if (ok) {
+      setCashConfirmation(null);
+      setDetail(null);
+    } else {
+      setCashError("Confirmation failed. Review the dashboard notice and try again.");
     }
-    const ok = await onConfirm(payment.id);
-    if (ok) setDetail(null);
   };
 
   if (!data) {
@@ -135,7 +170,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
           <div>
             <h2 className="h-sm">Payment transactions</h2>
             <p className="muted">
-              Statuses come from verified cash confirmations and Xendit payment notifications.
+              Cash is settled by authorized confirmation; online payments require verified provider checks.
             </p>
           </div>
           <div className="pay-actions">
@@ -260,7 +295,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                               type="button"
                               className="btn btn-sand btn-sm"
                               disabled={busy}
-                              onClick={() => confirmCash(payment)}
+                              onClick={() => openCashConfirmation(payment)}
                             >
                               Confirm cash
                             </button>
@@ -323,6 +358,48 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
               </button>
             )}
           </div>
+        )}
+      </section>
+
+      <section className="panel pay-panel">
+        <div className="pay-panel-head">
+          <div>
+            <h2 className="h-sm">Overdue balances</h2>
+            <p className="muted">
+              Past-due unpaid schedules. An overdue balance does not change the booking or room status.
+            </p>
+          </div>
+        </div>
+        {(data.overdue_schedules || []).length ? (
+          <div className="scroll">
+            <table className="table pay-table">
+              <thead>
+                <tr>
+                  <th>Seeker</th>
+                  <th>Property / room</th>
+                  <th>Outstanding balance</th>
+                  <th>Due date</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.overdue_schedules.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.booking__seeker__name}</td>
+                    <td>
+                      {row.booking__accommodation__name}
+                      <small className="pay-cell-note">{row.booking__room__label || "Property rental"}</small>
+                    </td>
+                    <td>{money(row.amount_due)}</td>
+                    <td>{dateOnly(row.due_date)}</td>
+                    <td><StatusBadge status="overdue" /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="empty">No overdue balances.</p>
         )}
       </section>
 
@@ -451,7 +528,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                 </div>
                 <div>
                   <dt>Transaction date</dt>
-                  <dd>{dateOnly(detail.paid_at || detail.created_at)}</dd>
+                  <dd>{transactionDate(detail)}</dd>
                 </div>
                 <div>
                   <dt>Receipt number</dt>
@@ -459,8 +536,9 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                 </div>
               </dl>
               <p className="pay-detail-note">
-                Owners can monitor verified transactions and confirm cash receipts. Online
-                Xendit payments are confirmed only after verified webhook and payment-status checks.
+                Confirm cash only after receiving the full balance. Xendit payments and historical
+                Maya payments are marked paid only after their verified provider checks; they cannot
+                be manually confirmed here.
               </p>
               <div className="dash-modal-actions">
                 {detail.receipt_number && detail.status === "paid" && (
@@ -476,7 +554,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                     type="button"
                     className="btn btn-sand btn-sm"
                     disabled={busy}
-                    onClick={() => confirmCash(detail)}
+                    onClick={() => openCashConfirmation(detail)}
                   >
                     Confirm cash received
                   </button>
@@ -490,6 +568,74 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                 </button>
               </div>
             </div>
+          </article>
+        </div>
+      )}
+
+      {cashConfirmation && (
+        <div
+          className="dash-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cash-confirm-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setCashConfirmation(null);
+          }}
+        >
+          <article className="dash-modal-card">
+            <header className="dash-modal-head">
+              <div>
+                <span className="eyebrow">Cash settlement</span>
+                <h2 id="cash-confirm-title">Confirm cash received</h2>
+                <p className="muted">
+                  {cashConfirmation.tenant} · {cashConfirmation.property}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="dash-modal-close"
+                onClick={() => setCashConfirmation(null)}
+                aria-label="Close cash confirmation"
+              >
+                ×
+              </button>
+            </header>
+            <form className="dash-modal-body" onSubmit={submitCashConfirmation}>
+              {cashError && <p className="payment-feedback payment-feedback--error" role="alert">{cashError}</p>}
+              <p className="pay-detail-note">
+                Confirm only after receiving the full outstanding balance of{" "}
+                <strong>{money(cashConfirmation.balance)}</strong>. Partial cash settlements are not supported.
+              </p>
+              <label className="field">
+                <span>Actual amount received (₱)</span>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={cashAmountReceived}
+                  onChange={(event) => setCashAmountReceived(event.target.value)}
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>Payment date</span>
+                <input
+                  type="date"
+                  max={manilaDate(new Date())}
+                  value={cashPaymentDate}
+                  onChange={(event) => setCashPaymentDate(event.target.value)}
+                  required
+                />
+              </label>
+              <div className="dash-modal-actions">
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCashConfirmation(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-sand btn-sm" disabled={busy}>
+                  {busy ? "Confirming…" : "Confirm full payment"}
+                </button>
+              </div>
+            </form>
           </article>
         </div>
       )}

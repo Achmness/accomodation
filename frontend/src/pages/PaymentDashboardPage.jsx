@@ -1,5 +1,5 @@
 import "./PaymentDashboardPage.css";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../services/api.js";
 import StatusBadge from "../components/dashboard/StatusBadge.jsx";
 
@@ -9,9 +9,16 @@ const byDueDate = (left, right) => String(left.due_date || "").localeCompare(Str
 
 function formatDate(value) {
   if (!value) return "—";
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? new Date(`${value}T00:00:00+08:00`)
+    : new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("en-PH", { day: "numeric", month: "short", year: "numeric" }).format(date);
+  return new Intl.DateTimeFormat("en-PH", {
+    timeZone: "Asia/Manila",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
 }
 
 function methodLabel(method) {
@@ -27,12 +34,6 @@ function shortReference(value) {
   return text.length > 16 ? `${text.slice(0, 8)}…${text.slice(-4)}` : text;
 }
 
-const HISTORY_FILTERS = [
-  ["all", "All"],
-  ["paid", "Paid"],
-  ["cancelled", "Cancelled"],
-];
-
 export default function PaymentDashboardPage({ user, embedded = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -43,13 +44,15 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
   const [receiptState, setReceiptState] = useState(null);
   const [filter, setFilter] = useState("all");
   const [historyQuery, setHistoryQuery] = useState("");
-  const [historyStatus, setHistoryStatus] = useState("all");
   const [methodBooking, setMethodBooking] = useState(null);
   const [messageBooking, setMessageBooking] = useState(null);
   const [messageText, setMessageText] = useState("");
   const [messageError, setMessageError] = useState("");
   const [messageBusy, setMessageBusy] = useState(false);
   const [cancelTarget, setCancelTarget] = useState(null);
+  const hasPendingCash = Boolean(
+    data?.payments?.some((payment) => payment.method === "cash" && payment.status === "pending"),
+  );
 
   useEffect(() => {
     if (!receiptState && !detailBooking && !methodBooking && !messageBooking && !cancelTarget) {
@@ -85,7 +88,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
     target?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [filter]);
 
-  const load = () => {
+  const load = useCallback(() => {
     const returnedFromOnlinePayment = new URLSearchParams(window.location.search).get("payment") === "return";
     return api(`/api/payments/${returnedFromOnlinePayment ? "?refresh_online=1" : ""}`)
       .then((payload) => {
@@ -97,7 +100,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
         setError("");
       })
       .catch((loadError) => setError(loadError.message));
-  };
+  }, []);
 
   useEffect(() => {
     if (user?.role !== "seeker") return undefined;
@@ -111,7 +114,16 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [user?.id]);
+  }, [load, user?.id]);
+
+  useEffect(() => {
+    if (user?.role !== "seeker" || !hasPendingCash) return undefined;
+    const refreshPendingCash = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    const intervalId = window.setInterval(refreshPendingCash, 10000);
+    return () => window.clearInterval(intervalId);
+  }, [hasPendingCash, load, user?.id]);
 
   if (user?.role !== "seeker") {
     return (
@@ -131,7 +143,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
     );
   }
 
-  const pay = async (booking, method) => {
+  const pay = async (booking, method, alreadySettledInCash = false) => {
     setBusy(booking.id);
     setError("");
     setNotice("");
@@ -152,7 +164,11 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
         location.assign(result.checkout_url);
       } else {
         await load();
-        setNotice("Cash payment is pending. Pay the property owner or authorized staff in person.");
+        setNotice(
+          alreadySettledInCash
+            ? "Cash payment reported. It will be marked paid after the property owner or authorized staff confirms receipt."
+            : "Cash payment is pending. Pay the property owner or authorized staff in person.",
+        );
       }
     } catch (paymentError) {
       setError(paymentError.message);
@@ -255,18 +271,11 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
   const paidPayments = uniquePayments.filter((payment) => payment.status === "paid");
   const totalPaid = paidPayments.reduce((total, payment) => total + Number(payment.amount || 0), 0);
   const paymentHistory = uniquePayments
-    .filter((payment) => payment.status !== "pending")
+    .filter((payment) => payment.status === "paid")
     .sort((left, right) => String(right.paid_at || right.created_at || "").localeCompare(String(left.paid_at || left.created_at || "")));
 
   const historyQueryText = historyQuery.trim().toLowerCase();
   const filteredHistory = paymentHistory.filter((payment) => {
-    if (historyStatus === "paid" && payment.status !== "paid") return false;
-    if (
-      historyStatus === "cancelled" &&
-      !["cancelled", "expired", "failed", "refunded"].includes(payment.status)
-    ) {
-      return false;
-    }
     if (!historyQueryText) return true;
     return `${payment.property || ""} ${payment.room || ""}`
       .toLowerCase()
@@ -281,7 +290,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
 
   const unavailableMessage = (booking) => {
     if (booking.payment_status === "overdue") {
-      return "Move-in date passed. Online checkout is closed — contact the property owner to settle this balance.";
+      return "Payment overdue. Please settle this payment with the property owner.";
     }
     if (booking.status !== "approved") {
       return "Payment opens once the property owner approves this booking.";
@@ -292,10 +301,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
   const renderObligation = (booking, kind) => {
     const bookingPayments = paymentsByBooking.get(booking.id) || [];
     const pendingPayment = bookingPayments.find((payment) => payment.status === "pending");
-    // `overdue` can mean only the due date passed while move-in is still today.
-    // `can_pay` is the backend's authoritative signal that online payment is open.
-    const isOverdue =
-      booking.payment_status === "overdue" && !booking.can_pay && booking.status === "approved";
+    const isOverdue = booking.payment_status === "overdue" && booking.status === "approved";
     const canCancelPending = pendingPayment && ["xendit", "maya"].includes(pendingPayment.method);
     const canResumePending = pendingPayment?.method === "xendit";
     const isCashPending = pendingPayment?.method === "cash";
@@ -305,8 +311,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
 
     let actionNote = "";
     if (isOverdue) {
-      actionNote =
-        "Move-in date has passed. Online checkout is closed — contact the property owner to settle this balance.";
+      actionNote = "Payment overdue. Please settle this payment with the property owner.";
     } else if (isOnlinePending) {
       if (pendingPayment.method === "xendit") {
         actionNote = "Checkout started but not completed. Resume it, or cancel to choose another method.";
@@ -346,6 +351,36 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
             <div className="payment-obligation-button-group">
               {isOverdue && (
                 <>
+                  {canResumePending && booking.can_pay && (
+                    <button
+                      type="button"
+                      className="btn btn-dark btn-sm"
+                      disabled={busy === booking.id}
+                      onClick={() => pay(booking, "xendit")}
+                    >
+                      Resume payment
+                    </button>
+                  )}
+                  {payableNow && (
+                    <button
+                      type="button"
+                      className="btn btn-dark btn-sm"
+                      disabled={busy === booking.id}
+                      onClick={() => setMethodBooking(booking)}
+                    >
+                      Pay now
+                    </button>
+                  )}
+                  {!pendingPayment && (
+                    <button
+                      type="button"
+                      className="btn btn-line btn-sm"
+                      disabled={busy === booking.id}
+                      onClick={() => pay(booking, "cash", true)}
+                    >
+                      I paid in cash
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn btn-dark btn-sm"
@@ -579,7 +614,8 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
             <>
               <p className="payment-section-guidance">
                 Payments past their due date appear here. Online checkout stays open until the
-                move-in date; after that, contact the property owner to settle the balance.
+                move-in date; after that, report an in-person cash settlement to the property
+                team for confirmation.
               </p>
               <div className="payment-obligation-list">
                 {overdueBookings.map((booking) => renderObligation(booking, "overdue"))}
@@ -628,7 +664,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
         >
           <div className="payment-section-heading">
             <div>
-              <span className="payment-section-eyebrow">Past transactions</span>
+              <span className="payment-section-eyebrow">Settled transactions</span>
               <h2 id="payment-history-heading">Payment history</h2>
             </div>
             <span className="payment-section-count">{paymentHistory.length}</span>
@@ -647,22 +683,6 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                 }}
               />
             </label>
-            <div className="payment-history-status" role="group" aria-label="Filter payment history by status">
-              {HISTORY_FILTERS.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={`payment-history-pill${historyStatus === value ? " is-active" : ""}`}
-                  aria-pressed={historyStatus === value}
-                  onClick={() => {
-                    setHistoryStatus(value);
-                    setHistoryLimit(5);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
           </div>
 
           {historyShown.length ? (
@@ -671,7 +691,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                 <article className="payment-history-row" key={payment.id}>
                   <div className="payment-history-property">
                     <strong>{payment.property || `Accommodation booking #${payment.booking_id}`}</strong>
-                    <span>{payment.room || "Property rental"} <span aria-hidden="true">·</span> {formatDate(payment.paid_at || payment.created_at)}</span>
+                    <span>{payment.room || "Property rental"} <span aria-hidden="true">·</span> {formatDate(payment.paid_date || payment.paid_at || payment.created_at)}</span>
                   </div>
                   <div className="payment-history-method">
                     <span>
@@ -1022,7 +1042,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                     <div><dt>Payment method</dt><dd>{methodLabel(receiptState.details.method || receiptState.payment.method)}</dd></div>
                     <div><dt>Reference number</dt><dd className="pay-reference">{receiptState.details.payment_reference || receiptState.payment.reference_number || "—"}</dd></div>
                     <div><dt>Due date</dt><dd>{formatDate(receiptState.details.due_date || receiptState.payment.due_date)}</dd></div>
-                    <div><dt>Transaction date</dt><dd>{formatDate(receiptState.details.payment_date || receiptState.payment.paid_at || receiptState.payment.created_at)}</dd></div>
+                    <div><dt>Transaction date</dt><dd>{formatDate(receiptState.details.payment_date || receiptState.payment.paid_date || receiptState.payment.paid_at || receiptState.payment.created_at)}</dd></div>
                     <div><dt>Receipt number</dt><dd>{receiptState.details.receipt_number || receiptState.payment.receipt_number || "Not issued"}</dd></div>
                   </dl>
                   <p className="pay-detail-note">

@@ -4,7 +4,7 @@ import logging
 import os
 import secrets
 import time
-from datetime import timedelta
+from datetime import date, datetime, time as datetime_time, timedelta
 from decimal import Decimal, InvalidOperation
 
 import requests
@@ -27,7 +27,13 @@ from .models import (Accommodation, Booking, Payment, PaymentReceipt, PaymentSch
                      PaymentWebhookEvent, RentalPricing, Review, Room, StaffAssignment,
                      ReviewSummaryFeedback)
 from .permissions import permissions_for
-from .rental import booking_payment_status, create_move_in_payment, mark_payment_paid, refresh_overdue_schedules
+from .rental import (
+    booking_payment_status,
+    create_move_in_payment,
+    mark_payment_paid,
+    payment_due_status,
+    refresh_overdue_schedules,
+)
 from .uploads import ALLOWED_IMAGE_SUFFIXES, image_size_error
 
 logger = logging.getLogger(__name__)
@@ -735,12 +741,15 @@ def _payment_data(payment):
         "amount": str(payment.amount), "method": payment.method,
         "status": payment.status, "reference_number": payment.reference_number,
         "paid_at": payment.paid_at,
+        "paid_date": timezone.localtime(payment.paid_at).date() if payment.paid_at else None,
+        "verified_by": payment.verified_by.name if payment.verified_by_id else None,
         "created_at": payment.created_at,
         "receipt_number": getattr(getattr(payment, "receipt", None), "receipt_number", None),
         "property_id": payment.booking.accommodation_id,
         "property": payment.booking.accommodation.name,
         "room": payment.booking.room.label if payment.booking.room_id else None,
-        "due_date": schedule.due_date, "due_status": schedule.status,
+        "due_date": schedule.due_date,
+        "due_status": payment_due_status(schedule, paid=payment.status == "paid"),
         "amount_due": str(schedule.amount_due), "amount_paid": str(paid_amount),
         "balance": str(max(Decimal("0"), balance).quantize(Decimal("0.01"))), "currency": "PHP",
     }
@@ -897,12 +906,18 @@ def tenant_payments(request):
     schedules = _payment_context(request)
     bookings = []
     seen_bookings = set()
+    schedules_by_booking = {}
+    for row in schedules:
+        schedules_by_booking.setdefault(row.booking_id, []).append(row)
     for schedule in schedules:
         booking = schedule.booking
         if booking.id in seen_bookings:
             # Legacy paid-history rows may leave an extra schedule attached.
             continue
         seen_bookings.add(booking.id)
+        payment_status = booking_payment_status(
+            booking, schedules_by_booking[booking.id]
+        )
         bookings.append({
             "id": booking.id,
             "property_id": booking.accommodation_id,
@@ -910,13 +925,13 @@ def tenant_payments(request):
             "room": booking.room.label if booking.room_id else None,
             "rental_total": str(booking.rental_total_amount),
             "currency": booking.currency,
-            "payment_status": booking_payment_status(booking),
+            "payment_status": payment_status,
             "amount_due": str(schedule.amount_due),
             "due_date": schedule.due_date.isoformat(),
             "move_in": booking.move_in.isoformat(),
             "can_pay": (
                 booking.status == "approved"
-                and schedule.status != "paid"
+                and payment_status != "paid"
                 and timezone.localdate() <= booking.move_in
             ),
             "status": booking.status,
@@ -957,11 +972,20 @@ def create_payment(request, booking_id, method):
         ).first()
         if not booking:
             return Response({"error": "Approved booking not found."}, status=404)
-        if timezone.localdate() > booking.move_in:
-            return Response({"error": "The move-in date has passed. Contact the property owner about this payment."}, status=409)
+        today = timezone.localdate()
+        if today > booking.move_in and method != "cash":
+            return Response({
+                "error": "Payment overdue. Please settle this payment with the property owner."
+            }, status=409)
         schedule = create_move_in_payment(booking)
         refresh_overdue_schedules(PaymentSchedule.objects.filter(pk=schedule.pk))
         schedule.refresh_from_db(fields=("status",))
+        if (
+            today > booking.move_in
+            and method == "cash"
+            and payment_due_status(schedule, today=today) != "overdue"
+        ):
+            return Response({"error": "This payment is not overdue."}, status=409)
         if schedule.status == "paid" or Payment.objects.filter(booking=booking, status="paid").exists():
             return Response({"error": "This booking is already paid."}, status=409)
         if schedule.status not in ("pending", "overdue"):
@@ -1076,8 +1100,37 @@ def confirm_cash_payment(request, payment_id):
         return Response({"error": "Cash payment not found."}, status=404)
     if not (request.user.role == "admin" or _can_manage(request.user, payment.booking.accommodation, "confirm_payments")):
         return Response({"error": "You are not authorized to confirm cash for this property."}, status=403)
+    if not isinstance(request.data, dict):
+        return Response({"error": "A JSON object is required."}, status=400)
+    raw_amount = request.data.get("amount_received")
+    raw_payment_date = request.data.get("payment_date")
+    if raw_amount in (None, "") or not raw_payment_date:
+        return Response({
+            "error": "Enter the actual amount received and the payment date."
+        }, status=400)
     try:
-        payment = mark_payment_paid(payment, verified_by=request.user)
+        amount_received = Decimal(str(raw_amount))
+    except (InvalidOperation, TypeError, ValueError):
+        return Response({"error": "Enter a valid amount received."}, status=400)
+    if not amount_received.is_finite() or amount_received <= 0:
+        return Response({"error": "Enter a valid amount received."}, status=400)
+    try:
+        payment_date = date.fromisoformat(str(raw_payment_date))
+    except (TypeError, ValueError):
+        return Response({"error": "Enter a valid payment date."}, status=400)
+    if payment_date > timezone.localdate():
+        return Response({"error": "Payment date cannot be in the future."}, status=400)
+    paid_at = timezone.make_aware(
+        datetime.combine(payment_date, datetime_time.min),
+        timezone.get_current_timezone(),
+    )
+    try:
+        payment = mark_payment_paid(
+            payment,
+            verified_by=request.user,
+            paid_at=paid_at,
+            amount_received=amount_received,
+        )
     except ValueError as exc:
         return Response({"error": str(exc)}, status=409)
     return Response({"payment": _payment_data(payment)})
@@ -1176,15 +1229,20 @@ def team_payment_dashboard(request):
     schedules = PaymentSchedule.objects.filter(booking__accommodation__in=property_scope)
     refresh_overdue_schedules(schedules)
     today = timezone.localdate()
+    outstanding_schedules = schedules.exclude(status="paid").exclude(
+        payments__status="paid"
+    )
     paid = qs.filter(status="paid")
     collected = paid.aggregate(total=Sum("amount"), cash=Sum("amount", filter=Q(method="cash")),
                                online=Sum("amount", filter=Q(method__in=("maya", "xendit", "legacy_online"))))
     monthly = paid.filter(paid_at__year=today.year, paid_at__month=today.month).aggregate(total=Sum("amount"))
     pending = qs.filter(status="pending")
     pending_amount = pending.aggregate(total=Sum("amount"))["total"]
-    overdue_schedules = schedules.filter(status="overdue")
+    overdue_schedules = outstanding_schedules.filter(due_date__lt=today)
     overdue_amount = overdue_schedules.aggregate(total=Sum("amount_due"))["total"]
-    overdue_payments = qs.filter(schedule__status="overdue").exclude(status="paid")
+    overdue_payments = qs.filter(
+        schedule_id__in=overdue_schedules.values("id")
+    ).exclude(status="paid")
     return Response({
         "totals": {
             "collected": str(collected["total"] or Decimal("0")),
@@ -1209,11 +1267,18 @@ def team_payment_dashboard(request):
             "expired": qs.filter(status="expired").count(),
         },
         "properties": list(property_scope.order_by("name").values("id", "name")),
-        "upcoming": list(schedules.filter(status="pending", due_date__gte=today, due_date__lte=today+timedelta(days=30)).select_related("booking__seeker", "booking__accommodation").order_by("due_date").values("id", "booking__seeker__name", "booking__accommodation__name", "due_date", "amount_due")[:100]),
+        "upcoming": list(outstanding_schedules.filter(due_date__gte=today, due_date__lte=today+timedelta(days=30)).select_related("booking__seeker", "booking__accommodation").order_by("due_date").values("id", "booking__seeker__name", "booking__accommodation__name", "due_date", "amount_due")[:100]),
+        "overdue_schedules": list(overdue_schedules.select_related(
+            "booking__seeker", "booking__accommodation", "booking__room"
+        ).order_by("due_date").values(
+            "id", "booking_id", "booking__seeker__name",
+            "booking__accommodation__name", "booking__room__label",
+            "due_date", "amount_due",
+        )[:100]),
         "payments": [_payment_data(p) | {
             "can_confirm": p.method == "cash" and p.status == "pending" and (
                 request.user.role == "admin" or _can_manage(request.user, p.booking.accommodation, "confirm_payments")
-            )
+            ) and payment_due_status(p.schedule) != "paid"
         } for p in payments],
     })
 
