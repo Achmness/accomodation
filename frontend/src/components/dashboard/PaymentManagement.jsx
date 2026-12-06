@@ -37,7 +37,7 @@ function SummaryCard({ label, value, hint, tone = "neutral" }) {
   );
 }
 
-function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
+function PaymentManagement({ data, onRefresh, onConfirm, busy, readOnly = false }) {
   const [tab, setTab] = useState("all");
   const [query, setQuery] = useState("");
   const [propertyId, setPropertyId] = useState("");
@@ -70,6 +70,23 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
   const payments = data?.payments || [];
   const totals = data?.totals;
   const counts = data?.counts || {};
+
+  const cashOutstandingBalance = cashConfirmation
+    ? Number(cashConfirmation.balance || 0)
+    : 0;
+  const cashAmountNumber = Number(cashAmountReceived);
+  const cashAmountMatches =
+    cashAmountReceived !== ""
+    && Number.isFinite(cashAmountNumber)
+    && cashAmountNumber === cashOutstandingBalance;
+  const cashAmountError =
+    cashConfirmation && !cashAmountMatches
+      ? `Entered amount must match the exact outstanding balance of ${money(cashOutstandingBalance)}.`
+      : "";
+  const cashFormValid =
+    Boolean(cashConfirmation)
+    && cashAmountMatches
+    && Boolean(cashPaymentDate);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -104,7 +121,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
 
   const openCashConfirmation = (payment) => {
     setCashError("");
-    setCashAmountReceived("");
+    setCashAmountReceived(payment.balance != null ? String(payment.balance) : "");
     setCashPaymentDate(manilaDate(new Date()));
     setDetail(null);
     setCashConfirmation(payment);
@@ -114,15 +131,23 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
     event.preventDefault();
     if (!cashConfirmation) return;
     setCashError("");
-    const ok = await onConfirm(cashConfirmation.id, {
+    if (!cashAmountMatches) {
+      setCashError(cashAmountError);
+      return;
+    }
+    const result = await onConfirm(cashConfirmation.id, {
       amount_received: cashAmountReceived,
       payment_date: cashPaymentDate,
     });
+    const ok = typeof result === "boolean" ? result : result?.ok;
     if (ok) {
       setCashConfirmation(null);
       setDetail(null);
     } else {
-      setCashError("Confirmation failed. Review the dashboard notice and try again.");
+      const message =
+        (typeof result === "object" && result?.error)
+        || "Confirmation failed. Please try again.";
+      setCashError(message);
     }
   };
 
@@ -285,7 +310,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                           >
                             View
                           </button>
-                          {payment.can_confirm && (
+                          {!readOnly && payment.can_confirm && (
                             <button
                               type="button"
                               className="btn btn-sand btn-sm"
@@ -531,9 +556,9 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                 </div>
               </dl>
               <p className="pay-detail-note">
-                Confirm cash only after receiving the full balance. Xendit payments and historical
-                Maya payments are marked paid only after their verified provider checks; they cannot
-                be manually confirmed here.
+                {readOnly
+                  ? "Monitoring only. Cash settlement recording and payment collection are handled by the property owner or authorized staff."
+                  : "Confirm cash only after receiving the full balance. Xendit payments and historical Maya payments are marked paid only after their verified provider checks; they cannot be manually confirmed here."}
               </p>
               <div className="dash-modal-actions">
                 {detail.receipt_number && detail.status === "paid" && (
@@ -544,7 +569,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                     Download receipt
                   </a>
                 )}
-                {detail.can_confirm && (
+                {!readOnly && detail.can_confirm && (
                   <button
                     type="button"
                     className="btn btn-sand btn-sm"
@@ -596,7 +621,15 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
               </button>
             </header>
             <form className="dash-modal-body" onSubmit={submitCashConfirmation}>
-              {cashError && <p className="payment-feedback payment-feedback--error" role="alert">{cashError}</p>}
+              {(cashError || cashAmountError) && (
+                <p
+                  id="cash-confirm-error"
+                  className="payment-feedback payment-feedback--error"
+                  role="alert"
+                >
+                  {cashError || cashAmountError}
+                </p>
+              )}
               <p className="pay-detail-note">
                 Confirm only after receiving the full outstanding balance of{" "}
                 <strong>{money(cashConfirmation.balance)}</strong>. Partial cash settlements are not supported.
@@ -608,7 +641,12 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                   min="0.01"
                   step="0.01"
                   value={cashAmountReceived}
-                  onChange={(event) => setCashAmountReceived(event.target.value)}
+                  onChange={(event) => {
+                    setCashAmountReceived(event.target.value);
+                    if (cashError) setCashError("");
+                  }}
+                  aria-invalid={cashAmountError ? "true" : undefined}
+                  aria-describedby={cashAmountError ? "cash-confirm-error" : undefined}
                   required
                 />
               </label>
@@ -618,7 +656,10 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                   type="date"
                   max={manilaDate(new Date())}
                   value={cashPaymentDate}
-                  onChange={(event) => setCashPaymentDate(event.target.value)}
+                  onChange={(event) => {
+                    setCashPaymentDate(event.target.value);
+                    if (cashError) setCashError("");
+                  }}
                   required
                 />
               </label>
@@ -626,7 +667,11 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy }) {
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCashConfirmation(null)}>
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-sand btn-sm" disabled={busy}>
+                <button
+                  type="submit"
+                  className="btn btn-accent btn-sm pay-cash-confirm"
+                  disabled={busy || !cashFormValid}
+                >
                   {busy ? "Confirming…" : "Confirm full payment"}
                 </button>
               </div>

@@ -348,6 +348,16 @@
   white-space: pre-wrap;
 }
 
+.req-readonly-note {
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--color-bg-soft);
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
 @media (max-width: 960px) {
   .req-panel-head {
     flex-direction: column;

@@ -19,6 +19,17 @@ const ROLE_OPTIONS = [
 const SELF_PROTECTION_TITLE =
   "You cannot change your own role or deactivate your own account";
 
+const memberSince = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
+};
+
 function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
@@ -27,6 +38,8 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
   const [createEmail, setCreateEmail] = useState("");
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
+  const [sort, setSort] = useState("newest");
+  const [detail, setDetail] = useState(null);
 
   useEffect(() => {
     if (!createOpen) return undefined;
@@ -49,14 +62,28 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
     setCreateError("");
   }, [createOpen]);
 
+  useEffect(() => {
+    if (!detail) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setDetail(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [detail]);
+
   const filteredUsers = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return users.filter((item) => {
+    const rows = users.filter((item) => {
       if (roleFilter && item.role !== roleFilter) return false;
       if (!needle) return true;
       return `${item.name || ""} ${item.email || ""}`.toLowerCase().includes(needle);
     });
-  }, [query, roleFilter, users]);
+    return rows.sort((left, right) => {
+      const a = new Date(left.created_at || 0).getTime();
+      const b = new Date(right.created_at || 0).getTime();
+      return sort === "oldest" ? a - b : b - a;
+    });
+  }, [query, roleFilter, sort, users]);
 
   const change = async (payload, method) => {
     setError(false);
@@ -155,6 +182,14 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
                 </option>
               ))}
             </select>
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.target.value)}
+              aria-label="Sort accounts by member since date"
+            >
+              <option value="newest">Newest members</option>
+              <option value="oldest">Oldest members</option>
+            </select>
           </div>
         </div>
 
@@ -166,6 +201,7 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
               <div className="user-grid user-table-head" aria-hidden="true">
                 <span>Account</span>
                 <span>Role</span>
+                <span>Member since</span>
                 <span>Status</span>
                 <span>Action</span>
               </div>
@@ -176,7 +212,14 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
                   <div className="user-grid user-table-row" key={item.id}>
                     <div className="user-account">
                       <span className="user-account-name">
-                        <strong title={item.name}>{item.name}</strong>
+                        <button
+                          type="button"
+                          className="user-account-link"
+                          title={item.name}
+                          onClick={() => setDetail(item)}
+                        >
+                          <strong>{item.name}</strong>
+                        </button>
                         {isSelf && <span className="user-you">You</span>}
                       </span>
                       <small title={item.email}>{item.email}</small>
@@ -199,6 +242,7 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
                         ))}
                       </select>
                     </span>
+                    <span className="user-since">{memberSince(item.created_at)}</span>
                     <span
                       className={`user-status ${item.active ? "is-active" : "is-inactive"}`}
                     >
@@ -355,6 +399,78 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
                 <button className="btn user-create-submit">Create account</button>
               </div>
             </form>
+          </article>
+        </div>
+      )}
+
+      {detail && (
+        <div
+          className="dash-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="user-detail-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setDetail(null);
+          }}
+        >
+          <article className="dash-modal-card user-detail-modal">
+            <header className="dash-modal-head">
+              <div>
+                <span className="eyebrow">Account details</span>
+                <h2 id="user-detail-title">{detail.name}</h2>
+                <p className="muted">{detail.email}</p>
+              </div>
+              <button
+                type="button"
+                className="dash-modal-close"
+                onClick={() => setDetail(null)}
+                aria-label="Close account details"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </header>
+            <div className="dash-modal-body">
+              <dl className="user-detail-grid">
+                <div>
+                  <dt>Role</dt>
+                  <dd>
+                    {ROLE_OPTIONS.find(([value]) => value === detail.role)?.[1] ||
+                      detail.role}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Status</dt>
+                  <dd>
+                    <span
+                      className={`user-status ${
+                        detail.active ? "is-active" : "is-inactive"
+                      }`}
+                    >
+                      {detail.active ? "Active" : "Inactive"}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Member since</dt>
+                  <dd>{memberSince(detail.created_at)}</dd>
+                </div>
+                <div>
+                  <dt>Email</dt>
+                  <dd>
+                    <a href={`mailto:${detail.email}`}>{detail.email}</a>
+                  </dd>
+                </div>
+              </dl>
+              <div className="dash-modal-actions">
+                <button
+                  type="button"
+                  className="btn btn-line"
+                  onClick={() => setDetail(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
           </article>
         </div>
       )}

@@ -183,15 +183,25 @@ function DashboardPage({ user, onLogout }) {
       "Room deleted.",
     );
 
-  const confirmCash = (paymentId, settlement) =>
-    run(
-      () =>
-        api(`/api/payments/${paymentId}/cash-confirm/`, {
-          method: "POST",
-          body: settlement,
-        }),
-      "Cash payment confirmed.",
-    );
+  const confirmCash = async (paymentId, settlement) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await api(`/api/payments/${paymentId}/cash-confirm/`, {
+        method: "POST",
+        body: settlement,
+      });
+      await refresh();
+      setNotice("Cash payment confirmed.");
+      return { ok: true, error: "" };
+    } catch (error) {
+      setFailed(true);
+      setNotice(error.message);
+      return { ok: false, error: error.message };
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const refreshData = () =>
     refresh().catch((error) => {

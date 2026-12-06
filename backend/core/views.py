@@ -1653,7 +1653,7 @@ def manage_users(request):
     if request.method == "GET":
         return JsonResponse({"users": [
             {"id": item.id, "name": item.name, "email": item.email, "role": item.role,
-             "active": item.is_active}
+             "active": item.is_active, "created_at": item.created_at.isoformat()}
             for item in User.objects.order_by("-id")
         ]})
     body = json_body(request)

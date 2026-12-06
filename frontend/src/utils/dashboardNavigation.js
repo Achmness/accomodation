@@ -12,9 +12,9 @@ export const SEEKER_TABS = [
 export const DASHBOARD_TABS = {
   admin: [
     "Overview",
-    "Users & accounts",
+    "Users & Accounts",
     "Accommodations",
-    "Location atlas",
+    "Location Atlas",
     "Requests",
     "Payments",
     "System",

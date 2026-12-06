@@ -22,6 +22,7 @@ const money = (value) => `₱${Number(value || 0).toLocaleString()}`;
 const dateOnly = (value) => (value ? String(value).slice(0, 10) : "—");
 
 function Requests({ dashboard, onChange, busy, user }) {
+  const readOnly = user?.role === "admin";
   const userCanDecide = user?.role === "owner" || user?.role === "admin";
   const bookings = dashboard.booking_requests || [];
   const inquiries = dashboard.inquiries || [];
@@ -115,7 +116,9 @@ function Requests({ dashboard, onChange, busy, user }) {
           <div>
             <h2 className="h-sm">Booking requests</h2>
             <p className="muted">
-              Review applications, approve a room, or reject requests that cannot be accommodated.
+              {readOnly
+                ? "Platform oversight of booking and stay requests across all listings. Property owners and staff act on these requests."
+                : "Review applications, approve a room, or reject requests that cannot be accommodated."}
             </p>
           </div>
           <div className="req-toolbar">
@@ -191,7 +194,7 @@ function Requests({ dashboard, onChange, busy, user }) {
                   </dl>
                 </div>
                 <div className="req-card-actions">
-                  {item.status === "pending" ? (
+                  {item.status === "pending" && !readOnly ? (
                     <button
                       type="button"
                       className="btn req-review-btn btn-sm"
@@ -281,7 +284,7 @@ function Requests({ dashboard, onChange, busy, user }) {
                   >
                     Reply by email
                   </a>
-                  {item.status === "new" && (
+                  {item.status === "new" && !readOnly && (
                     <button
                       type="button"
                       className="btn btn-sand btn-sm"
@@ -400,6 +403,12 @@ function Requests({ dashboard, onChange, busy, user }) {
                   <p>{detail.note}</p>
                 </div>
               )}
+              {readOnly && (
+                <p className="req-readonly-note">
+                  Read-only oversight. Property owners and staff approve, reject, or close these
+                  requests.
+                </p>
+              )}
               <div className="dash-modal-actions">
                 <a
                   className="btn btn-line btn-sm"
@@ -409,7 +418,7 @@ function Requests({ dashboard, onChange, busy, user }) {
                 >
                   Contact seeker
                 </a>
-                {detail.status === "pending" && (
+                {!readOnly && detail.status === "pending" && (
                   <>
                     <button
                       type="button"
@@ -437,7 +446,7 @@ function Requests({ dashboard, onChange, busy, user }) {
                     </button>
                   </>
                 )}
-                {detail.status === "approved" && userCanDecide && <>
+                {!readOnly && detail.status === "approved" && userCanDecide && <>
                   <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => decide("cancelled")}>Cancel booking</button>
                   <button type="button" className="btn btn-sand btn-sm" disabled={busy} onClick={() => decide("completed")}>Mark completed</button>
                   <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => decide("terminated")}>Terminate booking</button>

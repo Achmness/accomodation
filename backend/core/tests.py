@@ -1879,6 +1879,16 @@ class AccountEmailValidationTests(TestCase):
         )
         self.assertFalse(User.objects.filter(name="New Person").exists())
 
+    def test_admin_user_list_includes_member_since_timestamp(self):
+        self.client.force_login(self.admin)
+        response = self.client.get("/api/dashboard/users/")
+
+        self.assertEqual(response.status_code, 200)
+        row = next(
+            item for item in response.json()["users"] if item["id"] == self.admin.id
+        )
+        self.assertEqual(row["created_at"], self.admin.created_at.isoformat())
+
     def test_register_rejects_incomplete_and_duplicate_emails(self):
         invalid = self.client.post(
             "/api/auth/register/",

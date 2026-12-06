@@ -129,9 +129,9 @@ function Header({ user, onLogout }) {
   const isSeeker = user?.role === "seeker";
   const dashboardTabIcons = {
     Overview: "dashboard",
-    "Users & accounts": "user",
+    "Users & Accounts": "user",
     Accommodations: "home",
-    "Location atlas": "map",
+    "Location Atlas": "map",
     Requests: "requests",
     Payments: "payments",
     System: "settings",

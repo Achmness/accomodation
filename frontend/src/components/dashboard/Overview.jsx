@@ -85,7 +85,7 @@ function Overview({ user, dashboard, payments, setTab, onAddProperty }) {
               <h2 className="h-sm">Accounts at a glance</h2>
               <p className="muted">Registered accounts by role.</p>
             </div>
-            <button className="btn btn-line btn-sm" onClick={() => setTab("Users & accounts")}>
+            <button className="btn btn-line btn-sm" onClick={() => setTab("Users & Accounts")}>
               Manage accounts
             </button>
           </div>

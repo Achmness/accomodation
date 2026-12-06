@@ -77,6 +77,7 @@ export default function DashboardContent({
           onRefresh={onRefresh}
           onConfirm={onConfirmCash}
           busy={busy}
+          readOnly={user?.role === "admin"}
         />
       )}
     </>

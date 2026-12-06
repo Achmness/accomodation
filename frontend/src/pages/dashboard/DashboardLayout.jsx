@@ -32,14 +32,14 @@ const NAV_ICONS = {
       <path d="M3 10h18M7 15h4" />
     </>
   ),
-  "Users & accounts": (
+  "Users & Accounts": (
     <>
       <circle cx="9" cy="8" r="3" />
       <path d="M3.5 20a5.5 5.5 0 0 1 11 0" />
       <path d="M16 6.5a3 3 0 0 1 0 6M17 14.5a5 5 0 0 1 3.5 5" />
     </>
   ),
-  "Location atlas": (
+  "Location Atlas": (
     <>
       <path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z" />
       <circle cx="12" cy="10" r="2.5" />

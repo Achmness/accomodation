@@ -162,7 +162,7 @@ export default function AdminDashboardPage({
   };
 
   const headerActions =
-    tab === "Users & accounts" ? (
+    tab === "Users & Accounts" ? (
       <button
         type="button"
         className="btn user-create-trigger"
@@ -177,7 +177,7 @@ export default function AdminDashboardPage({
       {...layoutProps}
       tabs={DASHBOARD_TABS.admin}
       eyebrow="Admin dashboard"
-      heading={tab === "Overview" ? "Control room" : tab}
+      heading={tab}
       subtitle={
         tab === "Overview"
           ? "A snapshot of your properties, requests and rental payments."
@@ -187,7 +187,7 @@ export default function AdminDashboardPage({
     >
       <DashboardContent {...contentProps} />
 
-      {tab === "Location atlas" && (
+      {tab === "Location Atlas" && (
         <section className="panel atlas-panel">
           <div className="atlas-header">
             <p className="muted atlas-subtitle">
@@ -299,7 +299,7 @@ export default function AdminDashboardPage({
         </section>
       )}
 
-      {tab === "Users & accounts" && (
+      {tab === "Users & Accounts" && (
         <Users
           users={users}
           onChange={onChangeUser}
