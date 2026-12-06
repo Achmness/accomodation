@@ -8,6 +8,7 @@ import PropertyPreviewCard from "../components/maps/PropertyPreviewCard.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 import { formatPrice } from "../utils/app.js";
 import { recordRecentlyViewed } from "../utils/stays.js";
+import { roomTypeLabel } from "../utils/rooms.js";
 import "./PropertyDetailsPage.css";
 import GalleryModal from "../components/property/GalleryModal.jsx";
 import RoomComparisonModal from "../components/comparison/RoomComparisonModal.jsx";
@@ -421,6 +422,9 @@ function DetailPage({ user }) {
                         {roomStatusLabel(selectedRoomData)}
                       </span>
                       <small>{roomOccupancyLabel(selectedRoomData)}</small>
+                      {selectedRoomData.room_type && (
+                        <small>{roomTypeLabel(selectedRoomData.room_type)}</small>
+                      )}
                       {selectedRoomData.description ? (
                         <p>{selectedRoomData.description}</p>
                       ) : (
@@ -466,6 +470,9 @@ function DetailPage({ user }) {
                               ? roomOccupancyLabel(room)
                               : `Capacity: ${room.max_occupants} occupants`}
                           </small>
+                          {room.room_type && (
+                            <small>{roomTypeLabel(room.room_type)}</small>
+                          )}
                           {room.description && <p>{room.description}</p>}
                           {property.type === "Apartment" && (
                             <small>

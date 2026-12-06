@@ -130,9 +130,16 @@ class Accommodation(models.Model):
 
 class Room(models.Model):
     STATUS_CHOICES = [(status, status.title()) for status in ("available", "occupied", "maintenance")]
+    ROOM_TYPE_CHOICES = [
+        ("single", "Single room"),
+        ("shared", "Shared room"),
+        ("bunk", "Bunk bedspace"),
+        ("studio", "Studio"),
+    ]
 
     accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="rooms", db_index=False)
     label = models.CharField(max_length=40)
+    room_type = models.CharField(max_length=20, choices=ROOM_TYPE_CHOICES, blank=True, default="")
     description = models.CharField(max_length=1000, blank=True, default="")
     price = models.PositiveIntegerField(default=0)
     max_occupants = models.PositiveSmallIntegerField(default=1)

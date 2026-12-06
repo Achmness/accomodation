@@ -11,6 +11,7 @@ import {
   MAX_IMAGE_SIZE_MB,
   oversizedImages,
 } from "../../utils/images.js";
+import { ROOM_TYPE_OPTIONS, roomTypeLabel } from "../../utils/rooms.js";
 
 const money = (value) => `₱${Number(value || 0).toLocaleString()}`;
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -72,6 +73,9 @@ function PropertyManager({
   const [uploadTargetRoomId, setUploadTargetRoomId] = useState("");
   const [photoFilter, setPhotoFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [addRoomCapacity, setAddRoomCapacity] = useState(
+    property.type === "Dormitory" ? "4" : "1",
+  );
   const propertyUploadsRef = useRef([]);
   const propertyFileInputRef = useRef(null);
   const managerScrollRef = useRef(null);
@@ -82,6 +86,24 @@ function PropertyManager({
     [rooms, uploadTargetRoomId],
   );
   const effectiveUploadRoomId = selectedUploadRoom ? String(selectedUploadRoom.id) : "";
+  const addRoomCapacityValue = Math.max(1, Number(addRoomCapacity) || 1);
+  const priceMode = property.type === "Dormitory"
+    ? "bed"
+    : property.type === "Apartment"
+      ? "unit"
+      : "room";
+  const priceLabel = priceMode === "bed"
+    ? "Monthly price (per bed / occupant)"
+    : priceMode === "unit"
+      ? "Monthly price (per unit)"
+      : "Monthly price (per room)";
+  const priceRateNote = priceMode === "bed"
+    ? "Rate applies per bedspace."
+    : priceMode === "unit"
+      ? "Rate applies to the entire unit."
+      : addRoomCapacityValue > 1
+        ? `Rate applies to the room, shared by up to ${addRoomCapacityValue} occupants.`
+        : "Rate applies to the room.";
   const roomLabels = useMemo(
     () => Object.fromEntries(rooms.map((room) => [room.id, room.label])),
     [rooms],
@@ -111,7 +133,8 @@ function PropertyManager({
     setUploadTargetRoomId("");
     setPhotoFilter("all");
     setCategoryFilter("all");
-  }, [property.id]);
+    setAddRoomCapacity(property.type === "Dormitory" ? "4" : "1");
+  }, [property.id, property.type]);
 
   useEffect(() => {
     if (managerScrollRef.current) managerScrollRef.current.scrollTop = 0;
@@ -192,15 +215,20 @@ function PropertyManager({
       max_occupants: roomEdit.max_occupants,
       bedrooms: roomEdit.bedrooms,
       bathrooms: roomEdit.bathrooms,
+      room_type: roomEdit.room_type || "",
     });
     if (ok) setRoomEdit(null);
   };
 
   const submitRoom = async (event) => {
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form).entries());
     const ok = await onAddRoom(property.id, values);
-    if (ok) event.currentTarget.reset();
+    if (ok) {
+      form.reset();
+      setAddRoomCapacity(property.type === "Dormitory" ? "4" : "1");
+    }
   };
 
   const submitPhotos = async (event) => {
@@ -311,6 +339,20 @@ function PropertyManager({
                           required
                         />
                       </label>
+                      <label>
+                        {property.type === "Apartment" ? "Unit type / setup" : "Room type / setup"}
+                        <select
+                          value={roomEdit.room_type || ""}
+                          onChange={(event) =>
+                            setRoomEdit((old) => ({ ...old, room_type: event.target.value }))
+                          }
+                        >
+                          <option value="">Not specified</option>
+                          {ROOM_TYPE_OPTIONS.map(([value, label]) => (
+                            <option key={value} value={value}>{label}</option>
+                          ))}
+                        </select>
+                      </label>
                       <label className="acc-room-edit-wide">
                         Description
                         <textarea
@@ -334,7 +376,7 @@ function PropertyManager({
                         />
                       </label>
                       <label>
-                        Monthly price
+                        {priceLabel}
                         <input
                           type="number"
                           min="0"
@@ -393,6 +435,9 @@ function PropertyManager({
                           {room.slots_remaining}{" "}
                           {Number(room.slots_remaining) === 1 ? "slot" : "slots"} remaining
                         </small>
+                        {room.room_type && (
+                          <small>Setup: {roomTypeLabel(room.room_type)}</small>
+                        )}
                         {room.description && <small>{room.description}</small>}
                       </div>
                       <div className="acc-room-controls">
@@ -426,6 +471,7 @@ function PropertyManager({
                                 setRoomEdit({
                                   id: room.id,
                                   label: room.label,
+                                  room_type: room.room_type || "",
                                   description: room.description || "",
                                   price: room.price,
                                   max_occupants: room.max_occupants || 1,
@@ -487,7 +533,8 @@ function PropertyManager({
                   min="1"
                   max="30"
                   step="1"
-                  defaultValue={property.type === "Dormitory" ? "4" : "1"}
+                  value={addRoomCapacity}
+                  onChange={(event) => setAddRoomCapacity(event.target.value)}
                   required
                 />
                 <small>
@@ -497,7 +544,7 @@ function PropertyManager({
                 </small>
               </label>
               <label>
-                {property.type === "Dormitory" ? "Monthly price per occupant" : "Monthly price"}
+                {priceLabel}
                 <input
                   name="price"
                   type="number"
@@ -506,7 +553,18 @@ function PropertyManager({
                   inputMode="numeric"
                   placeholder={`Default: ₱${Number(property.price || 0).toLocaleString()}`}
                 />
+                <small>{priceRateNote}</small>
                 <small>Leave blank to use the property monthly rent.</small>
+              </label>
+              <label>
+                {property.type === "Apartment" ? "Unit type / setup" : "Room type / setup"}
+                <select name="room_type" defaultValue="">
+                  <option value="">Not specified</option>
+                  {ROOM_TYPE_OPTIONS.map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+                <small>Optional. Shown on the room card seekers see.</small>
               </label>
               {property.type === "Apartment" && (
                 <>
@@ -526,10 +584,10 @@ function PropertyManager({
                   name="description"
                   maxLength="1000"
                   rows="2"
-                  placeholder="Size, furnishings, included utilities…"
+                  placeholder="Describe this specific room (e.g., 2nd floor, includes bedframe & cabinet, private CR, sub-metered electricity)..."
                 />
               </label>
-              <button className="btn btn-sand" disabled={busy}>
+              <button className="btn btn-accent" disabled={busy}>
                 {property.type === "Apartment" ? "Add unit" : "Add room"}
               </button>
             </form>

@@ -39,6 +39,7 @@
 .acc-add-room select,
 .acc-add-room textarea,
 .acc-room-edit input,
+.acc-room-edit select,
 .acc-room-edit textarea,
 .acc-room select,
 .acc-photo select {
@@ -60,6 +61,7 @@
 .acc-add-room select:focus,
 .acc-add-room textarea:focus,
 .acc-room-edit input:focus,
+.acc-room-edit select:focus,
 .acc-room-edit textarea:focus,
 .acc-photo-category-filter:focus {
   border-color: var(--color-accent);
@@ -712,6 +714,13 @@
   grid-column: 1 / -1;
   justify-self: start;
   min-height: 42px;
+  background: #b0683b;
+  color: #fff;
+}
+
+.acc-add-room .btn:not(:disabled):hover {
+  background: var(--color-accent-dark);
+  color: var(--on-primary);
 }
 
 .acc-photo-filters {

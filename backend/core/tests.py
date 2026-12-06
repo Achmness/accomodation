@@ -578,6 +578,37 @@ class StaybnbApiTests(TestCase):
         pricing = RentalPricing.objects.get(accommodation=self.accommodation, room=self.room, period="monthly")
         self.assertEqual(pricing.price, Decimal("7500.00"))
 
+    def test_room_create_and_update_persist_room_type(self):
+        self.client.force_login(self.owner)
+        created = self.post_json(
+            f"/api/dashboard/accommodations/{self.accommodation.id}/rooms/",
+            {
+                "label": "Room 9",
+                "price": 4500,
+                "max_occupants": 2,
+                "room_type": "shared",
+            },
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        room = Room.objects.get(accommodation=self.accommodation, label="Room 9")
+        self.assertEqual(room.room_type, "shared")
+        self.assertEqual(created.json()["room"]["room_type"], "shared")
+
+        updated = self.post_json(
+            f"/api/dashboard/accommodations/{self.accommodation.id}/rooms/",
+            {"room_id": room.id, "room_type": "bunk"},
+        )
+        self.assertEqual(updated.status_code, 200, updated.content)
+        room.refresh_from_db()
+        self.assertEqual(room.room_type, "bunk")
+
+        invalid = self.post_json(
+            f"/api/dashboard/accommodations/{self.accommodation.id}/rooms/",
+            {"room_id": room.id, "room_type": "not-a-room-type"},
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertIn("room type", invalid.json()["error"].lower())
+
     def test_manage_staff_assigns_initial_permissions_and_rejects_missing_or_duplicate_accounts(self):
         new_staff = User.objects.create_user(
             "newstaff@example.test", "New Staff", "password-123", role="staff"

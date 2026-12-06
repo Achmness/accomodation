@@ -180,7 +180,7 @@ The source schema lives in `backend/core/models.py`; migrations are in `backend/
 |---|---|---|
 | `User` | `name`, unique `email`, `password`, `role`, `is_active`, `is_staff`, `created_at` plus `PermissionsMixin` fields | Custom email login; role check (`admin/owner/staff/seeker`); role/active index. |
 | `Accommodation` | `owner`, `name`, `type`, descriptive text, `address`, `city`, integer `price`, optional `lat/lng`, `status`, `featured`, `created_at` | Owner FK cascades; status/type/coordinate checks; indexes for status/type/price, featured order and newest order. |
-| `Room` | accommodation, `label`, integer `price`, `status` | Accommodation delete cascades; status check; `(accommodation,status)` index. |
+| `Room` | accommodation, `label`, `room_type`, integer `price`, `status` | Accommodation delete cascades; status check; `(accommodation,status)` index. |
 | `StaffAssignment` | staff, accommodation | Both cascade; unique staff/property pair. |
 | `StaffPermission` | assignment, constrained permission `code` | Assignment cascade; unique assignment/code; code check. |
 | `PropertyImage` | accommodation, optional room, media path, caption, category, sort order, cover flag, created time | Accommodation cascade; room deletion sets room null; one cover per accommodation via conditional unique constraint; category check/order index. |

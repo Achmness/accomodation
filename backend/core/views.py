@@ -242,7 +242,8 @@ def room_data(room, occupied_slots=None):
         slots_remaining = 0
     elif status == "occupied" and occupied_slots == 0:
         slots_remaining = 0
-    return {"id": room.id, "label": room.label, "description": room.description,
+    return {"id": room.id, "label": room.label, "room_type": room.room_type,
+            "description": room.description,
             "price": room.price, "max_occupants": room.max_occupants,
             "bedrooms": room.bedrooms, "bathrooms": room.bathrooms,
             "occupied_slots": occupied_slots, "slots_remaining": slots_remaining, "status": status,
@@ -1377,6 +1378,9 @@ def manage_rooms(request, aid):
         status = body.get("status", "available")
         if status not in dict(Room.STATUS_CHOICES):
             return error("Choose a valid room status.")
+        room_type = str(body.get("room_type", "")).strip()
+        if room_type and room_type not in dict(Room.ROOM_TYPE_CHOICES):
+            return error("Choose a valid room type.")
         if accommodation.type == "House":
             return error("House listings do not have bookable rooms.")
         try:
@@ -1388,8 +1392,9 @@ def manage_rooms(request, aid):
         if not 1 <= max_occupants <= 30 or not 0 <= bedrooms <= 100 or not 0 <= bathrooms <= 100:
             return error("Enter a valid capacity, bedroom, and bathroom count.")
         room = Room.objects.create(accommodation=accommodation, label=label,
-            description=str(body.get("description", "")).strip()[:1000], price=price,
-            max_occupants=max_occupants, bedrooms=bedrooms, bathrooms=bathrooms, status=status)
+            room_type=room_type, description=str(body.get("description", "")).strip()[:1000],
+            price=price, max_occupants=max_occupants, bedrooms=bedrooms, bathrooms=bathrooms,
+            status=status)
         if price > 0:
             RentalPricing.objects.get_or_create(accommodation=accommodation, room=room, period="monthly",
                 defaults={"price": price})
@@ -1415,6 +1420,11 @@ def manage_rooms(request, aid):
         updates["label"] = label
     if "description" in body:
         updates["description"] = str(body["description"]).strip()[:1000]
+    if "room_type" in body:
+        room_type = str(body["room_type"]).strip()
+        if room_type and room_type not in dict(Room.ROOM_TYPE_CHOICES):
+            return error("Choose a valid room type.")
+        updates["room_type"] = room_type
     for key, minimum, maximum in (("max_occupants", 1, 30), ("bedrooms", 0, 100), ("bathrooms", 0, 100)):
         if key in body:
             try:

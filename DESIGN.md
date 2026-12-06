@@ -549,8 +549,10 @@ rules above, with only View, Edit, Manage rooms/units/listing, and
 Delete actions. Manage opens the room manager in a scrollable dialog
 rather than inline. The Add Room form omits a manual Availability
 selector: new rooms start available, and the form asks for name/number,
-optional description, maximum occupants, monthly price (optional, with
-the property rent as fallback), plus Apartment bedrooms/bathrooms.
+room type/setup, optional description, maximum occupants, monthly price
+(optional, with the property rent as fallback), plus Apartment
+bedrooms/bathrooms. The price label and helper text state whether the rate
+is per room, per bed/occupant (dormitories), or per unit (apartments).
 Boarding House rooms default to one occupant and Dormitory rooms to
 four; the owner may raise capacity up to 30. The form uses a two-column
 grid that collapses to one column and must not introduce horizontal
