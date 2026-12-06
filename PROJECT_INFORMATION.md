@@ -350,7 +350,7 @@ Dashboard-specific current files include `Overview.jsx` (summary cards, availabi
 - Property/team access is checked server-side using role, ownership, assignment and explicit permission codes.
 - Payment amount is determined by the server; staff cash confirmation and Xendit webhooks are separately verified.
 - Payment references are unique, state transitions are transactional, and duplicate webhook events are tracked.
-- Uploaded image extension and 5 MB per-file size limits are checked. Files are not stored in the relational DB.
+- Uploaded image extension and 2 MB per-file size limits are checked. Files are not stored in the relational DB.
 - Production must set `DEBUG=false`, strong `SECRET_KEY`, valid `ALLOWED_HOSTS`, HTTPS, secure persistent media and a public HTTPS webhook. Never expose Xendit API keys/webhook tokens in React or commit `.env`.
 
 ## 17. Project Status and Progress

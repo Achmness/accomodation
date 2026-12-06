@@ -180,7 +180,7 @@ never trust role/owner/amount values sent by the client.
 - Photos: `PropertyImage` rows point at `default_storage` names under
   `uploads/`; at most one cover per accommodation (partial unique
   constraint); deleting a cover promotes the next image; uploads are
-  JPG/JPEG/PNG/WEBP, 5 MB max per image.
+  JPG/JPEG/PNG/WEBP, 2 MB max per image.
 - Money: compute on the server, store as `Decimal`, serialize as strings.
   Never derive totals from client input.
 

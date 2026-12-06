@@ -71,7 +71,7 @@ The old `Accommodation.image` field is replaced by `PropertyImage`, with a
 foreign key to its property. Each photo stores a media path, caption, category,
 sort order, cover flag, and creation time. Categories include general, exterior,
 room, bathroom, kitchen, facility, common area, and other. Uploads accept
-multiple JPG/JPEG/PNG/WEBP files, each up to 5 MB. Files are stored under
+multiple JPG/JPEG/PNG/WEBP files, each up to 2 MB. Files are stored under
 `instance/media/uploads/`; their rows are stored in PostgreSQL.
 
 The property editor uploads several photos in one save and allows category and

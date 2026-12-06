@@ -104,7 +104,14 @@ function AuthPage({ mode, onAuthenticated }) {
           <h2>
             {mode === "login"
               ? "Welcome back."
-              : "Travel more. Or list and manage."}
+              : (
+                <>
+                Find your place.
+                <br />
+                Or list and manage.
+                </>
+                )
+            }
           </h2>
           <p>
             {mode === "login"

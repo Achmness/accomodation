@@ -13,14 +13,14 @@
   padding: 3rem;
   color: var(--on-primary);
   background-color: rgba(43, 26, 15, 0.55);
-  background-image: url("/static/images/auth.jpg");
+  background-image: url("/static/images/login.jpg");
   background-position: center;
   background-size: cover;
   background-blend-mode: multiply;
 }
 
 .auth-side h2 {
-  max-width: 12ch;
+  max-width: 17ch;
   margin-bottom: 1rem;
   font-size: clamp(2.2rem, 4vw, 3.6rem);
 }

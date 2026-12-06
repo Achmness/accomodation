@@ -16,14 +16,13 @@ function SiteFooter({ id }) {
           <div>
             <h4>Navigate</h4>
             <Link to="/properties">Properties</Link>
-            <a href="/#about">About</a>
+            <a href="/#categories">Categories</a>
             <a href="/#map">Map</a>
           </div>
           <div>
             <h4>Accounts</h4>
             <Link to="/login">Log in</Link>
             <Link to="/register">Sign up</Link>
-            <Link to="/register">List a property</Link>
           </div>
           <div>
             <h4>Support</h4>

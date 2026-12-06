@@ -51,42 +51,6 @@ function HomePage() {
           </Link>
         </div>
       </section>
-      <section className="about" id="about">
-        <div className="container about-grid">
-          <figure className="about-visual">
-            <img src="/static/images/dormitory.webp" alt="" />
-            <figcaption className="about-visual__caption">
-              <span>Minglanilla, Cebu</span>
-              <b>Boarding houses and dormitories</b>
-            </figcaption>
-          </figure>
-        </div>
-      </section>
-      <section className="projects" id="properties">
-        <div className="container center">
-          <span className="eyebrow">Featured properties</span>
-          <h2>
-            Ready to find
-            <br />
-            your next place?
-          </h2>
-        </div>
-        <div className="container card-grid">
-          {featured.map((property) => (
-            <PropertyCard key={property.id} property={property} />
-          ))}
-          {!featured.length && (
-            <p className="empty">
-              No listings yet. Owners can add one from their dashboard.
-            </p>
-          )}
-        </div>
-        <div className="center">
-          <Link className="btn btn-accent" to="/properties">
-            See more properties
-          </Link>
-        </div>
-      </section>
       <section className="categories" id="categories">
         <div className="container">
           <div className="cat-head">
@@ -98,41 +62,52 @@ function HomePage() {
                 property categories
               </h2>
             </div>
-            <Link className="btn btn-accent" to="/properties">
-              View all
-            </Link>
           </div>
           <div className="cat-grid">
-            {TYPES.map((type, index) => (
-              <Link
-                key={type}
-                className={`cat cat--${index + 1}`}
-                to={`/properties?type=${encodeURIComponent(type)}`}
-              >
-                <span>{type}</span>
-                <small>{categories[type] || 0} listings</small>
-              </Link>
-            ))}
+            {TYPES.map((type, index) => {
+              const count = categories[type] || 0;
+              return (
+                <Link
+                  key={type}
+                  className={`cat cat--${index + 1}`}
+                  to={`/properties?type=${encodeURIComponent(type)}`}
+                >
+                  <span>{type}</span>
+                  <small>
+                    {count} {count === 1 ? "listing" : "listings"}
+                  </small>
+                </Link>
+              );
+            })}
           </div>
         </div>
       </section>
-      <section className="showcase">
-        <div className="container center">
-          <h2>
-            Not just a listing site,
-            <br />
-            we see the value in places
-          </h2>
+      <section className="projects" id="properties">
+        <div className="container">
+          <div className="cat-head">
+            <div>
+              <span className="eyebrow">Featured properties</span>
+              <h2>
+                Ready to find
+                <br />
+                your next place?
+              </h2>
+            </div>
+            <Link className="btn btn-accent" to="/properties">
+              See more properties
+            </Link>
+          </div>
+          <div className="card-grid">
+            {featured.map((property) => (
+              <PropertyCard key={property.id} property={property} />
+            ))}
+            {!featured.length && (
+              <p className="empty">
+                No listings yet. Owners can add one from their dashboard.
+              </p>
+            )}
+          </div>
         </div>
-        <div className="slices" aria-hidden="true">
-          <div />
-          <div />
-          <div />
-          <div />
-        </div>
-        <p className="center caption">
-          A curated selection that makes your search more meaningful.
-        </p>
       </section>
       <section className="insights" id="map">
         <div className="container insights-grid">
@@ -177,54 +152,51 @@ function HomePage() {
         </div>
       </section>
       <section className="values" id="values">
-        <div className="container values-grid">
-          <div className="values-intro">
-            <span className="eyebrow">Our values</span>
-            <p>
+        <div className="container">
+          <div className="values-head">
+            <div>
+              <span className="eyebrow">Our values</span>
+              <h2>Why renters choose Staybnb</h2>
+            </div>
+            <p className="values-intro">
               Staybnb takes a different approach. We simplify the search by
               focusing on what is relevant, so you can decide with confidence.
             </p>
           </div>
-          <div className="values-title">
-            <h2>
-              Your next move,
-              <br />
-              guided by a stronger strategy
-            </h2>
+          <div className="values-grid">
+            <article className="vcard">
+              <i className="shape" />
+              <h3>Verified, not crowded</h3>
+              <p>
+                A smaller, considered selection beats an endless catalogue. Every
+                listing is checked by its owner.
+              </p>
+            </article>
+            <article className="vcard">
+              <i className="shape shape--2" />
+              <h3>Located, not guessed</h3>
+              <p>
+                Exact map pins mean no surprises about how far the place is from
+                where you need to be.
+              </p>
+            </article>
+            <article className="vcard">
+              <i className="shape shape--3" />
+              <h3>Transparent, not hidden</h3>
+              <p>
+                Live room availability and clear monthly prices, updated by the
+                property team.
+              </p>
+            </article>
+            <article className="vcard">
+              <i className="shape shape--4" />
+              <h3>Managed, not abandoned</h3>
+              <p>
+                Property managers answer inquiries and handle requests, so you are
+                never left waiting.
+              </p>
+            </article>
           </div>
-          <article className="vcard">
-            <i className="shape" />
-            <h3>Verified, not crowded</h3>
-            <p>
-              A smaller, considered selection beats an endless catalogue. Every
-              listing is checked by its owner.
-            </p>
-          </article>
-          <article className="vcard">
-            <i className="shape shape--2" />
-            <h3>Located, not guessed</h3>
-            <p>
-              Exact map pins mean no surprises about how far the place is from
-              where you need to be.
-            </p>
-          </article>
-          <article className="vcard">
-            <i className="shape shape--3" />
-            <h3>Transparent, not hidden</h3>
-            <p>
-              Live room availability and clear monthly prices, updated by the
-              property team.
-            </p>
-          </article>
-          <article className="vcard">
-            <i className="shape shape--4" />
-            <h3>Managed, not abandoned</h3>
-            <p>
-              Property managers answer inquiries and handle requests, so you are
-              never left waiting.
-            </p>
-          </article>
-          <div className="vpattern" aria-hidden="true" />
         </div>
       </section>
       <SiteFooter id="contact" />
