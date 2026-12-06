@@ -117,6 +117,19 @@ function DashboardPage({ user, onLogout }) {
       featured ? "Property featured." : "Property removed from featured.",
     );
 
+  const moderateProperty = (propertyId, approvalStatus, rejectionReason = "") =>
+    run(
+      () =>
+        api(`/api/dashboard/accommodations/${propertyId}/moderation/`, {
+          method: "PATCH",
+          body: {
+            approval_status: approvalStatus,
+            rejection_reason: rejectionReason,
+          },
+        }),
+      approvalStatus === "approved" ? "Listing approved." : "Listing rejected.",
+    );
+
   const changePropertyImage = (propertyId, payload, method) =>
     run(
       () =>
@@ -218,6 +231,7 @@ function DashboardPage({ user, onLogout }) {
   const loadSystem = () => api("/api/dashboard/system/").then(setSystem);
 
   const addProperty = () => {
+    if (user.role !== "owner") return;
     changeTab("Accommodations");
     setAddSignal(Date.now());
   };
@@ -250,6 +264,7 @@ function DashboardPage({ user, onLogout }) {
     onSaveProperty: saveProperty,
     onDeleteProperty: deleteProperty,
     onToggleFeatured: toggleFeatured,
+    onModerateProperty: moderateProperty,
     onPhotoUpdate: changePropertyImage,
     onUploadPhotos: uploadPropertyPhotos,
     onUpdateRoom: updateRoom,

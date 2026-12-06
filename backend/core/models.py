@@ -25,6 +25,11 @@ class UserManager(BaseUserManager):
 
 class User(AbstractBaseUser, PermissionsMixin):
     ROLE_CHOICES = [(role, role.title()) for role in ("admin", "owner", "staff", "seeker")]
+    ACCOUNT_STATUS_CHOICES = [
+        ("active", "Active"),
+        ("suspended", "Suspended"),
+        ("deactivated", "Deactivated"),
+    ]
 
     password = models.CharField(max_length=256, verbose_name="password")
     name = models.CharField(max_length=80)
@@ -34,7 +39,12 @@ class User(AbstractBaseUser, PermissionsMixin):
     # project does not need Pillow just to show a profile photo.
     avatar = models.CharField(max_length=255, blank=True, default="")
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default="seeker")
+    # is_active is kept in sync with account_status for Django's auth backend.
     is_active = models.BooleanField(default=True)
+    account_status = models.CharField(
+        max_length=12, choices=ACCOUNT_STATUS_CHOICES, default="active"
+    )
+    status_reason = models.CharField(max_length=500, blank=True, default="")
     is_staff = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -48,8 +58,22 @@ class User(AbstractBaseUser, PermissionsMixin):
                 condition=Q(role__in=("admin", "owner", "staff", "seeker")),
                 name="user_role_valid",
             ),
+            models.CheckConstraint(
+                condition=Q(account_status__in=("active", "suspended", "deactivated")),
+                name="user_account_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(account_status="active", is_active=True)
+                    | Q(account_status__in=("suspended", "deactivated"), is_active=False)
+                ),
+                name="user_account_status_active_match",
+            ),
         ]
-        indexes = [models.Index(fields=["role", "is_active"], name="user_role_active_idx")]
+        indexes = [
+            models.Index(fields=["role", "is_active"], name="user_role_active_idx"),
+            models.Index(fields=["account_status"], name="user_account_status_idx"),
+        ]
 
     def __str__(self):
         return self.name
@@ -77,6 +101,11 @@ class EmailChangeRequest(models.Model):
 class Accommodation(models.Model):
     TYPES = ("Boarding house", "Apartment", "House", "Dormitory")
     STATUS_CHOICES = [("active", "Active"), ("inactive", "Inactive")]
+    APPROVAL_CHOICES = [
+        ("pending", "Pending review"),
+        ("approved", "Approved"),
+        ("rejected", "Rejected"),
+    ]
 
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="accommodations")
     name = models.CharField(max_length=120)
@@ -94,6 +123,10 @@ class Accommodation(models.Model):
     lat = models.FloatField(null=True, blank=True)
     lng = models.FloatField(null=True, blank=True)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="active")
+    approval_status = models.CharField(
+        max_length=10, choices=APPROVAL_CHOICES, default="pending"
+    )
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
     featured = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -103,11 +136,16 @@ class Accommodation(models.Model):
             models.Index(fields=["status", "type", "price"], name="accom_status_type_price_idx"),
             models.Index(fields=["status", "-featured", "-id"], name="accom_status_featured_idx"),
             models.Index(fields=["status", "-id"], name="accom_status_newest_idx"),
+            models.Index(fields=["approval_status", "status"], name="accom_approval_status_idx"),
         ]
         constraints = [
             models.CheckConstraint(
                 condition=Q(status__in=("active", "inactive")),
                 name="accom_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(approval_status__in=("pending", "approved", "rejected")),
+                name="accom_approval_status_valid",
             ),
             models.CheckConstraint(
                 condition=Q(type__in=("Boarding house", "Apartment", "House", "Dormitory")),

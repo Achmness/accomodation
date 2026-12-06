@@ -42,6 +42,7 @@ class StaybnbApiTests(TestCase):
             price=5000,
             lat=10.26,
             lng=123.79,
+            approval_status="approved",
         )
         self.room = Room.objects.create(
             accommodation=self.accommodation, label="Room 1", price=5000
@@ -116,11 +117,21 @@ class StaybnbApiTests(TestCase):
         denied = self.post_json(f"/api/dashboard/accommodations/{self.accommodation.id}/featured/", {"featured": True})
         self.assertEqual(denied.status_code, 403)
         admin = User.objects.create_user("admin-feature@example.test", "Admin", "password-123", role="admin")
-        [Accommodation.objects.create(owner=self.owner, name=f"Feature {index}", featured=True) for index in range(5)]
+        [
+            Accommodation.objects.create(
+                owner=self.owner,
+                name=f"Feature {index}",
+                approval_status="approved",
+                featured=True,
+            )
+            for index in range(5)
+        ]
         self.client.force_login(admin)
         accepted = self.post_json(f"/api/dashboard/accommodations/{self.accommodation.id}/featured/", {"featured": True})
         self.assertEqual(accepted.status_code, 200, accepted.content)
-        seventh = Accommodation.objects.create(owner=self.owner, name="Seventh")
+        seventh = Accommodation.objects.create(
+            owner=self.owner, name="Seventh", approval_status="approved"
+        )
         rejected = self.post_json(f"/api/dashboard/accommodations/{seventh.id}/featured/", {"featured": True})
         self.assertEqual(rejected.status_code, 409)
         self.assertEqual(rejected.json()["error"], "Maximum of 6 featured properties reached. Unfeature another listing first.")
@@ -308,7 +319,10 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(self.room.status, "available")
 
     def test_house_booking_uses_property_capacity_and_releases_on_cancel(self):
-        house = Accommodation.objects.create(owner=self.owner, name="House A", type="House", city="Minglanilla", price=12000, max_occupants=4)
+        house = Accommodation.objects.create(
+            owner=self.owner, name="House A", type="House", city="Minglanilla",
+            price=12000, max_occupants=4, approval_status="approved",
+        )
         too_many = self.create_booking_request(house, guests=5)
         self.assertEqual(too_many.status_code, 400)
         request = self.create_booking_request(house, guests=4)
@@ -1369,6 +1383,268 @@ class StaybnbApiTests(TestCase):
         response = self.post_json(f"/api/payments/{payment.id}/cash-confirm/", {})
         self.assertEqual(response.status_code, 403)
 
+class AccommodationApprovalTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            "approval-owner@example.test", "Approval Owner", "password-123", role="owner"
+        )
+        self.admin = User.objects.create_user(
+            "approval-admin@example.test", "Approval Admin", "password-123", role="admin"
+        )
+        self.seeker = User.objects.create_user(
+            "approval-seeker@example.test", "Approval Seeker", "password-123", role="seeker"
+        )
+        self.property = Accommodation.objects.create(
+            owner=self.owner,
+            name="Pending Stay",
+            city="Minglanilla",
+            address="Tulay",
+            price=4500,
+            lat=10.26,
+            lng=123.79,
+        )
+
+    def post_json(self, path, body):
+        return self.client.post(
+            path, data=json.dumps(body), content_type="application/json"
+        )
+
+    def patch_json(self, path, body):
+        return self.client.patch(
+            path, data=json.dumps(body), content_type="application/json"
+        )
+
+    def test_pending_and_rejected_properties_are_hidden_from_public_apis(self):
+        public_paths = (
+            f"/api/properties/{self.property.id}/",
+            f"/api/properties/{self.property.id}/images/",
+            f"/api/properties/{self.property.id}/reviews/",
+            f"/api/properties/{self.property.id}/reviews/summary/",
+            f"/api/properties/{self.property.id}/pricing/",
+        )
+        home = self.client.get("/api/home/").json()
+        properties = self.client.get("/api/properties/").json()
+        self.assertNotIn(self.property.id, [item["id"] for item in home["featured"]])
+        self.assertNotIn(self.property.id, [item["id"] for item in home["markers"]])
+        self.assertNotIn(self.property.type, home["categories"])
+        self.assertNotIn(self.property.id, [item["id"] for item in properties["results"]])
+        for path in public_paths:
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 404)
+        self.client.force_login(self.seeker)
+        self.assertEqual(
+            self.client.get(
+                f"/api/properties/{self.property.id}/reviews/eligible/"
+            ).status_code,
+            404,
+        )
+
+        self.client.force_login(self.owner)
+        dashboard = self.client.get("/api/dashboard/").json()
+        property_row = next(
+            item for item in dashboard["accommodations"] if item["id"] == self.property.id
+        )
+        self.assertEqual(property_row["approval_status"], "pending")
+        self.assertEqual(
+            self.client.get(f"/api/properties/{self.property.id}/").status_code, 200
+        )
+
+        self.client.force_login(self.admin)
+        rejected = self.patch_json(
+            f"/api/dashboard/accommodations/{self.property.id}/moderation/",
+            {"approval_status": "rejected", "rejection_reason": "Add clearer room photos."},
+        )
+        self.assertEqual(rejected.status_code, 200, rejected.content)
+        self.client.force_login(self.owner)
+        owner_property = self.client.get("/api/dashboard/").json()["accommodations"][0]
+        self.assertEqual(owner_property["approval_status"], "rejected")
+        self.assertEqual(owner_property["rejection_reason"], "Add clearer room photos.")
+        self.assertEqual(
+            self.client.get(f"/api/properties/{self.property.id}/").status_code, 200
+        )
+
+    def test_owner_creation_is_pending_and_admin_can_only_moderate(self):
+        payload = {
+            "name": "New Pending Stay",
+            "city": "Minglanilla",
+            "lat": 10.26,
+            "lng": 123.79,
+        }
+        self.client.force_login(self.admin)
+        self.assertEqual(
+            self.post_json("/api/dashboard/accommodations/", payload).status_code, 403
+        )
+        self.assertEqual(
+            self.client.patch(
+                f"/api/dashboard/accommodations/{self.property.id}/",
+                data=json.dumps({"name": "Admin edit"}),
+                content_type="application/json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.post_json(
+                f"/api/dashboard/accommodations/{self.property.id}/rooms/",
+                {"label": "Admin room"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.post_json(
+                f"/api/dashboard/accommodations/{self.property.id}/photos/",
+                {},
+            ).status_code,
+            403,
+        )
+
+        self.client.force_login(self.owner)
+        created = self.post_json("/api/dashboard/accommodations/", payload)
+        self.assertEqual(created.status_code, 201, created.content)
+        created_property = created.json()["property"]
+        self.assertEqual(created_property["approval_status"], "pending")
+        self.assertFalse(created_property["featured"])
+        self.assertEqual(
+            self.patch_json(
+                f"/api/dashboard/accommodations/{created_property['id']}/moderation/",
+                {"approval_status": "approved"},
+            ).status_code,
+            403,
+        )
+
+        self.client.force_login(self.admin)
+        self.assertEqual(
+            self.post_json(
+                f"/api/dashboard/accommodations/{created_property['id']}/featured/",
+                {"featured": True},
+            ).status_code,
+            409,
+        )
+        approved = self.client.patch(
+            f"/api/dashboard/accommodations/{created_property['id']}/moderation/",
+            data=json.dumps({"approval_status": "approved"}),
+            content_type="application/json",
+        )
+        self.assertEqual(approved.status_code, 200, approved.content)
+        self.assertEqual(
+            self.post_json(
+                f"/api/dashboard/accommodations/{created_property['id']}/featured/",
+                {"featured": True},
+            ).status_code,
+            200,
+        )
+
+    def test_rejected_owner_can_continue_editing_and_managing_rooms(self):
+        self.client.force_login(self.admin)
+        moderation = self.client.patch(
+            f"/api/dashboard/accommodations/{self.property.id}/moderation/",
+            data=json.dumps({"approval_status": "rejected", "rejection_reason": "Revise listing."}),
+            content_type="application/json",
+        )
+        self.assertEqual(moderation.status_code, 200, moderation.content)
+        self.client.force_login(self.owner)
+        updated = self.client.patch(
+            f"/api/dashboard/accommodations/{self.property.id}/",
+            data=json.dumps({"name": "Revised Stay"}),
+            content_type="application/json",
+        )
+        self.assertEqual(updated.status_code, 200, updated.content)
+        room = self.post_json(
+            f"/api/dashboard/accommodations/{self.property.id}/rooms/",
+            {"label": "Room A", "price": 4500},
+        )
+        self.assertEqual(room.status_code, 201, room.content)
+
+
+class AccountStatusTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            "status-admin@example.test", "Status Admin", "password-123", role="admin"
+        )
+        self.account = User.objects.create_user(
+            "status-user@example.test", "Status User", "password-123", role="seeker"
+        )
+        self.admin_client = Client()
+        self.admin_client.force_login(self.admin)
+        self.account_client = Client()
+
+    def patch_status(self, status, reason=""):
+        return self.admin_client.patch(
+            "/api/dashboard/users/",
+            data=json.dumps({
+                "id": self.account.id,
+                "account_status": status,
+                "status_reason": reason,
+            }),
+            content_type="application/json",
+        )
+
+    def test_suspend_deactivate_activate_and_reason_are_distinct(self):
+        response = self.patch_status("suspended", "Policy review")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.account_status, "suspended")
+        self.assertFalse(self.account.is_active)
+        self.assertEqual(self.account.status_reason, "Policy review")
+
+        login = self.account_client.post(
+            "/api/auth/login/",
+            data=json.dumps({"email": self.account.email, "password": "password-123"}),
+            content_type="application/json",
+        )
+        self.assertEqual(login.status_code, 403)
+        self.assertIn("suspended", login.json()["error"].lower())
+        self.assertIn("Policy review", login.json()["error"])
+
+        self.assertEqual(self.patch_status("deactivated").status_code, 200)
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.account_status, "deactivated")
+        login = self.account_client.post(
+            "/api/auth/login/",
+            data=json.dumps({"email": self.account.email, "password": "password-123"}),
+            content_type="application/json",
+        )
+        self.assertEqual(login.status_code, 403)
+        self.assertIn("deactivated", login.json()["error"].lower())
+
+        self.assertEqual(self.patch_status("active").status_code, 200)
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.account_status, "active")
+        self.assertTrue(self.account.is_active)
+        self.assertEqual(self.account.status_reason, "")
+        login = self.account_client.post(
+            "/api/auth/login/",
+            data=json.dumps({"email": self.account.email, "password": "password-123"}),
+            content_type="application/json",
+        )
+        self.assertEqual(login.status_code, 200, login.content)
+
+    def test_existing_account_session_receives_status_specific_api_message(self):
+        self.account_client.force_login(self.account)
+        self.assertEqual(
+            self.account_client.get("/api/auth/me/").status_code, 200
+        )
+        self.assertEqual(self.patch_status("suspended", "Contact support").status_code, 200)
+        response = self.account_client.get("/api/auth/me/")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["account_status"], "suspended")
+        self.assertIn("Contact support", response.json()["error"])
+
+    def test_admin_user_list_reports_three_statuses_and_self_changes_are_blocked(self):
+        self.patch_status("deactivated")
+        response = self.admin_client.get("/api/dashboard/users/")
+        row = next(item for item in response.json()["users"] if item["id"] == self.account.id)
+        self.assertEqual(row["account_status"], "deactivated")
+        self.assertIn("status_reason", row)
+        self.assertEqual(
+            self.admin_client.patch(
+                "/api/dashboard/users/",
+                data=json.dumps({"id": self.admin.id, "account_status": "suspended"}),
+                content_type="application/json",
+            ).status_code,
+            400,
+        )
+
+
 class SeekerDashboardTests(TestCase):
     def setUp(self):
         self.owner = User.objects.create_user(
@@ -1386,6 +1662,7 @@ class SeekerDashboardTests(TestCase):
             price=4500,
             lat=10.26,
             lng=123.8,
+            approval_status="approved",
         )
         self.room = Room.objects.create(
             accommodation=self.accommodation, label="Room A", price=4500
@@ -1687,6 +1964,7 @@ class BookingReviewTests(TestCase):
             price=4500,
             lat=10.26,
             lng=123.8,
+            approval_status="approved",
         )
         self.room = Room.objects.create(
             accommodation=self.accommodation, label="Room 2", price=4500

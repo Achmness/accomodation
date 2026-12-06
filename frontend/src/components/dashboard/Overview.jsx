@@ -254,7 +254,7 @@ function Overview({ user, dashboard, payments, setTab, onAddProperty }) {
             </div>
           </div>
           <div className="ov-actions">
-            {user.role !== "staff" && onAddProperty && (
+            {user.role === "owner" && onAddProperty && (
               <button type="button" className="ov-action" onClick={onAddProperty}>
                 <span>
                   <strong>Add accommodation</strong>
@@ -265,8 +265,12 @@ function Overview({ user, dashboard, payments, setTab, onAddProperty }) {
             )}
             <button type="button" className="ov-action" onClick={() => setTab("Accommodations")}>
               <span>
-                <strong>Manage rooms</strong>
-                <small>Prices, availability and photos</small>
+                <strong>{user.role === "admin" ? "Review listings" : "Manage rooms"}</strong>
+                <small>
+                  {user.role === "admin"
+                    ? "Approve, reject and feature accommodations"
+                    : "Prices, availability and photos"}
+                </small>
               </span>
               <span aria-hidden="true">→</span>
             </button>
@@ -288,7 +292,7 @@ function Overview({ user, dashboard, payments, setTab, onAddProperty }) {
           {properties.length === 0 && (
             <div className="ov-empty">
               <p className="empty">No accommodations registered yet.</p>
-              {user.role !== "staff" && onAddProperty && (
+              {user.role === "owner" && onAddProperty && (
                 <button className="btn btn-accent btn-sm" onClick={onAddProperty}>
                   Add your first accommodation
                 </button>

@@ -31,7 +31,8 @@ class Command(BaseCommand):
             return Accommodation.objects.create(
                 owner=owner, name=name, type=property_type,
                 description=f"{name}: clean, secure and close to schools, offices and transport.",
-                address=address, city=city, price=price, lat=lat, lng=lng, featured=featured,
+                address=address, city=city, price=price, lat=lat, lng=lng,
+                approval_status="approved", featured=featured,
             )
 
         abc = accommodation(maria, "ABC Apartment", "Apartment", "A. S. Fortuna St",

@@ -298,11 +298,17 @@ class RentalPricingSerializer(serializers.ModelSerializer):
         return attrs
 
 
-def _property(aid):
-    try:
-        return Accommodation.objects.get(pk=aid, status="active")
-    except Accommodation.DoesNotExist:
+def _property(aid, user=None):
+    property_obj = Accommodation.objects.filter(pk=aid).first()
+    if not property_obj:
         return None
+    publicly_visible = (
+        property_obj.status == "active"
+        and property_obj.approval_status == "approved"
+    )
+    if not publicly_visible and not permissions_for(user, property_obj):
+        return None
+    return property_obj
 
 
 def _can_manage(user, property_obj, permission="details"):
@@ -322,7 +328,10 @@ def property_images(request, aid):
     property_obj = Accommodation.objects.filter(pk=aid).first()
     if not property_obj:
         return Response({"error": "Property not found."}, status=404)
-    if request.method == "GET" and property_obj.status != "active" and not permissions_for(request.user, property_obj):
+    if request.method == "GET" and not (
+        property_obj.status == "active"
+        and property_obj.approval_status == "approved"
+    ) and not permissions_for(request.user, property_obj):
         return Response({"error": "Property not found."}, status=404)
     images = property_obj.images.select_related("room").all()
     category = request.query_params.get("category")
@@ -334,7 +343,11 @@ def property_images(request, aid):
             "caption": img.caption, "category": img.category, "room_id": img.room_id,
             "room_label": img.room.label if img.room_id else None, "sort_order": img.sort_order,
             "is_cover": img.is_cover} for img in images]})
-    if not request.user.is_authenticated or not _can_manage(request.user, property_obj):
+    if (
+        not request.user.is_authenticated
+        or request.user.role == "admin"
+        or not _can_manage(request.user, property_obj)
+    ):
         return Response({"error": "You do not have permission to upload photos."}, status=403)
     uploads = request.FILES.getlist("images")
     default_category = request.data.get("category", "general") or "general"
@@ -391,7 +404,7 @@ def property_image_detail(request, aid, image_id):
     image = PropertyImage.objects.filter(pk=image_id, accommodation_id=aid).first()
     if not property_obj or not image:
         return Response({"error": "Image not found."}, status=404)
-    if not _can_manage(request.user, property_obj):
+    if request.user.role == "admin" or not _can_manage(request.user, property_obj):
         return Response({"error": "You do not have permission to manage this image."}, status=403)
     if request.method == "DELETE":
         from django.core.files.storage import default_storage
@@ -439,7 +452,7 @@ def property_image_detail(request, aid, image_id):
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def review_list(request, aid):
-    if not _property(aid):
+    if not _property(aid, request.user):
         return Response({"error": "Property not found."}, status=404)
     qs = Review.objects.filter(accommodation_id=aid).select_related("reviewer", "booking")
     languages = list(qs.order_by().values_list("language", flat=True).distinct())
@@ -470,7 +483,7 @@ def review_list(request, aid):
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def review_summary(request, aid):
-    if not _property(aid):
+    if not _property(aid, request.user):
         return Response({"error": "Property not found."}, status=404)
     qs = Review.objects.filter(accommodation_id=aid)
     total = qs.count()
@@ -551,6 +564,8 @@ def create_booking_review(request):
 def create_review(request, aid):
     if request.user.role != "seeker":
         return Response({"error": "Only seekers can submit reviews."}, status=403)
+    if not _property(aid, request.user):
+        return Response({"error": "Property not found."}, status=404)
     booking = Booking.objects.filter(pk=request.data.get("booking_id"), accommodation_id=aid,
         seeker=request.user, status="approved", rental_end__lte=timezone.localdate()).first()
     if not booking:
@@ -577,6 +592,8 @@ def create_review(request, aid):
 def eligible_reviews(request, aid):
     if request.user.role != "seeker":
         return Response({"bookings": []})
+    if not _property(aid, request.user):
+        return Response({"error": "Property not found."}, status=404)
     rows = Booking.objects.filter(accommodation_id=aid, seeker=request.user, status="approved",
         rental_end__lte=timezone.localdate()).exclude(review__isnull=False).order_by("-rental_end")
     return Response({"bookings": [{"id": row.id, "move_in": row.move_in, "rental_end": row.rental_end} for row in rows]})
@@ -617,7 +634,7 @@ def review_detail(request, rid):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def review_helpful(request, aid):
-    if not Accommodation.objects.filter(pk=aid).exists():
+    if not _property(aid, request.user):
         return Response({"error": "Property not found."}, status=404)
     if Review.objects.filter(accommodation_id=aid).count() < 3:
         return Response({"error": "Feedback is available after at least three reviews."}, status=400)
@@ -635,7 +652,10 @@ def rental_pricing(request, aid):
     if not property_obj:
         return Response({"error": "Property not found."}, status=404)
     if request.method == "GET":
-        if property_obj.status != "active" and not permissions_for(request.user, property_obj):
+        if not (
+            property_obj.status == "active"
+            and property_obj.approval_status == "approved"
+        ) and not permissions_for(request.user, property_obj):
             return Response({"error": "Property not found."}, status=404)
         rooms = property_obj.rooms.all()
         pricing = []
@@ -657,6 +677,11 @@ def rental_pricing(request, aid):
         return Response({"pricing": pricing})
     if not request.user.is_authenticated:
         return Response({"error": "Sign in to manage rental prices."}, status=401)
+    if request.user.role == "admin":
+        return Response(
+            {"error": "Administrators can only review and moderate accommodations."},
+            status=403,
+        )
     if not _can_manage(request.user, property_obj, "details"):
         return Response({"error": "You do not have permission to manage rental prices."}, status=403)
     if request.method == "POST":

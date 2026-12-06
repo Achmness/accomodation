@@ -331,6 +331,29 @@
   color: var(--color-accent);
 }
 
+.user-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.user-status-actions .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.user-status-actions .btn-line {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--ink);
+}
+
+.user-status-actions .btn-line:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  background: var(--color-bg-soft);
+}
+
 @media (max-width: 760px) {
   .users-panel {
     padding: 1rem;

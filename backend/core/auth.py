@@ -39,7 +39,7 @@ class LegacyCompatibleBackend(ModelBackend):
         except User.DoesNotExist:
             User().set_password(password)
             return None
-        if not user.is_active:
+        if not user.is_active or user.account_status != "active":
             return None
         if user.password.startswith(("scrypt:", "pbkdf2:")):
             if verify_legacy_password(user.password, password):
@@ -52,6 +52,8 @@ class LegacyCompatibleBackend(ModelBackend):
 
     def get_user(self, user_id):
         try:
-            return User.objects.get(pk=user_id, is_active=True)
+            return User.objects.get(
+                pk=user_id, is_active=True, account_status="active"
+            )
         except User.DoesNotExist:
             return None

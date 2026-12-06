@@ -22,6 +22,8 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
 from .models import Accommodation, Booking, EmailChangeRequest, Inquiry, PropertyImage, Room, StaffAssignment, StaffPermission, User
+from .account_status import account_status_for_user, account_status_message
+from .auth import verify_legacy_password
 from .demo_accounts import DEMO_ACCOUNTS
 from .feature_views import booking_review_data
 from .permissions import permissions_for
@@ -346,6 +348,8 @@ def accommodation_data(accommodation, include_rooms=False):
         "lng": accommodation.lng,
         "image": default_storage.url(cover.image) if cover else None,
         "status": accommodation.status,
+        "approval_status": accommodation.approval_status,
+        "rejection_reason": accommodation.rejection_reason,
         "featured": accommodation.featured,
         "rooms": 1 if accommodation.type == "House" else len(rooms),
         "available": (0 if house_reserved or accommodation.status != "active" else 1) if accommodation.type == "House" else sum(room["status"] == "available" for room in room_rows),
@@ -481,7 +485,10 @@ def validate_service_area(fields, current=None, creating=False):
 
 
 def validate_property_images(request):
-    post, files = multipart_parts(request)
+    if request.content_type and request.content_type.startswith("multipart/form-data"):
+        post, files = multipart_parts(request)
+    else:
+        post, files = {}, request.FILES
     uploads = files.getlist("images") or files.getlist("image")
     if post.get("replace_cover") == "1" and len(uploads) > 1:
         return None, None, None, "Choose one cover photo at a time."
@@ -572,10 +579,22 @@ def login_view(request):
     body = request_data(request)
     if body is None:
         return error("Invalid JSON request.")
-    user = authenticate(request, username=str(body.get("email", "")).strip().lower(),
-                        password=body.get("password", ""))
+    email = str(body.get("email", "")).strip().lower()
+    password = body.get("password", "")
+    if not isinstance(password, str):
+        return error("Wrong email or password.", 400)
+    user = authenticate(request, username=email, password=password)
     if not user:
-        return error("Wrong email or password, or the account is deactivated.", 400)
+        candidate = User.objects.filter(email__iexact=email).first()
+        if candidate and isinstance(password, str):
+            valid_password = (
+                verify_legacy_password(candidate.password, password)
+                if candidate.password.startswith(("scrypt:", "pbkdf2:"))
+                else candidate.has_usable_password() and candidate.check_password(password)
+            )
+            if valid_password and account_status_for_user(candidate) != "active":
+                return error(account_status_message(candidate), 403)
+        return error("Wrong email or password.", 400)
     auth_login(request, user)
     return JsonResponse({"user": user_data(user)})
 
@@ -611,12 +630,21 @@ def register(request):
 
 @require_http_methods(["GET"])
 def home_data(request):
-    active = accommodation_queryset().filter(status="active", city__iexact=SERVICE_AREA_CITY)
+    active = accommodation_queryset().filter(
+        status="active", approval_status="approved", city__iexact=SERVICE_AREA_CITY
+    )
     counts = {
         "listings": active.count(),
-        "rooms": Room.objects.filter(accommodation__status="active", accommodation__city__iexact=SERVICE_AREA_CITY).count(),
+        "rooms": Room.objects.filter(
+            accommodation__status="active",
+            accommodation__approval_status="approved",
+            accommodation__city__iexact=SERVICE_AREA_CITY,
+        ).count(),
         "available": Room.objects.filter(
-            accommodation__status="active", accommodation__city__iexact=SERVICE_AREA_CITY, status="available"
+            accommodation__status="active",
+            accommodation__approval_status="approved",
+            accommodation__city__iexact=SERVICE_AREA_CITY,
+            status="available",
         ).count(),
     }
     categories = {
@@ -640,7 +668,9 @@ def home_data(request):
 
 @require_http_methods(["GET"])
 def properties(request):
-    qs = accommodation_queryset().filter(status="active", city__iexact=SERVICE_AREA_CITY)
+    qs = accommodation_queryset().filter(
+        status="active", approval_status="approved", city__iexact=SERVICE_AREA_CITY
+    )
     query = request.GET.get("q", "").strip()[:80]
     property_type = request.GET.get("type", "")
     sort = request.GET.get("sort", "newest")
@@ -675,14 +705,20 @@ def property_detail(request, aid):
         accommodation = accommodation_queryset().get(pk=aid)
     except Accommodation.DoesNotExist:
         return error("Property not found.", 404)
-    if (accommodation.status != "active" or accommodation.city.casefold() != SERVICE_AREA_CITY.casefold()) and not permissions_for(request.user, accommodation):
+    if (
+        accommodation.status != "active"
+        or accommodation.approval_status != "approved"
+        or accommodation.city.casefold() != SERVICE_AREA_CITY.casefold()
+    ) and not permissions_for(request.user, accommodation):
         return error("Property not found.", 404)
     return JsonResponse({"property": accommodation_data(accommodation, include_rooms=True)})
 
 
 @require_http_methods(["POST"])
 def create_inquiry(request, aid):
-    if not Accommodation.objects.filter(pk=aid, status="active", city__iexact=SERVICE_AREA_CITY).exists():
+    if not Accommodation.objects.filter(
+        pk=aid, status="active", approval_status="approved", city__iexact=SERVICE_AREA_CITY
+    ).exists():
         return error("Property not found.", 404)
     body = json_body(request)
     if body is None:
@@ -709,7 +745,10 @@ def create_booking(request, aid):
     if request.user.role != "seeker":
         return error("Only accommodation-seeker accounts can request bookings.", 403)
     try:
-        accommodation = Accommodation.objects.get(pk=aid, status="active", city__iexact=SERVICE_AREA_CITY)
+        accommodation = Accommodation.objects.get(
+            pk=aid, status="active", approval_status="approved",
+            city__iexact=SERVICE_AREA_CITY,
+        )
     except Accommodation.DoesNotExist:
         return error("Property not found.", 404)
     body = json_body(request)
@@ -1172,23 +1211,18 @@ def dashboard_accommodations(request):
             item["permissions"]["admin"] = request.user.role == "admin"
             data.append(item)
         return JsonResponse({"results": data, "types": Accommodation.TYPES})
-    if request.user.role == "staff":
-        return error("Property managers cannot create accommodations.", 403)
+    if request.user.role != "owner":
+        return error("Only property owners can create accommodations.", 403)
     body = request_data(request)
     if body is None:
         return error("Invalid JSON request.")
     owner = request.user
-    if request.user.role == "admin":
-        try:
-            owner = User.objects.get(pk=int(body.get("owner_id")), role="owner", is_active=True)
-        except (User.DoesNotExist, TypeError, ValueError):
-            return error("Select an active property owner.")
     if not str(body.get("name", "")).strip():
         return error("A property name is required.")
     if "featured" in body:
         return error("Use the featured property control to change this setting.", 400)
     fields, validation_error = property_fields(body, {"details": True, "location": True, "manage": True,
-                                                       "admin": request.user.role == "admin"}, creating=True)
+                                                       "admin": False}, creating=True)
     if validation_error:
         return error(validation_error)
     validation_error = validate_service_area(fields, creating=True)
@@ -1197,7 +1231,9 @@ def dashboard_accommodations(request):
     uploads, category, caption, upload_error = validate_property_images(request)
     if upload_error:
         return error(upload_error)
-    accommodation = Accommodation.objects.create(owner=owner, **fields)
+    accommodation = Accommodation.objects.create(
+        owner=owner, approval_status="pending", **fields
+    )
     if accommodation.price > 0:
         RentalPricing.objects.get_or_create(accommodation=accommodation, room=None, period="monthly",
             defaults={"price": accommodation.price})
@@ -1215,6 +1251,8 @@ def manage_accommodation(request, aid):
         data["permissions"] = perms
         data["permissions"]["admin"] = request.user.role == "admin"
         return JsonResponse({"property": data})
+    if request.user.role == "admin":
+        return error("Administrators can only review and moderate accommodations.", 403)
     if request.method == "DELETE":
         if not perms["manage"]:
             return error("You do not have permission to delete this accommodation.", 403)
@@ -1226,6 +1264,8 @@ def manage_accommodation(request, aid):
     body = request_data(request)
     if body is None:
         return error("Invalid JSON request.")
+    if "approval_status" in body or "rejection_reason" in body:
+        return error("Use the accommodation moderation control to change approval status.", 400)
     if "featured" in body:
         if request.user.role != "admin":
             return error("Only administrators can feature properties.", 403)
@@ -1261,6 +1301,41 @@ def manage_accommodation(request, aid):
     return JsonResponse({"property": accommodation_data(accommodation, include_rooms=True)})
 
 
+@require_http_methods(["PATCH"])
+def moderate_accommodation(request, aid):
+    if not request.user.is_authenticated or request.user.role != "admin":
+        return error("Only administrators can moderate accommodations.", 403)
+    body = json_body(request)
+    if body is None:
+        return error("Invalid JSON request.")
+    approval_status = body.get("approval_status")
+    if approval_status not in ("approved", "rejected"):
+        return error("Choose approved or rejected as the accommodation status.")
+    reason = body.get("rejection_reason", "")
+    if not isinstance(reason, str):
+        return error("The rejection reason must be text.")
+    try:
+        with transaction.atomic():
+            accommodation = Accommodation.objects.select_for_update().get(pk=aid)
+            accommodation.approval_status = approval_status
+            accommodation.rejection_reason = (
+                reason.strip()[:500] if approval_status == "rejected" else ""
+            )
+            if approval_status != "approved":
+                accommodation.featured = False
+            accommodation.save(
+                update_fields=("approval_status", "rejection_reason", "featured")
+            )
+    except Accommodation.DoesNotExist:
+        return error("Accommodation not found.", 404)
+    return JsonResponse({
+        "ok": True,
+        "approval_status": accommodation.approval_status,
+        "rejection_reason": accommodation.rejection_reason,
+        "featured": accommodation.featured,
+    })
+
+
 @require_http_methods(["POST"])
 def toggle_featured_property(request, aid):
     if not request.user.is_authenticated or request.user.role != "admin":
@@ -1273,8 +1348,12 @@ def toggle_featured_property(request, aid):
             # Lock the admin row so concurrent feature requests serialize.
             User.objects.select_for_update().get(pk=request.user.pk)
             property_obj = Accommodation.objects.select_for_update().get(pk=aid)
+            if body["featured"] and property_obj.approval_status != "approved":
+                return error("Only approved properties can be featured.", 409)
             if body["featured"] and not property_obj.featured:
-                if Accommodation.objects.filter(featured=True).count() >= 6:
+                if Accommodation.objects.filter(
+                    featured=True, approval_status="approved"
+                ).count() >= 6:
                     return error("Maximum of 6 featured properties reached. Unfeature another listing first.", 409)
             property_obj.featured = body["featured"]
             property_obj.save(update_fields=["featured"])
@@ -1290,6 +1369,8 @@ def manage_property_images(request, aid):
         return response
     if request.method == "GET":
         return JsonResponse({"images": [property_image_data(item) for item in accommodation.images.all()]})
+    if request.user.role == "admin":
+        return error("Administrators can only review and moderate accommodations.", 403)
     if not perms["details"]:
         return error("You do not have permission to change property photos.", 403)
     if request.method == "POST":
@@ -1360,6 +1441,8 @@ def manage_rooms(request, aid):
         return response
     if request.method == "GET":
         return JsonResponse({"rooms": accommodation_data(accommodation, include_rooms=True)["room_list"]})
+    if request.user.role == "admin":
+        return error("Administrators can only review and moderate accommodations.", 403)
     if request.method in ("POST", "PATCH") and not perms["details"]:
         return error("You do not have permission to manage rooms.", 403)
     body = request_data(request)
@@ -1510,6 +1593,8 @@ def manage_staff(request, aid):
              "can_confirm_cash_payments": any(p.code == "confirm_cash_payments" for p in item.permissions.all())}
             for item in assignments
         ]})
+    if request.user.role == "admin":
+        return error("Administrators can only review and moderate accommodations.", 403)
     body = json_body(request)
     if body is None:
         return error("Invalid JSON request.")
@@ -1653,7 +1738,8 @@ def manage_users(request):
     if request.method == "GET":
         return JsonResponse({"users": [
             {"id": item.id, "name": item.name, "email": item.email, "role": item.role,
-             "active": item.is_active, "created_at": item.created_at.isoformat()}
+             "active": item.is_active, "account_status": account_status_for_user(item),
+             "status_reason": item.status_reason, "created_at": item.created_at.isoformat()}
             for item in User.objects.order_by("-id")
         ]})
     body = json_body(request)
@@ -1683,13 +1769,34 @@ def manage_users(request):
         return error("User not found.", 404)
     if user.id == request.user.id:
         return error("You cannot change your own account here.")
-    if "active" in body:
-        user.is_active = bool(body["active"])
+    if "active" in body and "account_status" in body:
+        return error("Provide account_status instead of both active and account_status.")
+    if "account_status" in body:
+        account_status = body["account_status"]
+        if account_status not in ("active", "suspended", "deactivated"):
+            return error("Choose Active, Suspended, or Deactivated.")
+        reason = body.get("status_reason", body.get("reason", ""))
+        if not isinstance(reason, str):
+            return error("The account status reason must be text.")
+        user.account_status = account_status
+        user.is_active = account_status == "active"
+        user.status_reason = reason.strip()[:500] if account_status != "active" else ""
+    elif "active" in body:
+        if not isinstance(body["active"], bool):
+            return error("Active must be true or false.")
+        user.account_status = "active" if body["active"] else "deactivated"
+        user.is_active = body["active"]
+        reason = body.get("status_reason", body.get("reason", ""))
+        if not isinstance(reason, str):
+            return error("The account status reason must be text.")
+        user.status_reason = reason.strip()[:500] if not body["active"] else ""
+    elif "status_reason" in body or "reason" in body:
+        return error("Choose an account status before providing a reason.")
     if "role" in body:
         if body["role"] not in ("admin", "owner", "staff", "seeker"):
             return error("Choose a valid account role.")
         user.role = body["role"]
-    user.save(update_fields=["is_active", "role"])
+    user.save(update_fields=["is_active", "account_status", "status_reason", "role"])
     return JsonResponse({"ok": True})
 
 

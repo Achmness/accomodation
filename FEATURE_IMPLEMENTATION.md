@@ -56,6 +56,14 @@ The Add Room form no longer asks for a manual availability status. New rooms sta
 
 Property create/update validates the city string against `Minglanilla` and requires any map pin to fall inside the conservative `SERVICE_AREA_BOUNDS` envelope. The frontend repeats the same check before submission. This is not an exact municipal-boundary polygon: it rejects pins clearly outside the service area, while the city string remains authoritative. A production boundary check should use a maintained Minglanilla GeoJSON polygon with point-in-polygon validation in Django and the map picker.
 
+## Accommodation approval and account status
+
+New owner-created accommodations start with `approval_status=pending`. Owners continue to see pending and rejected listings in their dashboard, can edit them and manage rooms/photos, and see an optional rejection note. Public home, category counts, featured cards, map markers, property directory/details, images, reviews, and pricing expose only active approved listings. Migration `0022_accommodation_approval_status_and_more.py` marks existing accommodations approved to preserve current public listings and maps pre-existing inactive accounts to `deactivated`.
+
+Only owners can create accommodations. Administrators can review listings, approve or reject them (with an optional owner-visible note), and feature approved listings within the six-slot limit. Accommodation detail, photo, room, staff, and rental-pricing mutation endpoints do not grant administrators owner-level editing powers.
+
+Admin account controls use `active`, `suspended`, and `deactivated` states. Suspending/deactivating disables authentication and blocks existing account sessions from API access; valid login attempts receive a status-specific message and optional reason. Administrators may reactivate another account, but cannot change their own status.
+
 ## Added or extended API routes
 
 All routes are under `/api/` and use the existing Django session authentication. New filtered/paginated APIs use Django REST Framework with session authentication; POST/PATCH/PUT/DELETE requests require the existing CSRF token.
@@ -63,6 +71,8 @@ All routes are under `/api/` and use the existing Django session authentication.
 | Method | Route | Purpose / access |
 | --- | --- | --- |
 | GET, POST | `/properties/ <aid>/images/` | List/filter accommodation and room photos; authorized owner/detail staff may upload multipart `images`, `category`, `caption`, optional `room_id`. |
+| PATCH | `/dashboard/accommodations/<aid>/moderation/` | Admin-only approval/rejection; rejection reason is optional and visible to the owner. |
+| GET, POST, PATCH | `/dashboard/users/` | Admin account management; PATCH accepts `account_status=active|suspended|deactivated` and optional `status_reason`. |
 | PUT, PATCH, DELETE | `/properties/<aid>/images/<image_id>/` | Update image metadata or delete an authorized image. |
 | GET | `/properties/<aid>/reviews/` | Public, paginated reviews. Filters: `sort=relevant|newest|highest|lowest`, `rating=all|excellent|very_good|good|fair|poor`, `language`, `page`, `page_size`. |
 | GET | `/properties/<aid>/reviews/summary/` | Public dynamic rating, distribution, verified count, category averages, and summary-feedback totals. |
@@ -98,6 +108,7 @@ Migrations added:
 - `0016_move_in_payment_schema.py`: removes `installment_number`, `first_installment_due`, and their constraints; adds the renamed move-in payment amount/status checks. Split from `0015` so PostgreSQL commits the data changes before `ALTER TABLE`.
 - `0017_replace_paymongo_with_maya.py`: unchanged historical migration preserving PayMongo identifiers and adding Maya compatibility.
 - `0018_xendit_payment_session.py`: additive nullable unique Xendit session/payment IDs, Xendit method choice, and updated method constraint; does not rewrite existing rows.
+- `0022_accommodation_approval_status_and_more.py`: adds accommodation approval/rejection fields and account statuses, preserving existing listings as approved and syncing existing inactive users to deactivated.
 
 Install requirements and migrate:
 
@@ -173,7 +184,7 @@ Room-level comparison is a frontend feature built on the existing `GET /api/prop
 ## Cover photos, featured listings, and unpaid move-in rent
 
 - Property create/edit accepts one cover photo at a time, capped at 2 MB. Replacing the cover deletes the old cover record and stored file; the separate accommodation photo manager remains available for gallery images.
-- Featured status is changed through the admin-only accommodation control. The API serializes admin toggles and rejects a seventh featured listing with a clear error. The admin Accommodations view includes a Featured filter and badge.
+- Featured status is changed through the admin-only accommodation control and only approved listings can use one of the six slots. The API serializes admin toggles and rejects a seventh featured listing with a clear error. The admin Accommodations view includes a Featured filter and badge.
 - An approved booking's full move-in rent can be settled through the move-in date and a one-day grace period. Online checkout is blocked after move-in; the owner or staff with cash confirmation permission can confirm a full offline settlement through the grace deadline. After that deadline, seeker payment reads, authorized team dashboard reads, or settlement attempts lazily cancel unpaid bookings, store the cancellation reason, and release room capacity. This follows the existing lazy-refresh model; no background worker is configured.
 - Booking cancellation reason is stored by migration `0020_booking_cancellation_reason.py` so the seeker's Rental payments card can distinguish an unpaid auto-cancellation from other cancellations.
 

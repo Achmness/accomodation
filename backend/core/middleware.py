@@ -1,0 +1,33 @@
+from django.contrib.auth import SESSION_KEY
+from django.http import JsonResponse
+
+from .account_status import account_status_for_user, account_status_message
+from .models import User
+
+
+class AccountStatusMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.path.startswith("/api/") and request.path not in {
+            "/api/auth/login/",
+            "/api/auth/logout/",
+            "/api/csrf/",
+            "/api/webhooks/maya/",
+            "/api/webhooks/xendit/",
+        }:
+            user = request.user if request.user.is_authenticated else None
+            if user is None:
+                session_user_id = request.session.get(SESSION_KEY)
+                if session_user_id:
+                    user = User.objects.filter(pk=session_user_id).first()
+            if user and account_status_for_user(user) != "active":
+                return JsonResponse(
+                    {
+                        "error": account_status_message(user),
+                        "account_status": account_status_for_user(user),
+                    },
+                    status=403,
+                )
+        return self.get_response(request)

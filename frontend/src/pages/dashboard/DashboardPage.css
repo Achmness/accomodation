@@ -503,7 +503,8 @@ form.inline select {
 
 .status-pending,
 .status-maintenance,
-.status-new {
+.status-new,
+.status-suspended {
   border-color: var(--color-warning-border);
   background: var(--color-warning-bg);
   color: var(--color-warning);
@@ -514,7 +515,9 @@ form.inline select {
 .status-declined,
 .status-cancelled,
 .status-expired,
-.status-inactive {
+.status-inactive,
+.status-rejected,
+.status-deactivated {
   border-color: var(--color-danger-border);
   background: var(--color-danger-bg);
   color: var(--color-danger);

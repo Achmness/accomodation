@@ -272,6 +272,21 @@
   line-height: 1.4;
 }
 
+.acc-rejection-reason {
+  margin: 0.1rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border-left: 3px solid var(--color-accent);
+  border-radius: 0 8px 8px 0;
+  background: var(--color-bg-soft);
+  color: var(--ink);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.acc-rejection-reason strong {
+  color: var(--color-primary);
+}
+
 .acc-card-price {
   display: flex;
   align-items: baseline;

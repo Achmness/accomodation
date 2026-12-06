@@ -909,6 +909,7 @@ function Accommodations({
   onSaveProperty,
   onDeleteProperty,
   onToggleFeatured,
+  onModerateProperty,
   onPhotoUpdate,
   onUploadPhotos,
   onUpdateRoom,
@@ -927,7 +928,7 @@ function Accommodations({
   const [roomEdit, setRoomEdit] = useState(null);
 
   useEffect(() => {
-    if (addSignal && user.role !== "staff") {
+    if (addSignal && user.role === "owner") {
       setEditor("new");
     }
   }, [addSignal, user.role]);
@@ -942,7 +943,11 @@ function Accommodations({
     return properties.filter((property) => {
       if (typeFilter && property.type !== typeFilter) return false;
       if (statusFilter === "featured" && !property.featured) return false;
-      if (statusFilter && statusFilter !== "featured" && property.status !== statusFilter) return false;
+      if (["pending", "approved", "rejected"].includes(statusFilter)) {
+        if (property.approval_status !== statusFilter) return false;
+      } else if (statusFilter && statusFilter !== "featured" && property.status !== statusFilter) {
+        return false;
+      }
       if (availabilityFilter === "available" && property.available < 1) return false;
       if (availabilityFilter === "full" && property.available > 0) return false;
       if (!needle) return true;
@@ -960,7 +965,9 @@ function Accommodations({
   }, [availabilityFilter, properties, query, statusFilter, typeFilter]);
 
   const selected = properties.find((property) => property.id === selectedId) || null;
-  const featuredCount = properties.filter((property) => property.featured).length;
+  const featuredCount = properties.filter(
+    (property) => property.approval_status === "approved" && property.featured,
+  ).length;
   const hasFilters = query || typeFilter || statusFilter || availabilityFilter;
 
   useEffect(() => {
@@ -1005,6 +1012,23 @@ function Accommodations({
 
   const closeEditor = () => setEditor(null);
 
+  const requestModeration = (property, approvalStatus) => {
+    let rejectionReason = "";
+    if (approvalStatus === "rejected") {
+      const enteredReason = window.prompt(
+        `Optional note for ${property.name}'s owner:`,
+        property.rejection_reason || "",
+      );
+      if (enteredReason === null) return;
+      rejectionReason = enteredReason;
+    }
+    const action = approvalStatus === "approved" ? "approve" : "reject";
+    if (!window.confirm(`${action[0].toUpperCase()}${action.slice(1)} ${property.name}?`)) {
+      return;
+    }
+    onModerateProperty(property.id, approvalStatus, rejectionReason);
+  };
+
   return (
     <div className="dashboard-content acc">
       <div className="top acc-top">
@@ -1014,7 +1038,7 @@ function Accommodations({
           </span>
           <h2 className="h-sm">
             {user.role === "admin"
-              ? "Manage listings"
+              ? "Review listings"
               : user.role === "staff"
                 ? "Assigned properties"
                 : "Accommodations"}
@@ -1025,7 +1049,7 @@ function Accommodations({
             {user.role === "admin" && ` · ${featuredCount}/6 featured`}
           </p>
         </div>
-        {user.role !== "staff" && (
+        {user.role === "owner" && (
           <button className="btn btn-accent" onClick={() => setEditor("new")}>
             + Add accommodation
           </button>
@@ -1059,6 +1083,9 @@ function Accommodations({
             <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
+            <option value="pending">Pending review</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
             {user.role === "admin" && <option value="featured">Featured</option>}
           </select>
         </label>
@@ -1075,7 +1102,7 @@ function Accommodations({
         </label>
       </section>
 
-      {selected && (
+      {selected && user.role !== "admin" && (
         <div
           className="dash-modal acc-manager-modal"
           role="dialog"
@@ -1118,8 +1145,10 @@ function Accommodations({
       {filtered.length ? (
         <div className="acc-list">
           {filtered.map((property) => {
-            const canEdit = property.permissions?.details || property.permissions?.location;
-            const canDelete = property.permissions?.manage;
+            const canEdit = user.role !== "admin" && (
+              property.permissions?.details || property.permissions?.location
+            );
+            const canDelete = user.role !== "admin" && property.permissions?.manage;
             const canRooms = property.permissions?.details || property.permissions?.manage;
             return (
               <article
@@ -1141,9 +1170,19 @@ function Accommodations({
                   )}
                   <div className="acc-card-badges">
                     <StatusBadge status={property.status} />
+                    <StatusBadge
+                      status={property.approval_status}
+                      label={
+                        property.approval_status === "pending"
+                          ? "Pending review"
+                          : undefined
+                      }
+                    />
                     {property.featured && <span className="status-badge status-featured">Featured</span>}
                   </div>
-                  {(canEdit || canDelete || user.role === "admin") && (
+                  {(canEdit || canDelete || (
+                    user.role === "admin" && property.approval_status === "approved"
+                  )) && (
                     <div className="acc-card-menu">
                       <button
                         type="button"
@@ -1159,7 +1198,7 @@ function Accommodations({
                       </button>
                       {openActionMenuId === property.id && (
                         <div className="acc-card-menu-list" role="menu" aria-label={`${property.name} actions`}>
-                          {user.role === "admin" && (
+                          {user.role === "admin" && property.approval_status === "approved" && (
                             <button type="button" role="menuitem" onClick={() => {
                               setOpenActionMenuId(null);
                               onToggleFeatured(property.id, !property.featured);
@@ -1206,6 +1245,13 @@ function Accommodations({
                     {property.address ? `${property.address}, ` : ""}
                     {property.city}
                   </p>
+                  {user.role === "owner" &&
+                    property.approval_status === "rejected" &&
+                    property.rejection_reason && (
+                      <p className="acc-rejection-reason">
+                        <strong>Review note:</strong> {property.rejection_reason}
+                      </p>
+                    )}
                   <div className="acc-card-price">
                     <strong>{money(property.price)}</strong>
                     <span>/ month</span>
@@ -1225,13 +1271,38 @@ function Accommodations({
                     </div>
                   </dl>
                   <div className="acc-card-actions">
-                    <button
-                      type="button"
-                      className="btn btn-dark btn-sm"
-                      onClick={() => openPanel(property, "rooms")}
-                    >
-                      {property.type === "House" ? "Manage listing" : property.type === "Apartment" ? (canRooms ? "Manage units" : "View units") : (canRooms ? "Manage rooms" : "View rooms")}
-                    </button>
+                    {user.role === "admin" ? (
+                      <>
+                        {property.approval_status !== "approved" && (
+                          <button
+                            type="button"
+                            className="btn btn-accent btn-sm"
+                            disabled={busy}
+                            onClick={() => requestModeration(property, "approved")}
+                          >
+                            Approve
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-line btn-sm"
+                          disabled={busy}
+                          onClick={() => requestModeration(property, "rejected")}
+                        >
+                          {property.approval_status === "rejected"
+                            ? "Update rejection"
+                            : "Reject"}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-dark btn-sm"
+                        onClick={() => openPanel(property, "rooms")}
+                      >
+                        {property.type === "House" ? "Manage listing" : property.type === "Apartment" ? (canRooms ? "Manage units" : "View units") : (canRooms ? "Manage rooms" : "View rooms")}
+                      </button>
+                    )}
                     <Link className="btn btn-line btn-sm" to={`/properties/${property.id}?from=${user.role}`}>
                       Preview
                     </Link>
@@ -1264,7 +1335,7 @@ function Accommodations({
               Clear filters
             </button>
           ) : (
-            user.role !== "staff" && (
+            user.role === "owner" && (
               <button className="btn btn-accent btn-sm" onClick={() => setEditor("new")}>
                 Add your first accommodation
               </button>

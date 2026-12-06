@@ -1,6 +1,7 @@
 import "./Users.css";
 import { useEffect, useMemo, useState } from "react";
 import Notice from "../common/Notice.jsx";
+import StatusBadge from "./StatusBadge.jsx";
 import {
   EMAIL_FORMAT_ERROR,
   emailValidationError,
@@ -15,9 +16,17 @@ const ROLE_OPTIONS = [
   ["seeker", "Seeker"],
   ["staff", "Staff"],
 ];
+const ACCOUNT_STATUSES = [
+  ["active", "Activate"],
+  ["suspended", "Suspend"],
+  ["deactivated", "Deactivate"],
+];
 
 const SELF_PROTECTION_TITLE =
-  "You cannot change your own role or deactivate your own account";
+  "You cannot change your own role or account status";
+
+const accountStatus = (item) =>
+  item.account_status || (item.active ? "active" : "deactivated");
 
 const memberSince = (value) => {
   if (!value) return "—";
@@ -38,6 +47,7 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
   const [createEmail, setCreateEmail] = useState("");
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
   const [sort, setSort] = useState("newest");
   const [detail, setDetail] = useState(null);
 
@@ -75,6 +85,7 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
     const needle = query.trim().toLowerCase();
     const rows = users.filter((item) => {
       if (roleFilter && item.role !== roleFilter) return false;
+      if (statusFilter && accountStatus(item) !== statusFilter) return false;
       if (!needle) return true;
       return `${item.name || ""} ${item.email || ""}`.toLowerCase().includes(needle);
     });
@@ -83,7 +94,7 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
       const b = new Date(right.created_at || 0).getTime();
       return sort === "oldest" ? a - b : b - a;
     });
-  }, [query, roleFilter, sort, users]);
+  }, [query, roleFilter, sort, statusFilter, users]);
 
   const change = async (payload, method) => {
     setError(false);
@@ -96,6 +107,38 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
       setMessage(requestError.message);
       setError(true);
       return false;
+    }
+  };
+
+  const changeAccountStatus = async (item, nextStatus) => {
+    const currentStatus = accountStatus(item);
+    if (currentStatus === nextStatus) return;
+    const action = ACCOUNT_STATUSES.find(([value]) => value === nextStatus)?.[1];
+    if (!window.confirm(`${action} ${item.name}'s account?`)) return;
+    let statusReason = "";
+    if (nextStatus !== "active") {
+      const enteredReason = window.prompt(
+        "Optional reason or note for the account holder:",
+        item.status_reason || "",
+      );
+      if (enteredReason === null) return;
+      statusReason = enteredReason;
+    }
+    const saved = await change(
+      { id: item.id, account_status: nextStatus, status_reason: statusReason },
+      "PATCH",
+    );
+    if (saved) {
+      setDetail((current) =>
+        current?.id === item.id
+          ? {
+              ...current,
+              account_status: nextStatus,
+              active: nextStatus === "active",
+              status_reason: statusReason,
+            }
+          : current,
+      );
     }
   };
 
@@ -183,6 +226,16 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
               ))}
             </select>
             <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              aria-label="Filter accounts by status"
+            >
+              <option value="">All statuses</option>
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+              <option value="deactivated">Deactivated</option>
+            </select>
+            <select
               value={sort}
               onChange={(event) => setSort(event.target.value)}
               aria-label="Sort accounts by member since date"
@@ -243,24 +296,16 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
                       </select>
                     </span>
                     <span className="user-since">{memberSince(item.created_at)}</span>
-                    <span
-                      className={`user-status ${item.active ? "is-active" : "is-inactive"}`}
-                    >
-                      {item.active ? "Active" : "Inactive"}
-                    </span>
+                    <StatusBadge status={accountStatus(item)} />
                     <span className="user-control-wrap" title={selfTitle}>
                       <button
                         type="button"
-                        className={`btn btn-sm user-action-btn ${
-                          item.active ? "btn-line" : "btn-sand"
-                        }`}
+                        className="btn btn-sm user-action-btn btn-line"
                         disabled={isSelf}
                         title={selfTitle}
-                        onClick={() =>
-                          change({ id: item.id, active: !item.active }, "PATCH")
-                        }
+                        onClick={() => setDetail(item)}
                       >
-                        {item.active ? "Deactivate" : "Activate"}
+                        Manage
                       </button>
                     </span>
                   </div>
@@ -441,15 +486,15 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
                 <div>
                   <dt>Status</dt>
                   <dd>
-                    <span
-                      className={`user-status ${
-                        detail.active ? "is-active" : "is-inactive"
-                      }`}
-                    >
-                      {detail.active ? "Active" : "Inactive"}
-                    </span>
+                    <StatusBadge status={accountStatus(detail)} />
                   </dd>
                 </div>
+                {detail.status_reason && (
+                  <div>
+                    <dt>Status note</dt>
+                    <dd>{detail.status_reason}</dd>
+                  </div>
+                )}
                 <div>
                   <dt>Member since</dt>
                   <dd>{memberSince(detail.created_at)}</dd>
@@ -461,6 +506,29 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
                   </dd>
                 </div>
               </dl>
+              <div className="user-status-actions" aria-label="Account status actions">
+                {ACCOUNT_STATUSES.map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`btn btn-sm ${
+                      value === "active" ? "btn-accent" : "btn-line"
+                    }`}
+                    disabled={
+                      currentUser?.id === detail.id ||
+                      accountStatus(detail) === value
+                    }
+                    title={
+                      currentUser?.id === detail.id
+                        ? SELF_PROTECTION_TITLE
+                        : undefined
+                    }
+                    onClick={() => changeAccountStatus(detail, value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <div className="dash-modal-actions">
                 <button
                   type="button"
