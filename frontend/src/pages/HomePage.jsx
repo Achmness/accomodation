@@ -53,35 +53,13 @@ function HomePage() {
       </section>
       <section className="about" id="about">
         <div className="container about-grid">
-          <div className="halves" aria-hidden="true">
-            <div className="half" />
-            <div className="half" />
-          </div>
-          <div>
-            <span className="eyebrow">About Staybnb</span>
-            <h2>
-              Finding a place to live is rarely as simple as choosing between
-              one address and another.
-            </h2>
-            <div className="stat-grid">
-              <div className="stat">
-                <small>Active listings across the city</small>
-                <b>{stats.listings}</b>
-              </div>
-              <div className="stat stat--dark">
-                <small>Rooms available to book right now</small>
-                <b>{stats.available}</b>
-              </div>
-              <div className="stat">
-                <small>Rooms listed in total</small>
-                <b>{stats.rooms}</b>
-              </div>
-              <div className="stat">
-                <small>Verified property owners</small>
-                <b>{stats.owners}</b>
-              </div>
-            </div>
-          </div>
+          <figure className="about-visual">
+            <img src="/static/images/dormitory.webp" alt="" />
+            <figcaption className="about-visual__caption">
+              <span>Minglanilla, Cebu</span>
+              <b>Boarding houses and dormitories</b>
+            </figcaption>
+          </figure>
         </div>
       </section>
       <section className="projects" id="properties">
@@ -249,28 +227,7 @@ function HomePage() {
           <div className="vpattern" aria-hidden="true" />
         </div>
       </section>
-      <section className="cta" id="contact">
-        <div className="cta-media" />
-        <div className="cta-panel">
-          <h2>
-            Staybnb helps you search with more focus and move with more
-            confidence.
-          </h2>
-          <p>
-            Looking for a room, or have a property to list? Create an account
-            and we'll take it from there.
-          </p>
-          <div className="cta-actions">
-            <Link className="btn btn-accent" to="/register">
-              Speak with an advisor
-            </Link>
-            <a className="btn btn-ghost" href="mailto:help@staybnb.example">
-              help@staybnb.example
-            </a>
-          </div>
-        </div>
-      </section>
-      <SiteFooter />
+      <SiteFooter id="contact" />
     </>
   );
 }

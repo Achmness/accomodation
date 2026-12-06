@@ -1,9 +1,9 @@
 import "./SiteFooter.css";
 import { Link } from "react-router-dom";
 
-function SiteFooter() {
+function SiteFooter({ id }) {
   return (
-    <footer className="site-footer">
+    <footer id={id} className="site-footer">
       <div className="container footer-top">
         <div>
           <h2>Property, considered differently.</h2>
