@@ -1142,7 +1142,9 @@ def confirm_cash_payment(request, payment_id):
     payment = Payment.objects.select_related("booking__accommodation", "schedule").filter(pk=payment_id, method="cash").first()
     if not payment:
         return Response({"error": "Cash payment not found."}, status=404)
-    if not (request.user.role == "admin" or _can_manage(request.user, payment.booking.accommodation, "confirm_payments")):
+    if request.user.role not in ("owner", "staff") or not _can_manage(
+        request.user, payment.booking.accommodation, "confirm_payments"
+    ):
         return Response({"error": "You are not authorized to confirm cash for this property."}, status=403)
     cancel_unpaid_post_move_in_bookings(
         queryset=Booking.objects.filter(pk=payment.booking_id, status="approved")
@@ -1274,7 +1276,7 @@ def _team_payments(user):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def team_payment_dashboard(request):
-    if request.user.role not in ("owner", "staff", "admin"):
+    if request.user.role not in ("owner", "staff"):
         return Response({"error": "Property team account required."}, status=403)
     cancel_unpaid_post_move_in_bookings()
     qs = _team_payments(request.user)

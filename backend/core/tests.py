@@ -1414,6 +1414,58 @@ class AccommodationApprovalTests(TestCase):
             path, data=json.dumps(body), content_type="application/json"
         )
 
+    def test_admin_dashboard_excludes_requests_and_cannot_access_team_actions(self):
+        booking = Booking.objects.create(
+            accommodation=self.property,
+            seeker=self.seeker,
+            move_in=date.today(),
+            rental_end=date.today() + timedelta(days=1),
+            rental_total_amount=Decimal("500"),
+            status="approved",
+        )
+        schedule = PaymentSchedule.objects.create(
+            booking=booking,
+            amount_due=Decimal("500"),
+            due_date=date.today(),
+        )
+        payment = Payment.objects.create(
+            booking=booking,
+            schedule=schedule,
+            tenant=self.seeker,
+            amount=Decimal("500"),
+            method="cash",
+            reference_number="ADMIN-CASH-TEST",
+            idempotency_key="admin-cash-test",
+        )
+
+        self.client.force_login(self.admin)
+        dashboard = self.client.get("/api/dashboard/")
+        self.assertEqual(dashboard.status_code, 200)
+        for key in ("booking_requests", "inquiries", "pending_bookings", "new_inquiries"):
+            self.assertNotIn(key, dashboard.json())
+
+        self.assertEqual(self.client.get("/api/dashboard/requests/").status_code, 403)
+        self.assertEqual(
+            self.post_json(
+                "/api/dashboard/requests/",
+                {"kind": "booking", "id": booking.id, "status": "approved"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(self.client.get("/api/dashboard/payments/").status_code, 403)
+        self.assertEqual(
+            self.post_json(
+                f"/api/payments/{payment.id}/cash-confirm/",
+                {
+                    "amount_received": "500",
+                    "payment_date": date.today().isoformat(),
+                },
+            ).status_code,
+            403,
+        )
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, "pending")
+
     def test_pending_and_rejected_properties_are_hidden_from_public_apis(self):
         public_paths = (
             f"/api/properties/{self.property.id}/",

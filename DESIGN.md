@@ -263,9 +263,10 @@ shows navigation for the authenticated role. Seekers see their existing
 Overview, Personal info, Account security, Favorites, Recently viewed,
 Bookings, Rental payments, and Notifications tabs, plus Help and support.
 Admins see only the Admin dashboard tabs: Overview, Users & accounts,
-Accommodations, Location atlas, Requests, Payments, and System. Owners and
-Staff see only their existing dashboard tabs: Overview, Accommodations,
-Requests, and Payments. Personal info and Account security are seeker-only;
+Accommodations, Location atlas, and System. Booking requests and payments are
+handled through the owner/staff dashboards. Owners and Staff see only their
+existing dashboard tabs: Overview, Accommodations, Requests, and Payments.
+Personal info and Account security are seeker-only;
 the property-listing link is omitted because owner listing management is
 already available through Accommodations and Staff cannot create listings.
 Sign out is a separate red-tinted row for every role. Dashboard links open

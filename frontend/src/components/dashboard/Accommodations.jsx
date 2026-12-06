@@ -1046,7 +1046,6 @@ function Accommodations({
           <p className="muted">
             {properties.length} propert{properties.length === 1 ? "y" : "ies"} ·{" "}
             {properties.reduce((sum, property) => sum + property.rooms, 0)} rooms
-            {user.role === "admin" && ` · ${featuredCount}/6 featured`}
           </p>
         </div>
         {user.role === "owner" && (

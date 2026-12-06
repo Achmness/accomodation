@@ -1158,12 +1158,10 @@ def change_password(request):
 def dashboard_home(request):
     if not can_manage_dashboard(request.user):
         return error("Sign in with a property-team account to continue.", 401)
-    from .rental import cancel_unpaid_post_move_in_bookings
-    cancel_unpaid_post_move_in_bookings()
+    if request.user.role != "admin":
+        from .rental import cancel_unpaid_post_move_in_bookings
+        cancel_unpaid_post_move_in_bookings()
     accommodations = scoped_accommodations(request.user)
-    ids = list(accommodations.values_list("id", flat=True))
-    bookings = Booking.objects.filter(accommodation_id__in=ids)
-    inquiries = Inquiry.objects.filter(accommodation_id__in=ids)
     data = {
         "user": user_data(request.user),
         "accommodations": [
@@ -1176,16 +1174,6 @@ def dashboard_home(request):
             }
             for item in accommodations
         ],
-        "pending_bookings": bookings.filter(status="pending").count(),
-        "new_inquiries": inquiries.filter(status="new").count(),
-        "booking_requests": [
-            booking_request_data(item)
-            for item in bookings.select_related("accommodation", "seeker", "room")
-        ],
-        "inquiries": [
-            inquiry_data(item)
-            for item in inquiries.select_related("accommodation")
-        ],
     }
     if request.user.role == "admin":
         data["roles"] = {
@@ -1196,6 +1184,22 @@ def dashboard_home(request):
             {"id": user.id, "name": user.name, "email": user.email, "role": user.role}
             for user in User.objects.order_by("-id")[:6]
         ]
+    else:
+        ids = list(accommodations.values_list("id", flat=True))
+        bookings = Booking.objects.filter(accommodation_id__in=ids)
+        inquiries = Inquiry.objects.filter(accommodation_id__in=ids)
+        data.update({
+            "pending_bookings": bookings.filter(status="pending").count(),
+            "new_inquiries": inquiries.filter(status="new").count(),
+            "booking_requests": [
+                booking_request_data(item)
+                for item in bookings.select_related("accommodation", "seeker", "room")
+            ],
+            "inquiries": [
+                inquiry_data(item)
+                for item in inquiries.select_related("accommodation")
+            ],
+        })
     return JsonResponse(data)
 
 
@@ -1633,8 +1637,10 @@ def manage_staff(request, aid):
 
 @require_http_methods(["GET", "POST"])
 def manage_requests(request):
-    if not can_manage_dashboard(request.user):
+    if not request.user.is_authenticated:
         return error("Sign in with a property-team account to continue.", 401)
+    if request.user.role not in ("owner", "staff"):
+        return error("Booking requests are managed by property owners and staff.", 403)
     ids = scoped_accommodations(request.user).values_list("id", flat=True)
     if request.method == "GET":
         bookings = Booking.objects.filter(accommodation_id__in=ids).select_related(

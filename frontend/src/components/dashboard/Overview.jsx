@@ -1,6 +1,4 @@
 import "./Overview.css";
-import { Link } from "react-router-dom";
-import LocationMap from "../maps/LocationMap.jsx";
 import StatusBadge from "./StatusBadge.jsx";
 
 const money = (value) => `₱${Number(value || 0).toLocaleString()}`;
@@ -31,7 +29,108 @@ function AvailabilityBar({ available, occupied, maintenance, total }) {
   );
 }
 
-function Overview({ user, dashboard, payments, setTab, onAddProperty }) {
+function Overview({ user, dashboard, payments, users, setTab, onAddProperty }) {
+  if (user.role === "admin") {
+    const properties = dashboard.accommodations || [];
+    const accounts = users || [];
+    const pendingApprovals = properties.filter(
+      (property) => property.approval_status === "pending",
+    ).length;
+    const approvedProperties = properties.filter(
+      (property) => property.approval_status === "approved",
+    ).length;
+    const activeUsers = accounts.filter(
+      (account) => account.account_status === "active",
+    ).length;
+    const suspendedUsers = accounts.filter(
+      (account) => account.account_status === "suspended",
+    ).length;
+    const deactivatedUsers = accounts.filter(
+      (account) => account.account_status === "deactivated",
+    ).length;
+    const featuredSlots = properties.filter(
+      (property) =>
+        property.approval_status === "approved" && property.featured,
+    ).length;
+
+    return (
+      <div className="dashboard-content ov">
+        <div className="ov-summary-grid ov-summary-grid--admin">
+          <SummaryCard
+            label="Pending property approvals"
+            value={pendingApprovals}
+            hint="Owner listings awaiting review"
+            tone="warning"
+          />
+          <SummaryCard
+            label="Approved properties"
+            value={approvedProperties}
+            hint="Listings approved for the directory"
+            tone="success"
+          />
+          <SummaryCard
+            label="Active / suspended users"
+            value={`${activeUsers} / ${suspendedUsers}`}
+            hint={`${deactivatedUsers} deactivated`}
+            tone="brown"
+          />
+          <SummaryCard
+            label="Featured slots"
+            value={`${featuredSlots}/6`}
+            hint={`${Math.max(0, 6 - featuredSlots)} slots available`}
+            tone="accent"
+          />
+        </div>
+
+        <section className="panel ov-panel">
+          <div className="ov-panel-head">
+            <div>
+              <h2 className="h-sm">Governance shortcuts</h2>
+              <p className="muted">
+                Review listings, manage accounts, and verify the Minglanilla directory.
+              </p>
+            </div>
+          </div>
+          <div className="ov-actions">
+            <button
+              type="button"
+              className="ov-action"
+              onClick={() => setTab("Accommodations")}
+            >
+              <span>
+                <strong>Review accommodations</strong>
+                <small>Approve listings and manage the six featured slots</small>
+              </span>
+              <span aria-hidden="true">→</span>
+            </button>
+            <button
+              type="button"
+              className="ov-action"
+              onClick={() => setTab("Users & Accounts")}
+            >
+              <span>
+                <strong>Manage users & accounts</strong>
+                <small>Review active, suspended, and deactivated accounts</small>
+              </span>
+              <span aria-hidden="true">→</span>
+            </button>
+            <button
+              type="button"
+              className="ov-action"
+              onClick={() => setTab("Location Atlas")}
+            >
+              <span>
+                <strong>Open Location Atlas</strong>
+                <small>Verify property locations across Minglanilla</small>
+              </span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   const properties = dashboard.accommodations || [];
   const requests = dashboard.booking_requests || [];
   const transactions = payments?.payments || [];
@@ -40,7 +139,6 @@ function Overview({ user, dashboard, payments, setTab, onAddProperty }) {
   const occupiedRooms = properties.reduce((sum, property) => sum + (property.occupied || 0), 0);
   const maintenanceRooms = properties.reduce((sum, property) => sum + (property.maintenance || 0), 0);
   const monthlyRevenue = payments?.totals?.monthly_revenue;
-  const isAdmin = user.role === "admin";
 
   return (
     <div className="dashboard-content ov">
@@ -48,7 +146,7 @@ function Overview({ user, dashboard, payments, setTab, onAddProperty }) {
         <SummaryCard
           label="Total accommodations"
           value={properties.length}
-          hint={isAdmin ? "Across all owners" : "In your portfolio"}
+          hint="In your portfolio"
           tone="accent"
         />
         <SummaryCard label="Total rooms" value={totalRooms} hint="All registered rooms" />
@@ -77,33 +175,6 @@ function Overview({ user, dashboard, payments, setTab, onAddProperty }) {
           tone="accent"
         />
       </div>
-
-      {isAdmin && (
-        <section className="panel ov-accounts">
-          <div className="ov-panel-head">
-            <div>
-              <h2 className="h-sm">Accounts at a glance</h2>
-              <p className="muted">Registered accounts by role.</p>
-            </div>
-            <button className="btn btn-line btn-sm" onClick={() => setTab("Users & Accounts")}>
-              Manage accounts
-            </button>
-          </div>
-          <div className="ov-role-counts">
-            {[
-              ["Seekers", dashboard.roles?.seeker || 0],
-              ["Owners", dashboard.roles?.owner || 0],
-              ["Staff", dashboard.roles?.staff || 0],
-              ["Administrators", dashboard.roles?.admin || 0],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <strong>{value}</strong>
-                <span>{label}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       <div className="ov-cols">
         <section className="panel ov-panel">
@@ -302,60 +373,6 @@ function Overview({ user, dashboard, payments, setTab, onAddProperty }) {
         </section>
       </div>
 
-      {isAdmin && (
-        <>
-          <div className="ov-cols">
-            <section className="panel ov-panel">
-              <h2 className="h-sm">Every location</h2>
-              <LocationMap
-                points={properties}
-                className="map-frame map-frame--sm"
-              />
-            </section>
-            <section className="panel ov-panel">
-              <h2 className="h-sm">Newest accounts</h2>
-              <div className="scroll">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Name</th>
-                      <th>Email</th>
-                      <th>Role</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(dashboard.recent_users || []).map((item) => (
-                      <tr key={item.id}>
-                        <td>{item.name}</td>
-                        <td>{item.email}</td>
-                        <td>
-                          <StatusBadge status={item.role} label={item.role} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </div>
-          <section className="panel ov-panel">
-            <div className="ov-panel-head">
-              <div>
-                <h2 className="h-sm">System management</h2>
-                <p className="muted">Accounts, listings and database health.</p>
-              </div>
-              <div className="actions">
-                <button className="btn btn-dark btn-sm" onClick={() => setTab("System")}>
-                  System
-                </button>
-                <Link className="btn btn-line btn-sm" to="/properties">
-                  Public listings ↗
-                </Link>
-              </div>
-            </div>
-          </section>
-        </>
-      )}
     </div>
   );
 }

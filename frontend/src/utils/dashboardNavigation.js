@@ -15,8 +15,6 @@ export const DASHBOARD_TABS = {
     "Users & Accounts",
     "Accommodations",
     "Location Atlas",
-    "Requests",
-    "Payments",
     "System",
   ],
   owner: ["Overview", "Accommodations", "Requests", "Payments"],

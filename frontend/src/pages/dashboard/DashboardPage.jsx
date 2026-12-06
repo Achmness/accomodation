@@ -25,15 +25,18 @@ function DashboardPage({ user, onLogout }) {
   const [addSignal, setAddSignal] = useState(0);
 
   const load = useCallback(async () => {
-    const [dashboardData, paymentData] = await Promise.all([
+    const [dashboardData, roleData] = await Promise.all([
       api("/api/dashboard/"),
-      api("/api/dashboard/payments/"),
+      user.role === "admin"
+        ? api("/api/dashboard/users/")
+        : api("/api/dashboard/payments/"),
     ]);
     setDashboard(dashboardData);
-    setPayments(paymentData);
     if (user.role === "admin") {
-      const accountData = await api("/api/dashboard/users/");
-      setUsers(accountData.users || []);
+      setUsers(roleData.users || []);
+      setPayments(null);
+    } else {
+      setPayments(roleData);
     }
   }, [user.role]);
 
@@ -253,6 +256,7 @@ function DashboardPage({ user, onLogout }) {
     user,
     dashboard,
     payments,
+    users,
     owners,
     busy,
     addSignal,

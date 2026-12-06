@@ -180,7 +180,7 @@ export default function AdminDashboardPage({
       heading={tab}
       subtitle={
         tab === "Overview"
-          ? "A snapshot of your properties, requests and rental payments."
+          ? "Governance of accounts, owner listings, and Minglanilla locations."
           : ""
       }
       actions={headerActions}

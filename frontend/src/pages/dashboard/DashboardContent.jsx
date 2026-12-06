@@ -8,6 +8,7 @@ export default function DashboardContent({
   user,
   dashboard,
   payments,
+  users,
   owners,
   busy,
   addSignal,
@@ -36,6 +37,7 @@ export default function DashboardContent({
           user={user}
           dashboard={dashboard}
           payments={payments}
+          users={users}
           setTab={onTabChange}
           onAddProperty={onAddProperty}
         />
@@ -64,7 +66,7 @@ export default function DashboardContent({
         />
       )}
 
-      {tab === "Requests" && (
+      {tab === "Requests" && user?.role !== "admin" && (
         <Requests
           dashboard={dashboard}
           onChange={onChangeRequest}
@@ -73,7 +75,7 @@ export default function DashboardContent({
         />
       )}
 
-      {tab === "Payments" && (
+      {tab === "Payments" && user?.role !== "admin" && (
         <PaymentManagement
           data={payments}
           onRefresh={onRefresh}
