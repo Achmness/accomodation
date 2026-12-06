@@ -1,6 +1,5 @@
 import "./SiteFooter.css";
 import { Link } from "react-router-dom";
-import LogoMark from "./LogoMark.jsx";
 
 function SiteFooter() {
   return (
@@ -34,10 +33,7 @@ function SiteFooter() {
           </div>
         </div>
       </div>
-      <div className="footer-brand" aria-hidden="true">
-        <LogoMark />
-        <span>Staybnb</span>
-      </div>
+    
       <div className="container footer-bottom">
         <span>© 2026 Staybnb</span>
         <span>Privacy Policy · Terms &amp; Conditions</span>
