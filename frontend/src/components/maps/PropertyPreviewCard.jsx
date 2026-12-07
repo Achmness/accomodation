@@ -1,6 +1,7 @@
 import "./PropertyPreviewCard.css";
 import { Link } from "react-router-dom";
 import { formatPrice } from "../../utils/app.js";
+import SuitabilityBadge from "../property/SuitabilityBadge.jsx";
 
 function coverImageFor(property) {
   const images = property.images || [];
@@ -63,6 +64,10 @@ function PropertyPreviewCard({
         )}
       </div>
       <div className="map-property-card-body">
+        <SuitabilityBadge
+          suitability={property.suitability}
+          className="map-property-card-suitability"
+        />
         {editorial ? (
           <>
             <h3>{property.name}</h3>

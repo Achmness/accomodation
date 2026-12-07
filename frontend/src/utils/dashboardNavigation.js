@@ -2,6 +2,7 @@ export const SEEKER_TABS = [
   { id: "overview", label: "Overview", icon: "overview" },
   { id: "profile", label: "Personal info", icon: "user" },
   { id: "security", label: "Account security", icon: "shield" },
+  { id: "preferences", label: "Preferences", icon: "sliders" },
   { id: "favorites", label: "Favorites", icon: "heart" },
   { id: "recent", label: "Recently viewed", icon: "clock" },
   { id: "bookings", label: "Bookings", icon: "calendar" },

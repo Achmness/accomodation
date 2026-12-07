@@ -8,6 +8,7 @@ const LABELS = {
   maintenance: "Maintenance",
   pending: "Pending",
   approved: "Approved",
+  unpublished: "Unpublished",
   rejected: "Rejected",
   declined: "Rejected",
   completed: "Completed",

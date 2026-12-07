@@ -11,6 +11,7 @@ import GalleryModal from "../components/property/GalleryModal.jsx";
 import RoomComparisonModal from "../components/comparison/RoomComparisonModal.jsx";
 import { formatPrice } from "../utils/app.js";
 import { recordRecentlyViewed } from "../utils/stays.js";
+import SuitabilityBadge from "../components/property/SuitabilityBadge.jsx";
 import useComparison from "../hooks/useComparison.js";
 
 function BrowsePage({ user }) {
@@ -198,6 +199,10 @@ function BrowsePage({ user }) {
                         >
                           {property.type}
                         </button>
+                        <SuitabilityBadge
+                          suitability={property.suitability}
+                          className="property-result-suitability"
+                        />
                         <h2 className="property-result-title">
                           <button
                             type="button"

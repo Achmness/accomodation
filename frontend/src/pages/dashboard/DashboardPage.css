@@ -526,6 +526,7 @@ form.inline select {
 .status-occupied,
 .status-refunded,
 .status-neutral,
+.status-unpublished,
 .status-admin,
 .status-owner,
 .status-staff,

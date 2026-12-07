@@ -1,0 +1,52 @@
+.suitability-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.28rem 0.62rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: #efe7da;
+  color: #2c2118;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.suitability-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b0683b;
+}
+
+.suitability-badge.is-strong {
+  border-color: rgba(176, 104, 59, 0.45);
+  background: #f3e3d3;
+  color: #7c4522;
+}
+
+.suitability-badge.is-strong .suitability-badge-dot {
+  background: #b0683b;
+}
+
+.suitability-badge.is-good {
+  border-color: rgba(139, 98, 56, 0.4);
+  background: #efe7da;
+  color: #5f4423;
+}
+
+.suitability-badge.is-good .suitability-badge-dot {
+  background: #8b6238;
+}
+
+.suitability-badge.is-low {
+  border-color: rgba(120, 107, 96, 0.35);
+  background: #f4eee5;
+  color: #786b60;
+}
+
+.suitability-badge.is-low .suitability-badge-dot {
+  background: #a39a90;
+}

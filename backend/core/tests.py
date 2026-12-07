@@ -18,7 +18,7 @@ from django.test import Client, TestCase, override_settings
 from django.test.client import MULTIPART_CONTENT, encode_multipart
 from django.utils import timezone
 
-from .models import Accommodation, Booking, EmailChangeRequest, Inquiry, Payment, PaymentReceipt, PaymentSchedule, PaymentWebhookEvent, PropertyImage, RentalPricing, Review, Room, StaffAssignment, StaffPermission, User
+from .models import Accommodation, Booking, EmailChangeRequest, Inquiry, Payment, PaymentReceipt, PaymentSchedule, PaymentWebhookEvent, PropertyImage, RentalPricing, Review, Room, SeekerPreference, StaffAssignment, StaffPermission, User
 from .rental import add_months, create_move_in_payment
 from .views import _distance_to_minglanilla_boundary_meters, point_in_minglanilla, snap_to_minglanilla
 
@@ -1606,6 +1606,62 @@ class AccommodationApprovalTests(TestCase):
         )
         self.assertEqual(room.status_code, 201, room.content)
 
+    def test_admin_can_unpublish_and_reapprove_listing(self):
+        public = Client()
+        self.client.force_login(self.admin)
+        approved = self.patch_json(
+            f"/api/dashboard/accommodations/{self.property.id}/moderation/",
+            {"approval_status": "approved"},
+        )
+        self.assertEqual(approved.status_code, 200, approved.content)
+        self.assertEqual(
+            public.get(f"/api/properties/{self.property.id}/").status_code, 200
+        )
+
+        unpublished = self.patch_json(
+            f"/api/dashboard/accommodations/{self.property.id}/moderation/",
+            {"action": "unpublish"},
+        )
+        self.assertEqual(unpublished.status_code, 200, unpublished.content)
+        self.assertEqual(unpublished.json()["approval_status"], "unpublished")
+        self.assertEqual(
+            public.get(f"/api/properties/{self.property.id}/").status_code, 404
+        )
+
+        reapproved = self.patch_json(
+            f"/api/dashboard/accommodations/{self.property.id}/moderation/",
+            {"approval_status": "approved"},
+        )
+        self.assertEqual(reapproved.status_code, 200, reapproved.content)
+        self.assertEqual(reapproved.json()["approval_status"], "approved")
+        self.assertEqual(
+            public.get(f"/api/properties/{self.property.id}/").status_code, 200
+        )
+
+    def test_remove_listing_is_blocked_while_approved_occupants_exist(self):
+        booking = Booking.objects.create(
+            accommodation=self.property,
+            seeker=self.seeker,
+            move_in=date.today(),
+            rental_end=date.today() + timedelta(days=30),
+            rental_total_amount=Decimal("4500"),
+            status="approved",
+        )
+        self.client.force_login(self.admin)
+        blocked = self.client.delete(
+            f"/api/dashboard/accommodations/{self.property.id}/"
+        )
+        self.assertEqual(blocked.status_code, 409, blocked.content)
+        self.assertTrue(Accommodation.objects.filter(pk=self.property.pk).exists())
+
+        booking.status = "cancelled"
+        booking.save(update_fields=["status"])
+        removed = self.client.delete(
+            f"/api/dashboard/accommodations/{self.property.id}/"
+        )
+        self.assertEqual(removed.status_code, 200, removed.content)
+        self.assertFalse(Accommodation.objects.filter(pk=self.property.pk).exists())
+
 
 class AccountStatusTests(TestCase):
     def setUp(self):
@@ -2321,6 +2377,155 @@ class DemoAccountTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["accounts"], [])
+
+
+class SeekerPreferenceTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            "pref-owner@example.test", "Pref Owner", "password-123", role="owner"
+        )
+        self.seeker = User.objects.create_user(
+            "pref-seeker@example.test", "Pref Seeker", "password-123", role="seeker"
+        )
+        self.matching = Accommodation.objects.create(
+            owner=self.owner,
+            name="Tulay Boarding",
+            type="Boarding house",
+            city="Minglanilla",
+            address="Tulay",
+            price=3000,
+            max_occupants=4,
+            lat=10.2389,
+            lng=123.7914,
+            status="active",
+            approval_status="approved",
+            facilities="Wi-Fi\nParking\nKitchen access",
+            rules="Visitors allowed. No curfew.",
+        )
+        Room.objects.create(
+            accommodation=self.matching,
+            label="Room A",
+            price=3000,
+            max_occupants=2,
+            status="available",
+        )
+        self.mismatched = Accommodation.objects.create(
+            owner=self.owner,
+            name="Camp 7 House",
+            type="House",
+            city="Minglanilla",
+            address="Camp 7",
+            price=12000,
+            max_occupants=2,
+            lat=10.3241,
+            lng=123.7643,
+            status="active",
+            approval_status="approved",
+            facilities="Aircon",
+            rules="No visitors. No pets. Curfew at 10 PM.",
+        )
+
+    def post_json(self, path, body, method="post"):
+        return getattr(self.client, method)(
+            path, data=json.dumps(body), content_type="application/json"
+        )
+
+    def preference_payload(self, **overrides):
+        payload = {
+            "min_budget": 2000,
+            "max_budget": 4000,
+            "barangay": "Tulay",
+            "accommodation_type": "Boarding house",
+            "number_of_occupants": 2,
+            "planned_stay_months": 6,
+            "destination_key": "tulay",
+            "amenities": ["wifi", "parking"],
+            "wants_visitors_allowed": True,
+            "has_pets": False,
+            "accepts_curfew": True,
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_seeker_can_save_read_and_reset_preferences(self):
+        self.client.force_login(self.seeker)
+        saved = self.post_json(
+            "/api/seeker/preferences/", self.preference_payload()
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+        preferences = saved.json()["preferences"]
+        self.assertEqual(preferences["barangay"], "Tulay")
+        self.assertEqual(preferences["planned_stay_months"], 6)
+        self.assertEqual(preferences["amenities"], ["wifi", "parking"])
+        self.assertEqual(preferences["destination_label"], "Tulay")
+        self.assertTrue(SeekerPreference.objects.filter(user=self.seeker).exists())
+
+        fetched = self.client.get("/api/seeker/preferences/")
+        self.assertEqual(fetched.status_code, 200)
+        self.assertEqual(fetched.json()["preferences"]["max_budget"], 4000)
+        self.assertIn("landmarks", fetched.json()["options"])
+
+        dashboard = self.client.get("/api/seeker/").json()
+        self.assertEqual(dashboard["preferences"]["accommodation_type"], "Boarding house")
+        self.assertIn("amenities", dashboard["preference_options"])
+
+        listing = self.client.get("/api/properties/").json()["results"]
+        matching_row = next(item for item in listing if item["id"] == self.matching.id)
+        mismatched_row = next(item for item in listing if item["id"] == self.mismatched.id)
+        self.assertEqual(matching_row["barangay"], "Tulay")
+        self.assertGreater(
+            matching_row["suitability"]["score"],
+            mismatched_row["suitability"]["score"],
+        )
+        self.assertGreaterEqual(matching_row["suitability"]["score"], 75)
+        self.assertEqual(len(matching_row["suitability"]["breakdown"]), 4)
+
+        detail = self.client.get(f"/api/properties/{self.matching.id}/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()["seeker_preferences"]["planned_stay_months"], 6)
+        self.assertEqual(
+            detail.json()["property"]["suitability"]["score"],
+            matching_row["suitability"]["score"],
+        )
+
+        reset = self.client.delete("/api/seeker/preferences/")
+        self.assertEqual(reset.status_code, 200, reset.content)
+        self.assertFalse(SeekerPreference.objects.filter(user=self.seeker).exists())
+        after = self.client.get("/api/properties/").json()["results"]
+        self.assertNotIn(
+            "suitability", next(item for item in after if item["id"] == self.matching.id)
+        )
+
+    def test_preferences_are_restricted_to_seekers_and_validated(self):
+        anonymous = self.post_json(
+            "/api/seeker/preferences/", self.preference_payload()
+        )
+        self.assertEqual(anonymous.status_code, 401)
+
+        self.client.force_login(self.owner)
+        forbidden = self.post_json(
+            "/api/seeker/preferences/", self.preference_payload()
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        self.client.force_login(self.seeker)
+        invalid_budget = self.post_json(
+            "/api/seeker/preferences/",
+            self.preference_payload(min_budget=9000, max_budget=1000),
+        )
+        self.assertEqual(invalid_budget.status_code, 400)
+
+        invalid_barangay = self.post_json(
+            "/api/seeker/preferences/",
+            self.preference_payload(barangay="Not a barangay"),
+        )
+        self.assertEqual(invalid_barangay.status_code, 400)
+
+        invalid_amenity = self.post_json(
+            "/api/seeker/preferences/",
+            self.preference_payload(amenities=["helipad"]),
+        )
+        self.assertEqual(invalid_amenity.status_code, 400)
 
 
 class CsrfTests(TestCase):

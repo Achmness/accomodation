@@ -15,6 +15,7 @@ urlpatterns = [
     path("auth/email-change/confirm/", views.confirm_email_change, name="confirm-email-change"),
     path("auth/password/", views.change_password, name="change-password"),
     path("seeker/", views.seeker_dashboard, name="seeker-dashboard"),
+    path("seeker/preferences/", views.seeker_preferences, name="seeker-preferences"),
     path("home/", views.home_data, name="home"),
     path("properties/", views.properties, name="properties"),
     path("properties/<int:aid>/", views.property_detail, name="property-detail"),

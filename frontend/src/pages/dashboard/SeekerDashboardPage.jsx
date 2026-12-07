@@ -6,6 +6,7 @@ import Notice from "../../components/common/Notice.jsx";
 import ErrorBoundary from "../../components/ErrorBoundary.jsx";
 import LogoMark from "../../components/layout/LogoMark.jsx";
 import StatusBadge from "../../components/dashboard/StatusBadge.jsx";
+import SuitabilityBadge from "../../components/property/SuitabilityBadge.jsx";
 import BookingReviewModal from "../../components/seeker/BookingReviewModal.jsx";
 import GalleryModal from "../../components/property/GalleryModal.jsx";
 import PaymentDashboardPage from "../PaymentDashboardPage.jsx";
@@ -16,6 +17,7 @@ import {
   MAX_IMAGE_SIZE_MB,
 } from "../../utils/images.js";
 import { SEEKER_TABS } from "../../utils/dashboardNavigation.js";
+import { propertyDetailLink } from "../../utils/propertyNavigation.js";
 import useComparison from "../../hooks/useComparison.js";
 import {
   clearRecentlyViewed,
@@ -46,6 +48,14 @@ const ICONS = {
     <>
       <path d="M12 3 5 6v5.5c0 4.2 2.9 7.6 7 9.5 4.1-1.9 7-5.3 7-9.5V6z" />
       <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+  sliders: (
+    <>
+      <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h9M17 18h3" />
+      <circle cx="15" cy="6" r="2" />
+      <circle cx="9" cy="12" r="2" />
+      <circle cx="15" cy="18" r="2" />
     </>
   ),
   heart: <path d="M20.4 5.6a5 5 0 0 0-7.1 0L12 6.9l-1.3-1.3a5 5 0 1 0-7.1 7.1L12 21l8.4-8.3a5 5 0 0 0 0-7.1z" />,
@@ -133,9 +143,9 @@ function locationOf(property) {
   return [property?.address, property?.city].filter(Boolean).join(", ") || "Location not listed";
 }
 
-function PropertyMiniCard({ property }) {
+function PropertyMiniCard({ property, backOrigin }) {
   return (
-    <Link className="seeker-mini-card" to={`/properties/${property.id}`}>
+    <Link className="seeker-mini-card" to={propertyDetailLink(property.id, backOrigin)}>
       <div className="seeker-mini-media">
         {property.image ? (
           <img src={property.image} alt="" />
@@ -148,6 +158,7 @@ function PropertyMiniCard({ property }) {
       </div>
       <div className="seeker-mini-body">
         <strong>{property.name}</strong>
+        <SuitabilityBadge suitability={property.suitability} />
         <small>{locationOf(property)}</small>
         <span className="seeker-rate">
           {formatPrice(property.price)} <small>/ month</small>
@@ -157,10 +168,10 @@ function PropertyMiniCard({ property }) {
   );
 }
 
-function FavoriteCard({ property, onRemove, onCompare, comparedCount = 0 }) {
+function FavoriteCard({ property, onRemove, onCompare, comparedCount = 0, backOrigin }) {
   return (
     <article className="seeker-fav-card">
-      <Link className="seeker-fav-media" to={`/properties/${property.id}`}>
+      <Link className="seeker-fav-media" to={propertyDetailLink(property.id, backOrigin)}>
         {property.image ? (
           <img src={property.image} alt="" />
         ) : (
@@ -172,6 +183,7 @@ function FavoriteCard({ property, onRemove, onCompare, comparedCount = 0 }) {
       </Link>
       <div className="seeker-fav-body">
         <strong>{property.name}</strong>
+        <SuitabilityBadge suitability={property.suitability} />
         <small>{locationOf(property)}</small>
         <span className="seeker-rate">
           {formatPrice(property.price)} <small>/ month</small>
@@ -185,7 +197,7 @@ function FavoriteCard({ property, onRemove, onCompare, comparedCount = 0 }) {
               {comparedCount ? `Compare rooms (${comparedCount})` : "Compare rooms"}
             </button>
           )}
-          <Link className="btn btn-accent btn-sm" to={`/properties/${property.id}`}>
+          <Link className="btn btn-accent btn-sm" to={propertyDetailLink(property.id, backOrigin)}>
             View property
           </Link>
         </div>
@@ -202,6 +214,35 @@ const emptyPassword = {
 
 const PH_PHONE_ERROR = "Enter a valid Philippine mobile number (09XXXXXXXXX, +639XXXXXXXXX, or 639XXXXXXXXX).";
 const PH_MOBILE_FORMATS = [/^09\d{9}$/, /^\+639\d{9}$/, /^639\d{9}$/];
+
+const EMPTY_PREFERENCE_FORM = {
+  min_budget: "",
+  max_budget: "",
+  barangay: "",
+  accommodation_type: "",
+  number_of_occupants: 1,
+  planned_stay_months: 1,
+  destination_key: "",
+  amenities: [],
+  wants_visitors_allowed: false,
+  has_pets: false,
+  accepts_curfew: false,
+};
+
+const preferenceFormFrom = (preferences) => ({
+  ...EMPTY_PREFERENCE_FORM,
+  ...(preferences || {}),
+  min_budget: preferences?.min_budget ?? "",
+  max_budget: preferences?.max_budget ?? "",
+  amenities: [...(preferences?.amenities || [])],
+});
+
+const PREFERENCE_WEIGHTS = [
+  ["Budget", "32%", "Monthly rent against your From/Up to range, with partial credit when close."],
+  ["Location & proximity", "24%", "Preferred barangay plus distance to your important destination."],
+  ["Type & capacity", "24%", "Accommodation type and available slots for your occupants."],
+  ["Amenities & rules", "20%", "Wanted amenities plus visitor, pet, and curfew compatibility."],
+];
 
 function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -230,6 +271,17 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [passwords, setPasswords] = useState(emptyPassword);
   const [reviewBooking, setReviewBooking] = useState(null);
   const [compareProperty, setCompareProperty] = useState(null);
+  const [preferenceForm, setPreferenceForm] = useState(() => preferenceFormFrom(null));
+  const [preferenceOptions, setPreferenceOptions] = useState({
+    barangays: [],
+    types: [],
+    landmarks: [],
+    amenities: [],
+  });
+  const [savedPreferences, setSavedPreferences] = useState(null);
+  const [preferenceBusy, setPreferenceBusy] = useState(false);
+  const [preferenceError, setPreferenceError] = useState("");
+  const [preferenceNotice, setPreferenceNotice] = useState("");
   const fileInputRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -249,6 +301,15 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   useEffect(() => {
     load().catch((loadError) => setError(loadError.message));
   }, [load]);
+
+  useEffect(() => {
+    if (!data) return;
+    setSavedPreferences(data.preferences || null);
+    setPreferenceForm(preferenceFormFrom(data.preferences));
+    if (data.preference_options) {
+      setPreferenceOptions(data.preference_options);
+    }
+  }, [data]);
 
   useEffect(() => () => {
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
@@ -321,6 +382,77 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const clearHistory = () => {
     clearRecentlyViewed();
     setRecent([]);
+  };
+
+  const updatePreference = (field, value) => {
+    setPreferenceForm((current) => ({ ...current, [field]: value }));
+  };
+
+  const togglePreferenceList = (field, key) => {
+    setPreferenceForm((current) => {
+      const list = current[field] || [];
+      return {
+        ...current,
+        [field]: list.includes(key)
+          ? list.filter((item) => item !== key)
+          : [...list, key],
+      };
+    });
+  };
+
+  const savePreferences = async (event) => {
+    event.preventDefault();
+    setPreferenceBusy(true);
+    setPreferenceError("");
+    setPreferenceNotice("");
+    try {
+      const result = await api("/api/seeker/preferences/", {
+        method: "PATCH",
+        body: {
+          ...preferenceForm,
+          min_budget:
+            preferenceForm.min_budget === "" ? null : Number(preferenceForm.min_budget),
+          max_budget:
+            preferenceForm.max_budget === "" ? null : Number(preferenceForm.max_budget),
+          number_of_occupants: Number(preferenceForm.number_of_occupants) || 1,
+          planned_stay_months: Number(preferenceForm.planned_stay_months) || 1,
+        },
+      });
+      setSavedPreferences(result.preferences);
+      setPreferenceForm(preferenceFormFrom(result.preferences));
+      setPreferenceNotice("Preferences saved. Your suitability scores are now active.");
+      setNotice("Preferences saved.");
+      await load();
+    } catch (saveError) {
+      setPreferenceError(saveError.message);
+    } finally {
+      setPreferenceBusy(false);
+    }
+  };
+
+  const resetPreferences = async () => {
+    if (
+      !window.confirm(
+        "Reset your saved preferences? This hides your suitability scores until you save again.",
+      )
+    ) {
+      return;
+    }
+    setPreferenceBusy(true);
+    setPreferenceError("");
+    setPreferenceNotice("");
+    try {
+      await api("/api/seeker/preferences/", { method: "DELETE" });
+      setSavedPreferences(null);
+      setPreferenceForm(preferenceFormFrom(null));
+      setPreferenceNotice("Preferences reset. Save again to reactivate match scores.");
+      setNotice("Preferences reset.");
+      await load();
+    } catch (resetError) {
+      setPreferenceError(resetError.message);
+    } finally {
+      setPreferenceBusy(false);
+    }
   };
 
   const markOne = (id) => {
@@ -799,6 +931,242 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
           </section>
         )}
 
+        {tab === "preferences" && (
+          <section className="seeker-view seeker-prefs-view">
+            <ViewHead
+              eyebrow="Personalise"
+              title="Preferences"
+              subtitle="Tell us what you are looking for and we will score every listing from 0–100% match."
+            />
+            <div className="seeker-prefs-layout">
+              <form className="seeker-form seeker-prefs-form" onSubmit={savePreferences}>
+                <fieldset className="seeker-prefs-group">
+                  <legend>Budget &amp; stay</legend>
+                  <div className="seeker-prefs-grid">
+                    <label className="field">
+                      <span>Monthly budget — From (₱)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="500"
+                        placeholder="e.g. 2500"
+                        value={preferenceForm.min_budget}
+                        onChange={(event) => updatePreference("min_budget", event.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Monthly budget — Up to (₱)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="500"
+                        placeholder="e.g. 6000"
+                        value={preferenceForm.max_budget}
+                        onChange={(event) => updatePreference("max_budget", event.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Number of occupants</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max="20"
+                        value={preferenceForm.number_of_occupants}
+                        onChange={(event) =>
+                          updatePreference("number_of_occupants", event.target.value)
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Planned stay (months)</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max="24"
+                        value={preferenceForm.planned_stay_months}
+                        onChange={(event) =>
+                          updatePreference("planned_stay_months", event.target.value)
+                        }
+                      />
+                      <small className="seeker-field-help">
+                        Pre-fills the rental duration on booking cards.
+                      </small>
+                    </label>
+                  </div>
+                </fieldset>
+
+                <fieldset className="seeker-prefs-group">
+                  <legend>Location &amp; type</legend>
+                  <div className="seeker-prefs-grid">
+                    <label className="field">
+                      <span>Preferred barangay</span>
+                      <select
+                        value={preferenceForm.barangay}
+                        onChange={(event) => updatePreference("barangay", event.target.value)}
+                      >
+                        <option value="">Any barangay</option>
+                        {preferenceOptions.barangays.map((barangay) => (
+                          <option key={barangay} value={barangay}>
+                            {barangay}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>Accommodation / room type</span>
+                      <select
+                        value={preferenceForm.accommodation_type}
+                        onChange={(event) =>
+                          updatePreference("accommodation_type", event.target.value)
+                        }
+                      >
+                        <option value="">Any type</option>
+                        {preferenceOptions.types.map((type) => (
+                          <option key={type} value={type}>
+                            {type}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field seeker-prefs-span2">
+                      <span>Important destination</span>
+                      <select
+                        value={preferenceForm.destination_key}
+                        onChange={(event) =>
+                          updatePreference("destination_key", event.target.value)
+                        }
+                      >
+                        <option value="">No destination preference</option>
+                        {preferenceForm.destination_key === "custom" && (
+                          <option value="custom">
+                            {preferenceForm.destination_label || "Custom pin"}
+                          </option>
+                        )}
+                        {preferenceOptions.landmarks.map((landmark) => (
+                          <option key={landmark.key} value={landmark.key}>
+                            {landmark.label}
+                          </option>
+                        ))}
+                      </select>
+                      <small className="seeker-field-help">
+                        We measure straight-line distance from each property&apos;s saved pin.
+                      </small>
+                    </label>
+                  </div>
+                </fieldset>
+
+                <fieldset className="seeker-prefs-group">
+                  <legend>Wanted amenities</legend>
+                  <div className="seeker-prefs-choices">
+                    {preferenceOptions.amenities.map((amenity) => {
+                      const checked = preferenceForm.amenities.includes(amenity.key);
+                      return (
+                        <label
+                          key={amenity.key}
+                          className={`seeker-prefs-choice${checked ? " is-on" : ""}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => togglePreferenceList("amenities", amenity.key)}
+                          />
+                          <span>{amenity.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+
+                <fieldset className="seeker-prefs-group">
+                  <legend>House rules</legend>
+                  <div className="seeker-prefs-choices">
+                    <label
+                      className={`seeker-prefs-choice${
+                        preferenceForm.wants_visitors_allowed ? " is-on" : ""
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={preferenceForm.wants_visitors_allowed}
+                        onChange={(event) =>
+                          updatePreference("wants_visitors_allowed", event.target.checked)
+                        }
+                      />
+                      <span>Need visitors allowed</span>
+                    </label>
+                    <label
+                      className={`seeker-prefs-choice${
+                        preferenceForm.has_pets ? " is-on" : ""
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={preferenceForm.has_pets}
+                        onChange={(event) =>
+                          updatePreference("has_pets", event.target.checked)
+                        }
+                      />
+                      <span>Have a pet / pets allowed</span>
+                    </label>
+                    <label
+                      className={`seeker-prefs-choice${
+                        preferenceForm.accepts_curfew ? " is-on" : ""
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={preferenceForm.accepts_curfew}
+                        onChange={(event) =>
+                          updatePreference("accepts_curfew", event.target.checked)
+                        }
+                      />
+                      <span>Accept a curfew</span>
+                    </label>
+                  </div>
+                </fieldset>
+
+                {preferenceError && <Notice error>{preferenceError}</Notice>}
+                {preferenceNotice && <Notice>{preferenceNotice}</Notice>}
+
+                <div className="seeker-form-actions seeker-prefs-actions">
+                  <button
+                    type="button"
+                    className="btn btn-line"
+                    onClick={resetPreferences}
+                    disabled={preferenceBusy}
+                  >
+                    Reset
+                  </button>
+                  <button className="btn btn-accent" type="submit" disabled={preferenceBusy}>
+                    {preferenceBusy ? "Saving…" : "Save preferences"}
+                  </button>
+                </div>
+              </form>
+
+              <aside className="seeker-prefs-aside">
+                <span className="eyebrow">How matching works</span>
+                <h2>Your personal suitability score</h2>
+                <ul>
+                  {PREFERENCE_WEIGHTS.map(([label, weight, detail]) => (
+                    <li key={label}>
+                      <span>
+                        <strong>{label}</strong>
+                        <em>{weight}</em>
+                      </span>
+                      <small>{detail}</small>
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  {savedPreferences
+                    ? "Your saved preferences are active on property cards and listing pages."
+                    : "Save your preferences to activate match badges across Staybnb."}
+                </p>
+              </aside>
+            </div>
+          </section>
+        )}
+
         {tab === "favorites" && (
           <section className="seeker-view">
             <ViewHead
@@ -816,6 +1184,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                     property={property}
                     onRemove={removeFavorite}
                     onCompare={openComparePicker}
+                    backOrigin="favorites"
                     comparedCount={
                       comparedUnits.filter(
                         (unit) => unit.propertyId === property.id,
@@ -850,7 +1219,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
             {recentProperties.length ? (
               <div className="seeker-rail seeker-rail--grid">
                 {recentProperties.map((property) => (
-                  <PropertyMiniCard key={property.id} property={property} />
+                  <PropertyMiniCard key={property.id} property={property} backOrigin="recent" />
                 ))}
               </div>
             ) : (
@@ -900,7 +1269,10 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                         </td>
                         <td>
                           <div className="seeker-row-actions">
-                            <Link className="btn btn-line btn-sm" to={`/properties/${booking.property_id}`}>
+                            <Link
+                              className="btn btn-line btn-sm"
+                              to={propertyDetailLink(booking.property_id, "bookings")}
+                            >
                               View property
                             </Link>
                             {booking.review ? (

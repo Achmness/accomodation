@@ -21,7 +21,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
-from .models import Accommodation, Booking, EmailChangeRequest, Inquiry, PropertyImage, Room, StaffAssignment, StaffPermission, User
+from .models import Accommodation, Booking, EmailChangeRequest, Inquiry, PropertyImage, Room, SeekerPreference, StaffAssignment, StaffPermission, User
 from .account_status import account_status_for_user, account_status_message
 from .auth import verify_legacy_password
 from .demo_accounts import DEMO_ACCOUNTS
@@ -30,6 +30,15 @@ from .permissions import permissions_for
 from .rental import rental_end_date, create_move_in_payment
 from .models import RentalPricing
 from .uploads import image_size_error
+from .preferences import (
+    AMENITY_OPTIONS,
+    MINGLANILLA_BARANGAYS,
+    MINGLANILLA_LANDMARKS,
+    property_amenities,
+    property_barangay,
+    property_rule_flags,
+    suitability_for,
+)
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 GMAIL_DOMAIN_ERROR = "Invalid email domain — Gmail addresses must end in @gmail.com."
@@ -228,6 +237,49 @@ def user_data(user):
     }
 
 
+def seeker_preference_for(user):
+    if not user or not user.is_authenticated or user.role != "seeker":
+        return None
+    return SeekerPreference.objects.filter(user=user).first()
+
+
+def preference_data(preference):
+    if not preference:
+        return None
+    return {
+        "min_budget": preference.min_budget,
+        "max_budget": preference.max_budget,
+        "barangay": preference.barangay,
+        "accommodation_type": preference.accommodation_type,
+        "number_of_occupants": preference.number_of_occupants,
+        "planned_stay_months": preference.planned_stay_months,
+        "destination_key": preference.destination_key,
+        "destination_label": preference.destination_label,
+        "destination_lat": preference.destination_lat,
+        "destination_lng": preference.destination_lng,
+        "amenities": preference.amenities or [],
+        "wants_visitors_allowed": preference.wants_visitors_allowed,
+        "has_pets": preference.has_pets,
+        "accepts_curfew": preference.accepts_curfew,
+        "updated_at": preference.updated_at.isoformat(),
+    }
+
+
+def preference_options():
+    return {
+        "barangays": list(MINGLANILLA_BARANGAYS),
+        "types": list(Accommodation.TYPES),
+        "landmarks": [
+            {"key": key, **landmark}
+            for key, landmark in MINGLANILLA_LANDMARKS.items()
+        ],
+        "amenities": [
+            {"key": key, "label": option["label"]}
+            for key, option in AMENITY_OPTIONS.items()
+        ],
+    }
+
+
 def room_data(room, occupied_slots=None):
     if occupied_slots is None:
         occupied_slots = Booking.objects.filter(room=room, status="approved").aggregate(total=Sum("guest_count"))["total"] or 0
@@ -319,7 +371,7 @@ def property_image_data(image):
     }
 
 
-def accommodation_data(accommodation, include_rooms=False):
+def accommodation_data(accommodation, include_rooms=False, preference=None):
     rooms = list(accommodation.rooms.all())
     occupancy_by_room = dict(Booking.objects.filter(room__in=rooms, status="approved")
         .values_list("room_id").annotate(total=Sum("guest_count")).values_list("room_id", "total")) if rooms else {}
@@ -340,6 +392,7 @@ def accommodation_data(accommodation, include_rooms=False):
         "rules": accommodation.rules,
         "address": accommodation.address,
         "city": accommodation.city,
+        "barangay": property_barangay(accommodation),
         "price": accommodation.price,
         "max_occupants": accommodation.max_occupants,
         "bedrooms": accommodation.bedrooms,
@@ -357,6 +410,12 @@ def accommodation_data(accommodation, include_rooms=False):
         "maintenance": sum(room["status"] == "maintenance" for room in room_rows),
         "room_types": list(dict.fromkeys(room.label for room in rooms)),
     }
+    data["available_amenities"] = sorted(property_amenities(accommodation))
+    data["rule_flags"] = property_rule_flags(accommodation)
+    if preference:
+        data["suitability"] = suitability_for(
+            accommodation, preference, room_rows, data
+        )
     if hasattr(accommodation, "review_rating"):
         data["rating"] = round(float(accommodation.review_rating), 1) if accommodation.review_rating is not None else None
         data["review_count"] = accommodation.review_count
@@ -657,11 +716,12 @@ def home_data(request):
         lng__gte=MINGLANILLA_BOUNDS["minLng"], lng__lte=MINGLANILLA_BOUNDS["maxLng"],
     )
     markers = [item for item in marker_candidates if item.lat is not None and point_in_minglanilla(item.lat, item.lng)]
+    preference = seeker_preference_for(request.user)
     return JsonResponse({
         "stats": {**counts, "owners": User.objects.filter(role="owner", is_active=True).count()},
         "categories": categories,
-        "featured": [accommodation_data(item) for item in featured],
-        "markers": [accommodation_data(item) for item in markers],
+        "featured": [accommodation_data(item, preference=preference) for item in featured],
+        "markers": [accommodation_data(item, preference=preference) for item in markers],
         "types": Accommodation.TYPES,
     })
 
@@ -692,8 +752,9 @@ def properties(request):
     }
     sort = sort if sort in ordering else "newest"
     qs = qs.annotate(review_rating=Avg("reviews__rating"), review_count=Count("reviews")).order_by(*ordering[sort])
+    preference = seeker_preference_for(request.user)
     return JsonResponse({
-        "results": [accommodation_data(item) for item in qs],
+        "results": [accommodation_data(item, preference=preference) for item in qs],
         "types": Accommodation.TYPES,
         "filters": {"q": query, "type": property_type, "sort": sort, "max_price": max_price},
     })
@@ -711,7 +772,13 @@ def property_detail(request, aid):
         or accommodation.city.casefold() != SERVICE_AREA_CITY.casefold()
     ) and not permissions_for(request.user, accommodation):
         return error("Property not found.", 404)
-    return JsonResponse({"property": accommodation_data(accommodation, include_rooms=True)})
+    preference = seeker_preference_for(request.user)
+    return JsonResponse({
+        "property": accommodation_data(
+            accommodation, include_rooms=True, preference=preference
+        ),
+        "seeker_preferences": preference_data(preference),
+    })
 
 
 @require_http_methods(["POST"])
@@ -941,6 +1008,150 @@ def seeker_dashboard(request):
         "user": user_data(request.user),
         "bookings": [seeker_booking_data(item) for item in bookings],
         "notifications": seeker_notifications(bookings, inquiries),
+        "preferences": preference_data(seeker_preference_for(request.user)),
+        "preference_options": preference_options(),
+    })
+
+
+@require_http_methods(["GET", "POST", "PUT", "PATCH", "DELETE"])
+def seeker_preferences(request):
+    if not request.user.is_authenticated:
+        return error("Sign in to manage your preferences.", 401)
+    if request.user.role != "seeker":
+        return error("A seeker account is required to save preferences.", 403)
+    preference = SeekerPreference.objects.filter(user=request.user).first()
+    if request.method == "GET":
+        return JsonResponse({
+            "preferences": preference_data(preference),
+            "options": preference_options(),
+        })
+    if request.method == "DELETE":
+        if preference:
+            preference.delete()
+        return JsonResponse({"ok": True, "preferences": None})
+
+    body = json_body(request)
+    if body is None:
+        return error("Invalid JSON request.")
+
+    def current(field, default=None):
+        if field in body:
+            return body[field]
+        return getattr(preference, field, default)
+
+    def int_field(raw, label, low, high, allow_none=False):
+        if raw in (None, ""):
+            if allow_none:
+                return None, None
+            return None, f"{label} is required."
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            return None, f"{label} must be a number."
+        if value < low or value > high:
+            return None, f"{label} must be between {low} and {high}."
+        return value, None
+
+    min_budget, err = int_field(
+        current("min_budget"), "Minimum budget", 0, 10_000_000, allow_none=True
+    )
+    if err:
+        return error(err)
+    max_budget, err = int_field(
+        current("max_budget"), "Maximum budget", 0, 10_000_000, allow_none=True
+    )
+    if err:
+        return error(err)
+    if min_budget is not None and max_budget is not None and min_budget > max_budget:
+        return error("Minimum budget cannot be higher than the maximum budget.")
+
+    occupants, err = int_field(
+        current("number_of_occupants", 1), "Number of occupants", 1, 20
+    )
+    if err:
+        return error(err)
+    planned_stay, err = int_field(
+        current("planned_stay_months", 1), "Planned stay", 1, 24
+    )
+    if err:
+        return error(err)
+
+    barangay = str(current("barangay", "") or "").strip()[:80]
+    if barangay in ("Any", "Any barangay"):
+        barangay = ""
+    if barangay and barangay not in MINGLANILLA_BARANGAYS:
+        return error("Choose a Minglanilla barangay from the list.")
+
+    accommodation_type = str(current("accommodation_type", "") or "").strip()[:40]
+    if accommodation_type in ("Any", "Any type"):
+        accommodation_type = ""
+    if accommodation_type and accommodation_type not in Accommodation.TYPES:
+        return error("Choose a valid accommodation type.")
+
+    destination_key = str(current("destination_key", "") or "").strip()[:40]
+    destination_label = ""
+    destination_lat = None
+    destination_lng = None
+    if destination_key in MINGLANILLA_LANDMARKS:
+        landmark = MINGLANILLA_LANDMARKS[destination_key]
+        destination_label = landmark["label"]
+        destination_lat = landmark["lat"]
+        destination_lng = landmark["lng"]
+    elif destination_key == "custom":
+        try:
+            destination_lat = float(current("destination_lat"))
+            destination_lng = float(current("destination_lng"))
+        except (TypeError, ValueError):
+            return error("Provide valid coordinates for your custom destination.")
+        if not point_in_minglanilla(destination_lat, destination_lng):
+            return error("Choose a destination pin inside Minglanilla.")
+        destination_label = str(
+            current("destination_label", "") or "Custom destination"
+        ).strip()[:120] or "Custom destination"
+    elif destination_key:
+        return error("Choose a landmark from the list or a custom pin.")
+    else:
+        destination_key = ""
+
+    raw_amenities = current("amenities", [])
+    if isinstance(raw_amenities, str):
+        raw_amenities = [item for item in raw_amenities.split(",") if item]
+    if not isinstance(raw_amenities, list):
+        return error("Wanted amenities must be a list.")
+    unknown = [
+        item for item in raw_amenities if item not in AMENITY_OPTIONS
+    ]
+    if unknown:
+        return error("One or more selected amenities are not supported.")
+    amenities = list(dict.fromkeys(raw_amenities))
+
+    def bool_field(raw):
+        return raw in (True, 1, "1", "true", "True", "yes", "on")
+
+    preference, _created = SeekerPreference.objects.update_or_create(
+        user=request.user,
+        defaults={
+            "min_budget": min_budget,
+            "max_budget": max_budget,
+            "barangay": barangay,
+            "accommodation_type": accommodation_type,
+            "number_of_occupants": occupants,
+            "planned_stay_months": planned_stay,
+            "destination_key": destination_key,
+            "destination_label": destination_label,
+            "destination_lat": destination_lat,
+            "destination_lng": destination_lng,
+            "amenities": amenities,
+            "wants_visitors_allowed": bool_field(
+                current("wants_visitors_allowed", False)
+            ),
+            "has_pets": bool_field(current("has_pets", False)),
+            "accepts_curfew": bool_field(current("accepts_curfew", False)),
+        },
+    )
+    return JsonResponse({
+        "ok": True,
+        "preferences": preference_data(preference),
     })
 
 
@@ -1255,16 +1466,25 @@ def manage_accommodation(request, aid):
         data["permissions"] = perms
         data["permissions"]["admin"] = request.user.role == "admin"
         return JsonResponse({"property": data})
-    if request.user.role == "admin":
-        return error("Administrators can only review and moderate accommodations.", 403)
     if request.method == "DELETE":
         if not perms["manage"]:
             return error("You do not have permission to delete this accommodation.", 403)
+        active_occupants = Booking.objects.filter(
+            accommodation=accommodation, status="approved"
+        ).exists()
+        if active_occupants:
+            return error(
+                "This property still has active or approved occupants and cannot be removed. "
+                "Complete or resolve their bookings first.",
+                409,
+            )
         image_paths = list(accommodation.images.values_list("image", flat=True))
         accommodation.delete()
         for image_path in image_paths:
             default_storage.delete(image_path)
         return JsonResponse({"ok": True})
+    if request.user.role == "admin":
+        return error("Administrators can only review and moderate accommodations.", 403)
     body = request_data(request)
     if body is None:
         return error("Invalid JSON request.")
@@ -1312,9 +1532,12 @@ def moderate_accommodation(request, aid):
     body = json_body(request)
     if body is None:
         return error("Invalid JSON request.")
+    action = body.get("action")
     approval_status = body.get("approval_status")
-    if approval_status not in ("approved", "rejected"):
-        return error("Choose approved or rejected as the accommodation status.")
+    if action == "unpublish":
+        approval_status = "unpublished"
+    if approval_status not in ("approved", "unpublished", "rejected"):
+        return error("Choose approved, unpublished or rejected as the accommodation status.")
     reason = body.get("rejection_reason", "")
     if not isinstance(reason, str):
         return error("The rejection reason must be text.")

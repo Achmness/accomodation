@@ -551,7 +551,7 @@ function PropertyManager({
                   min="0"
                   step="1"
                   inputMode="numeric"
-                  placeholder={`Default: ₱${Number(property.price || 0).toLocaleString()}`}
+                  placeholder={`₱${Number(property.price || 0).toLocaleString()}`}
                 />
                 <small>{priceRateNote}</small>
                 <small>Leave blank to use the property monthly rent.</small>
@@ -926,6 +926,17 @@ function Accommodations({
   const [panelTab, setPanelTab] = useState("rooms");
   const [editor, setEditor] = useState(null);
   const [roomEdit, setRoomEdit] = useState(null);
+  const [removeTarget, setRemoveTarget] = useState(null);
+  const [removeError, setRemoveError] = useState("");
+
+  useEffect(() => {
+    if (!removeTarget) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setRemoveTarget(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [removeTarget]);
 
   useEffect(() => {
     if (addSignal && user.role === "owner") {
@@ -943,7 +954,7 @@ function Accommodations({
     return properties.filter((property) => {
       if (typeFilter && property.type !== typeFilter) return false;
       if (statusFilter === "featured" && !property.featured) return false;
-      if (["pending", "approved", "rejected"].includes(statusFilter)) {
+      if (["pending", "approved", "unpublished", "rejected"].includes(statusFilter)) {
         if (property.approval_status !== statusFilter) return false;
       } else if (statusFilter && statusFilter !== "featured" && property.status !== statusFilter) {
         return false;
@@ -1022,11 +1033,39 @@ function Accommodations({
       if (enteredReason === null) return;
       rejectionReason = enteredReason;
     }
-    const action = approvalStatus === "approved" ? "approve" : "reject";
+    const action =
+      approvalStatus === "approved"
+        ? "approve"
+        : approvalStatus === "unpublish"
+          ? "unpublish"
+          : "reject";
     if (!window.confirm(`${action[0].toUpperCase()}${action.slice(1)} ${property.name}?`)) {
       return;
     }
     onModerateProperty(property.id, approvalStatus, rejectionReason);
+  };
+
+  const requestRemoval = (property) => {
+    setOpenActionMenuId(null);
+    setRemoveError("");
+    setRemoveTarget(property);
+  };
+
+  const confirmRemoval = async () => {
+    if (!removeTarget) return;
+    setRemoveError("");
+    let failureMessage = "";
+    const ok = await onDeleteProperty(removeTarget.id, (message) => {
+      failureMessage = message;
+    });
+    if (ok === false) {
+      setRemoveError(
+        failureMessage ||
+          "The listing could not be removed. It may still have active or approved occupants.",
+      );
+      return;
+    }
+    setRemoveTarget(null);
   };
 
   return (
@@ -1084,6 +1123,7 @@ function Accommodations({
             <option value="inactive">Inactive</option>
             <option value="pending">Pending review</option>
             <option value="approved">Approved</option>
+            <option value="unpublished">Unpublished</option>
             <option value="rejected">Rejected</option>
             {user.role === "admin" && <option value="featured">Featured</option>}
           </select>
@@ -1179,9 +1219,7 @@ function Accommodations({
                     />
                     {property.featured && <span className="status-badge status-featured">Featured</span>}
                   </div>
-                  {(canEdit || canDelete || (
-                    user.role === "admin" && property.approval_status === "approved"
-                  )) && (
+                  {(canEdit || canDelete || user.role === "admin") && (
                     <div className="acc-card-menu">
                       <button
                         type="button"
@@ -1203,6 +1241,16 @@ function Accommodations({
                               onToggleFeatured(property.id, !property.featured);
                             }}>
                               {property.featured ? "Remove from featured" : "Feature property"}
+                            </button>
+                          )}
+                          {user.role === "admin" && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="is-danger"
+                              onClick={() => requestRemoval(property)}
+                            >
+                              Remove listing
                             </button>
                           )}
                           {canEdit && (
@@ -1271,8 +1319,8 @@ function Accommodations({
                   </dl>
                   <div className="acc-card-actions">
                     {user.role === "admin" ? (
-                      <>
-                        {property.approval_status !== "approved" && (
+                      property.approval_status === "pending" ? (
+                        <>
                           <button
                             type="button"
                             className="btn btn-accent btn-sm"
@@ -1281,30 +1329,70 @@ function Accommodations({
                           >
                             Approve
                           </button>
-                        )}
+                          <button
+                            type="button"
+                            className="btn btn-line btn-sm"
+                            disabled={busy}
+                            onClick={() => requestModeration(property, "rejected")}
+                          >
+                            Reject
+                          </button>
+                          <Link
+                            className="btn btn-line btn-sm acc-preview-wide"
+                            to={`/properties/${property.id}?from=${user.role}`}
+                          >
+                            Preview
+                          </Link>
+                        </>
+                      ) : property.approval_status === "approved" ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            disabled={busy}
+                            onClick={() => requestModeration(property, "unpublish")}
+                          >
+                            Unpublish
+                          </button>
+                          <Link
+                            className="btn btn-line btn-sm"
+                            to={`/properties/${property.id}?from=${user.role}`}
+                          >
+                            Preview
+                          </Link>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-accent btn-sm"
+                            disabled={busy}
+                            onClick={() => requestModeration(property, "approved")}
+                          >
+                            Re-approve
+                          </button>
+                          <Link
+                            className="btn btn-line btn-sm"
+                            to={`/properties/${property.id}?from=${user.role}`}
+                          >
+                            Preview
+                          </Link>
+                        </>
+                      )
+                    ) : (
+                      <>
                         <button
                           type="button"
-                          className="btn btn-line btn-sm"
-                          disabled={busy}
-                          onClick={() => requestModeration(property, "rejected")}
+                          className="btn btn-dark btn-sm"
+                          onClick={() => openPanel(property, "rooms")}
                         >
-                          {property.approval_status === "rejected"
-                            ? "Update rejection"
-                            : "Reject"}
+                          {property.type === "House" ? "Manage listing" : property.type === "Apartment" ? (canRooms ? "Manage units" : "View units") : (canRooms ? "Manage rooms" : "View rooms")}
                         </button>
+                        <Link className="btn btn-line btn-sm" to={`/properties/${property.id}?from=${user.role}`}>
+                          Preview
+                        </Link>
                       </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-dark btn-sm"
-                        onClick={() => openPanel(property, "rooms")}
-                      >
-                        {property.type === "House" ? "Manage listing" : property.type === "Apartment" ? (canRooms ? "Manage units" : "View units") : (canRooms ? "Manage rooms" : "View rooms")}
-                      </button>
                     )}
-                    <Link className="btn btn-line btn-sm" to={`/properties/${property.id}?from=${user.role}`}>
-                      Preview
-                    </Link>
                   </div>
                 </div>
               </article>
@@ -1372,6 +1460,67 @@ function Accommodations({
                 saving={busy}
                 onCancel={closeEditor}
               />
+            </div>
+          </article>
+        </div>
+      )}
+
+      {removeTarget && (
+        <div
+          className="dash-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="acc-remove-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setRemoveTarget(null);
+          }}
+        >
+          <article className="dash-modal-card acc-remove-modal">
+            <header className="dash-modal-head">
+              <div>
+                <span className="eyebrow">Remove listing</span>
+                <h2 id="acc-remove-title">Remove {removeTarget.name}?</h2>
+                <p className="muted">
+                  This permanently removes the property, its rooms, photos and pricing from
+                  Staybnb.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="dash-modal-close"
+                onClick={() => setRemoveTarget(null)}
+                aria-label="Close remove listing"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </header>
+            <div className="dash-modal-body">
+              <p className="acc-remove-warning">
+                <strong>This cannot be undone.</strong> Listings with active or approved
+                occupants cannot be removed until their bookings are completed or resolved.
+              </p>
+              {removeError && (
+                <p className="acc-remove-error" role="alert">
+                  {removeError}
+                </p>
+              )}
+              <div className="dash-modal-actions">
+                <button
+                  type="button"
+                  className="btn btn-line"
+                  onClick={() => setRemoveTarget(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn acc-remove-confirm"
+                  disabled={busy}
+                  onClick={confirmRemoval}
+                >
+                  {busy ? "Removing…" : "Remove listing"}
+                </button>
+              </div>
             </div>
           </article>
         </div>

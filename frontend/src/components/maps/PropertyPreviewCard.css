@@ -39,6 +39,10 @@
   padding: 0.65rem 1.8rem 0.7rem 0.7rem;
 }
 
+.map-property-card-suitability {
+  margin-bottom: 0.4rem;
+}
+
 .map-property-card-eyebrow {
   display: block;
   color: var(--color-accent-dark);

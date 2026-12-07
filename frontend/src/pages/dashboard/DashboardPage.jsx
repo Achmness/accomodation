@@ -54,7 +54,7 @@ function DashboardPage({ user, onLogout }) {
     }
   }, [load, system, user.role]);
 
-  const run = async (action, message = "Changes saved.") => {
+  const run = async (action, message = "Changes saved.", onError) => {
     setBusy(true);
     setFailed(false);
     try {
@@ -65,6 +65,7 @@ function DashboardPage({ user, onLogout }) {
     } catch (error) {
       setFailed(true);
       setNotice(error.message);
+      if (onError) onError(error.message);
       return false;
     } finally {
       setBusy(false);
@@ -105,10 +106,11 @@ function DashboardPage({ user, onLogout }) {
       id ? "Property updated." : "Property created.",
     );
 
-  const deleteProperty = (id) =>
+  const deleteProperty = (id, onError) =>
     run(
       () => api(`/api/dashboard/accommodations/${id}/`, { method: "DELETE" }),
       "Property deleted.",
+      onError,
     );
 
   const toggleFeatured = (propertyId, featured) =>
@@ -120,18 +122,26 @@ function DashboardPage({ user, onLogout }) {
       featured ? "Property featured." : "Property removed from featured.",
     );
 
-  const moderateProperty = (propertyId, approvalStatus, rejectionReason = "") =>
-    run(
+  const moderateProperty = (propertyId, approvalStatus, rejectionReason = "") => {
+    const isUnpublish = approvalStatus === "unpublish";
+    return run(
       () =>
         api(`/api/dashboard/accommodations/${propertyId}/moderation/`, {
           method: "PATCH",
-          body: {
-            approval_status: approvalStatus,
-            rejection_reason: rejectionReason,
-          },
+          body: isUnpublish
+            ? { action: "unpublish" }
+            : {
+                approval_status: approvalStatus,
+                rejection_reason: rejectionReason,
+              },
         }),
-      approvalStatus === "approved" ? "Listing approved." : "Listing rejected.",
+      isUnpublish
+        ? "Listing unpublished."
+        : approvalStatus === "approved"
+          ? "Listing approved."
+          : "Listing rejected.",
     );
+  };
 
   const changePropertyImage = (propertyId, payload, method) =>
     run(

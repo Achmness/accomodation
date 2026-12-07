@@ -132,6 +132,11 @@
   -webkit-line-clamp: 2;
 }
 
+.card-suitability {
+  align-self: flex-start;
+  margin: 0 1rem 0.55rem;
+}
+
 @media (max-width: 600px) {
   .card-row {
     gap: 0.5rem;

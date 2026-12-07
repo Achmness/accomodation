@@ -7,6 +7,7 @@ import LocationMap from "../components/maps/LocationMap.jsx";
 import PropertyPreviewCard from "../components/maps/PropertyPreviewCard.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 import { formatPrice } from "../utils/app.js";
+import { PROPERTY_BACK_ORIGINS } from "../utils/propertyNavigation.js";
 import { recordRecentlyViewed } from "../utils/stays.js";
 import { roomTypeLabel } from "../utils/rooms.js";
 import "./PropertyDetailsPage.css";
@@ -31,12 +32,29 @@ function DetailPage({ user }) {
       ? requestedPreviewSource
       : null;
   const isPreviewMode = Boolean(previewRole);
-  const backTo = isPreviewMode ? "/dashboard?tab=Accommodations" : "/properties";
-  const backLabel = previewRole === "admin"
-    ? "← Back to Admin Dashboard"
+  const locationOrigin =
+    !isPreviewMode &&
+    typeof location.state?.backTo === "string" &&
+    /^\/(?!\/)/.test(location.state.backTo)
+      ? {
+          backTo: location.state.backTo,
+          backLabel:
+            typeof location.state.backLabel === "string" && location.state.backLabel.trim()
+              ? location.state.backLabel.trim()
+              : "Back to properties",
+        }
+      : null;
+  const queryOrigin = !isPreviewMode ? PROPERTY_BACK_ORIGINS[requestedPreviewSource] : null;
+  const seekerOrigin = locationOrigin || queryOrigin;
+  const backTo = isPreviewMode
+    ? "/dashboard?tab=Accommodations"
+    : seekerOrigin?.backTo || "/properties";
+  const backLabelText = previewRole === "admin"
+    ? "Back to Admin Dashboard"
     : isPreviewMode
-      ? "← Back to Accommodations"
-      : "← Back to properties";
+      ? "Back to Accommodations"
+      : seekerOrigin?.backLabel || "Back to properties";
+  const backLabel = `← ${backLabelText}`;
   const { data, error, loading } = useLoad(
     () => api(`/api/properties/${propertyId}/`),
     [propertyId],
@@ -57,7 +75,18 @@ function DetailPage({ user }) {
   const [activeSection, setActiveSection] = useState("rooms");
   const [showAllRooms, setShowAllRooms] = useState(false);
   const [photoFilter, setPhotoFilter] = useState("room");
+  const [rentalDurationPrefilled, setRentalDurationPrefilled] = useState(false);
   const property = data?.property;
+  const seekerPreferences = data?.seeker_preferences;
+  const suitability = property?.suitability;
+  useEffect(() => {
+    if (rentalDurationPrefilled) return;
+    const months = Number(seekerPreferences?.planned_stay_months);
+    if (Number.isFinite(months) && months >= 1) {
+      setRentalDuration(months);
+      setRentalDurationPrefilled(true);
+    }
+  }, [seekerPreferences, rentalDurationPrefilled]);
   useEffect(() => {
     if (property?.id) recordRecentlyViewed(property.id);
   }, [property?.id]);
@@ -133,7 +162,7 @@ function DetailPage({ user }) {
     setFailed(false);
     setNoticeScope("");
     const search = params.toString();
-    navigate({ pathname: location.pathname, search: search ? `?${search}` : "" });
+    navigate({ pathname: location.pathname, search: search ? `?${search}` : "", state: location.state });
     window.requestAnimationFrame(() => window.scrollTo(0, 0));
   };
   const revealRoomSwitcher = () => {
@@ -311,6 +340,48 @@ function DetailPage({ user }) {
               </div>
             </div>
           </header>
+          {!isPreviewMode && user?.role === "seeker" && (
+            suitability ? (
+              <section className="detail-match" aria-label="Your suitability match">
+                <div className="detail-match-head">
+                  <div>
+                    <span className="eyebrow">Personal suitability</span>
+                    <strong>{suitability.score}% match</strong>
+                  </div>
+                  <Link className="text-link" to="/my-staybnb?tab=preferences">
+                    Edit preferences
+                  </Link>
+                </div>
+                <div className="detail-match-grid">
+                  {suitability.breakdown.map((item) => (
+                    <div className="detail-match-row" key={item.key}>
+                      <div className="detail-match-label">
+                        <span>{item.label}</span>
+                        <strong>{item.score}%</strong>
+                      </div>
+                      <div className="detail-match-bar" aria-hidden="true">
+                        <i style={{ width: `${item.score}%` }} />
+                      </div>
+                      <small>{item.detail}</small>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : (
+              <section className="detail-match detail-match--empty">
+                <div>
+                  <span className="eyebrow">Personal suitability</span>
+                  <p>
+                    Set your preferences to see how well this place fits your budget,
+                    location, and needs.
+                  </p>
+                </div>
+                <Link className="btn btn-accent btn-sm" to="/my-staybnb?tab=preferences">
+                  Set preferences
+                </Link>
+              </section>
+            )
+          )}
           <nav className="detail-tabs" aria-label="Property information">
             {[
               ["rooms", property.type === "House" ? "Property information" : "Room information"],

@@ -1,6 +1,7 @@
 import "./PropertyCard.css";
 import { Link } from "react-router-dom";
 import { formatPrice } from "../../utils/app.js";
+import SuitabilityBadge from "./SuitabilityBadge.jsx";
 
 function PropertyCard({ property }) {
   const location = [property.address, property.city].filter(Boolean).join(", ");
@@ -27,6 +28,10 @@ function PropertyCard({ property }) {
           <small>per month</small>
         </span>
       </div>
+      <SuitabilityBadge
+        suitability={property.suitability}
+        className="card-suitability"
+      />
       <p className="card-location">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 22s8-7.2 8-13a8 8 0 1 0-16 0c0 5.8 8 13 8 13Zm0-10.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z" />

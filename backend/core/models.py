@@ -104,6 +104,7 @@ class Accommodation(models.Model):
     APPROVAL_CHOICES = [
         ("pending", "Pending review"),
         ("approved", "Approved"),
+        ("unpublished", "Unpublished"),
         ("rejected", "Rejected"),
     ]
 
@@ -124,7 +125,7 @@ class Accommodation(models.Model):
     lng = models.FloatField(null=True, blank=True)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="active")
     approval_status = models.CharField(
-        max_length=10, choices=APPROVAL_CHOICES, default="pending"
+        max_length=12, choices=APPROVAL_CHOICES, default="pending"
     )
     rejection_reason = models.CharField(max_length=500, blank=True, default="")
     featured = models.BooleanField(default=False)
@@ -144,7 +145,7 @@ class Accommodation(models.Model):
                 name="accom_status_valid",
             ),
             models.CheckConstraint(
-                condition=Q(approval_status__in=("pending", "approved", "rejected")),
+                condition=Q(approval_status__in=("pending", "approved", "unpublished", "rejected")),
                 name="accom_approval_status_valid",
             ),
             models.CheckConstraint(
@@ -195,6 +196,52 @@ class Room(models.Model):
             ),
             models.CheckConstraint(condition=Q(max_occupants__gte=1), name="room_capacity_positive"),
         ]
+
+
+class SeekerPreference(models.Model):
+    """Saved accommodation-search preferences for a seeker account."""
+
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="preferences"
+    )
+    min_budget = models.PositiveIntegerField(null=True, blank=True)
+    max_budget = models.PositiveIntegerField(null=True, blank=True)
+    barangay = models.CharField(max_length=80, blank=True, default="")
+    accommodation_type = models.CharField(max_length=40, blank=True, default="")
+    number_of_occupants = models.PositiveSmallIntegerField(default=1)
+    planned_stay_months = models.PositiveSmallIntegerField(default=1)
+    destination_key = models.CharField(max_length=40, blank=True, default="")
+    destination_label = models.CharField(max_length=120, blank=True, default="")
+    destination_lat = models.FloatField(null=True, blank=True)
+    destination_lng = models.FloatField(null=True, blank=True)
+    amenities = models.JSONField(default=list, blank=True)
+    wants_visitors_allowed = models.BooleanField(default=False)
+    has_pets = models.BooleanField(default=False)
+    accepts_curfew = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(number_of_occupants__gte=1),
+                name="seeker_pref_occupants_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(planned_stay_months__gte=1),
+                name="seeker_pref_stay_positive",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(min_budget__isnull=True)
+                    | Q(max_budget__isnull=True)
+                    | Q(min_budget__lte=models.F("max_budget"))
+                ),
+                name="seeker_pref_budget_order",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Preferences for {self.user.name}"
 
 
 class StaffAssignment(models.Model):
