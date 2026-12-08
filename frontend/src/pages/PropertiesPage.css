@@ -131,8 +131,8 @@
   color: var(--color-accent-dark);
 }
 
-.property-result-suitability {
-  margin-top: 0.1rem;
+.property-result-match {
+  margin-top: 0.15rem;
 }
 
 .browse .property-result-title {

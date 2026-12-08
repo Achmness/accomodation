@@ -199,10 +199,6 @@ function BrowsePage({ user }) {
                         >
                           {property.type}
                         </button>
-                        <SuitabilityBadge
-                          suitability={property.suitability}
-                          className="property-result-suitability"
-                        />
                         <h2 className="property-result-title">
                           <button
                             type="button"
@@ -323,6 +319,10 @@ function BrowsePage({ user }) {
                         <p className="property-result-availability">
                           {availability}
                         </p>
+                        <SuitabilityBadge
+                          suitability={property.suitability}
+                          className="property-result-match"
+                        />
                       </div>
                     </article>
                   );

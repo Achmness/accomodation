@@ -2,8 +2,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.38rem;
-  padding: 0.28rem 0.62rem;
-  border: 1px solid var(--color-border);
+  padding: 0.3rem 0.68rem;
+  border: 1px solid rgba(44, 33, 24, 0.16);
   border-radius: 999px;
   background: #efe7da;
   color: #2c2118;
@@ -21,18 +21,20 @@
   background: #b0683b;
 }
 
+/* 80%+ — warm Terracotta accent so the strongest matches stand out. */
 .suitability-badge.is-strong {
-  border-color: rgba(176, 104, 59, 0.45);
-  background: #f3e3d3;
-  color: #7c4522;
+  border-color: #b0683b;
+  background: #b0683b;
+  color: #f7efe4;
 }
 
 .suitability-badge.is-strong .suitability-badge-dot {
-  background: #b0683b;
+  background: #f7efe4;
 }
 
+/* 60–79% — soft Cream/Espresso with a warm dot. */
 .suitability-badge.is-good {
-  border-color: rgba(139, 98, 56, 0.4);
+  border-color: rgba(176, 104, 59, 0.35);
   background: #efe7da;
   color: #5f4423;
 }
@@ -41,8 +43,9 @@
   background: #8b6238;
 }
 
+/* Under 60% — quiet Cream/Espresso so it stays secondary. */
 .suitability-badge.is-low {
-  border-color: rgba(120, 107, 96, 0.35);
+  border-color: rgba(120, 107, 96, 0.3);
   background: #f4eee5;
   color: #786b60;
 }

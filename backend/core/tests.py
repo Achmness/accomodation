@@ -2469,7 +2469,17 @@ class SeekerPreferenceTests(TestCase):
         self.assertEqual(dashboard["preferences"]["accommodation_type"], "Boarding house")
         self.assertIn("amenities", dashboard["preference_options"])
 
-        listing = self.client.get("/api/properties/").json()["results"]
+        listing_payload = self.client.get("/api/properties/").json()
+        listing = listing_payload["results"]
+        self.assertEqual(listing_payload["filters"]["sort"], "best_match")
+        self.assertEqual(listing[0]["id"], self.matching.id)
+        scores = [item["suitability"]["score"] for item in listing]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+
+        newest_payload = self.client.get("/api/properties/?sort=newest").json()
+        self.assertEqual(newest_payload["filters"]["sort"], "newest")
+        self.assertEqual(newest_payload["results"][0]["id"], self.mismatched.id)
+
         matching_row = next(item for item in listing if item["id"] == self.matching.id)
         mismatched_row = next(item for item in listing if item["id"] == self.mismatched.id)
         self.assertEqual(matching_row["barangay"], "Tulay")
@@ -2495,6 +2505,50 @@ class SeekerPreferenceTests(TestCase):
         self.assertNotIn(
             "suitability", next(item for item in after if item["id"] == self.matching.id)
         )
+
+        self.client.logout()
+        guest_payload = self.client.get("/api/properties/").json()
+        self.assertEqual(guest_payload["filters"]["sort"], "newest")
+
+    def test_suitability_survives_sparse_property_data(self):
+        sparse = Accommodation.objects.create(
+            owner=self.owner,
+            name="Sparse Apartment",
+            type="Apartment",
+            city="Minglanilla",
+            address="",
+            price=0,
+            max_occupants=1,
+            lat=None,
+            lng=None,
+            status="active",
+            approval_status="approved",
+            facilities="",
+            rules="",
+        )
+        self.client.force_login(self.seeker)
+        saved = self.post_json(
+            "/api/seeker/preferences/",
+            self.preference_payload(
+                barangay="",
+                destination_key="",
+                amenities=[],
+                wants_visitors_allowed=False,
+            ),
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+
+        payload = self.client.get("/api/properties/").json()
+        self.assertEqual(payload["filters"]["sort"], "best_match")
+        self.assertTrue(
+            all("suitability" in item for item in payload["results"]),
+            "every approved listing should receive a suitability payload",
+        )
+        row = next(item for item in payload["results"] if item["id"] == sparse.id)
+        self.assertIsInstance(row["suitability"]["score"], int)
+        self.assertGreaterEqual(row["suitability"]["score"], 0)
+        self.assertLessEqual(row["suitability"]["score"], 100)
+        self.assertEqual(len(row["suitability"]["breakdown"]), 4)
 
     def test_preferences_are_restricted_to_seekers_and_validated(self):
         anonymous = self.post_json(

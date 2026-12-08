@@ -2,6 +2,7 @@ import "./Header.css";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { initials, TYPES } from "../../utils/app.js";
+import { api } from "../../services/api.js";
 import { DASHBOARD_TABS, dashboardTabUrl, SEEKER_TABS } from "../../utils/dashboardNavigation.js";
 import LogoMark from "./LogoMark.jsx";
 
@@ -123,10 +124,18 @@ function Header({ user, onLogout }) {
   const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [hasSavedPreferences, setHasSavedPreferences] = useState(false);
   const menuRef = useRef(null);
   const isBrowse = pathname === "/properties";
   const isHome = pathname === "/";
   const isSeeker = user?.role === "seeker";
+  const canBestMatch = isSeeker && hasSavedPreferences;
+  const defaultSort = canBestMatch ? "best_match" : "newest";
+  const sortParam = params.get("sort") || "";
+  const sortValue =
+    sortParam === "best_match" && !canBestMatch
+      ? "newest"
+      : sortParam || defaultSort;
   const dashboardTabIcons = {
     Overview: "dashboard",
     "Users & Accounts": "user",
@@ -190,6 +199,24 @@ function Header({ user, onLogout }) {
     setMenuOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    if (!isBrowse || !isSeeker) {
+      setHasSavedPreferences(false);
+      return undefined;
+    }
+    let active = true;
+    api("/api/seeker/preferences/")
+      .then((data) => {
+        if (active) setHasSavedPreferences(Boolean(data?.preferences));
+      })
+      .catch(() => {
+        if (active) setHasSavedPreferences(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isBrowse, isSeeker, user?.id]);
+
   const signOut = () => {
     setMenuOpen(false);
     onLogout();
@@ -226,7 +253,7 @@ function Header({ user, onLogout }) {
             <input
               type="hidden"
               name="sort"
-              value={params.get("sort") || "newest"}
+              value={sortValue}
             />
             <button className="btn btn-accent" type="submit">
               Search
@@ -358,9 +385,10 @@ function Header({ user, onLogout }) {
             <label>
               <span>Sort by</span>
               <select
-                value={params.get("sort") || "newest"}
+                value={sortValue}
                 onChange={(event) => updateFilter("sort", event.target.value)}
               >
+                <option value="best_match">Best match</option>
                 <option value="newest">Newest</option>
                 <option value="price_low">Price: low to high</option>
                 <option value="price_high">Price: high to low</option>

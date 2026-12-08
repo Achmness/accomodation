@@ -733,7 +733,7 @@ def properties(request):
     )
     query = request.GET.get("q", "").strip()[:80]
     property_type = request.GET.get("type", "")
-    sort = request.GET.get("sort", "newest")
+    requested_sort = request.GET.get("sort", "")
     if query:
         qs = qs.filter(Q(name__icontains=query) | Q(city__icontains=query) | Q(address__icontains=query))
     if property_type in Accommodation.TYPES:
@@ -750,11 +750,32 @@ def properties(request):
         "price_high": ("-price", "-id"),
         "name": ("name",),
     }
-    sort = sort if sort in ordering else "newest"
-    qs = qs.annotate(review_rating=Avg("reviews__rating"), review_count=Count("reviews")).order_by(*ordering[sort])
     preference = seeker_preference_for(request.user)
+    if requested_sort in ordering:
+        sort = requested_sort
+    elif requested_sort in ("", "best_match"):
+        # Seekers with saved preferences default to highest suitability first;
+        # everyone else keeps the newest-first default.
+        sort = "best_match" if preference else "newest"
+    else:
+        sort = "newest"
+    qs = qs.annotate(review_rating=Avg("reviews__rating"), review_count=Count("reviews"))
+    if sort == "best_match":
+        # Suitability is computed in Python, so order the queryset newest-first
+        # and then sort the scored rows: highest score wins, ties go to newest.
+        qs = qs.order_by(*ordering["newest"])
+        rows = [accommodation_data(item, preference=preference) for item in qs]
+        rows.sort(
+            key=lambda row: (
+                -((row.get("suitability") or {}).get("score") or 0),
+                -row["id"],
+            )
+        )
+    else:
+        qs = qs.order_by(*ordering[sort])
+        rows = [accommodation_data(item, preference=preference) for item in qs]
     return JsonResponse({
-        "results": [accommodation_data(item, preference=preference) for item in qs],
+        "results": rows,
         "types": Accommodation.TYPES,
         "filters": {"q": query, "type": property_type, "sort": sort, "max_price": max_price},
     })
