@@ -114,6 +114,9 @@ class Accommodation(models.Model):
     description = models.CharField(max_length=2000, blank=True, default="")
     facilities = models.CharField(max_length=3000, blank=True, default="")
     rules = models.CharField(max_length=3000, blank=True, default="")
+    # Free-form feature tags the owner adds beyond the standard amenity catalog,
+    # e.g. "Female only", "Sub-meter", "Near highway". Used by suitability matching.
+    custom_tags = models.JSONField(default=list, blank=True)
     address = models.CharField(max_length=200, blank=True, default="")
     city = models.CharField(max_length=80, blank=True, default="")
     price = models.PositiveIntegerField(default=0)
@@ -215,6 +218,8 @@ class SeekerPreference(models.Model):
     destination_lat = models.FloatField(null=True, blank=True)
     destination_lng = models.FloatField(null=True, blank=True)
     amenities = models.JSONField(default=list, blank=True)
+    # Optional free-form needs the seeker types in ("Female only", "Sub-meter", ...).
+    custom_tags = models.JSONField(default=list, blank=True)
     wants_visitors_allowed = models.BooleanField(default=False)
     has_pets = models.BooleanField(default=False)
     accepts_curfew = models.BooleanField(default=False)

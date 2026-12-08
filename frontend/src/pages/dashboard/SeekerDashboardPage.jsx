@@ -224,6 +224,7 @@ const EMPTY_PREFERENCE_FORM = {
   planned_stay_months: 1,
   destination_key: "",
   amenities: [],
+  custom_tags: "",
   wants_visitors_allowed: false,
   has_pets: false,
   accepts_curfew: false,
@@ -235,6 +236,7 @@ const preferenceFormFrom = (preferences) => ({
   min_budget: preferences?.min_budget ?? "",
   max_budget: preferences?.max_budget ?? "",
   amenities: [...(preferences?.amenities || [])],
+  custom_tags: (preferences?.custom_tags || []).join(", "),
 });
 
 const PREFERENCE_WEIGHTS = [
@@ -934,7 +936,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
         {tab === "preferences" && (
           <section className="seeker-view seeker-prefs-view">
             <ViewHead
-              eyebrow="Personalise"
+              eyebrow="Stays"
               title="Preferences"
               subtitle="Tell us what you are looking for and we will score every listing from 0–100% match."
             />
@@ -976,6 +978,9 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                           updatePreference("number_of_occupants", event.target.value)
                         }
                       />
+                      <small className="seeker-field-help">
+                        Matched against available room slots.
+                      </small>
                     </label>
                     <label className="field">
                       <span>Planned stay (months)</span>
@@ -1057,7 +1062,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
 
                 <fieldset className="seeker-prefs-group">
                   <legend>Wanted amenities</legend>
-                  <div className="seeker-prefs-choices">
+                  <div className="seeker-prefs-choices seeker-prefs-choices--amenities">
                     {preferenceOptions.amenities.map((amenity) => {
                       const checked = preferenceForm.amenities.includes(amenity.key);
                       return (
@@ -1123,6 +1128,24 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                       <span>Accept a curfew</span>
                     </label>
                   </div>
+                </fieldset>
+
+                <fieldset className="seeker-prefs-group">
+                  <legend>Other specific needs (optional)</legend>
+                  <label className="field">
+                    <span>Custom keywords</span>
+                    <input
+                      value={preferenceForm.custom_tags}
+                      onChange={(event) =>
+                        updatePreference("custom_tags", event.target.value)
+                      }
+                      placeholder="e.g. Female only, Sub-meter, Near highway"
+                    />
+                    <small className="seeker-field-help">
+                      Comma-separated. We keyword-match these against each
+                      listing&apos;s tags, description, rules, and rooms.
+                    </small>
+                  </label>
                 </fieldset>
 
                 {preferenceError && <Notice error>{preferenceError}</Notice>}

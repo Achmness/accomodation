@@ -21,6 +21,7 @@ const emptyProperty = {
   description: "",
   facilities: "",
   rules: "",
+  custom_tags: "",
   address: "",
   city: "Minglanilla",
   price: "",
@@ -265,6 +266,41 @@ function PropertyEditor({
                 onChange={(event) => set("rules", event.target.value)}
               />
             </label>
+            <label className="wide-field">
+              Custom tags / additional features
+              <input
+                value={
+                  Array.isArray(values.custom_tags)
+                    ? values.custom_tags.join(", ")
+                    : values.custom_tags || ""
+                }
+                onChange={(event) => set("custom_tags", event.target.value)}
+                placeholder="e.g. Female only, Sub-meter, Near highway"
+              />
+              <small>
+                Comma-separated. These extra tags are matched against seekers&apos;
+                custom needs and shown on your listing.
+              </small>
+            </label>
+            {(() => {
+              const raw = Array.isArray(values.custom_tags)
+                ? values.custom_tags.join(",")
+                : values.custom_tags || "";
+              const preview = raw
+                .split(",")
+                .map((tag) => tag.trim())
+                .filter(Boolean)
+                .slice(0, 20);
+              return preview.length ? (
+                <div className="wide-field tag-preview" aria-label="Custom tag preview">
+                  {preview.map((tag) => (
+                    <span className="tag-chip" key={tag}>
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              ) : null;
+            })()}
             <label className="wide-field">
               {property?.images?.find((photo) => photo.is_cover)?.url && (
                 <span className="property-cover-preview">

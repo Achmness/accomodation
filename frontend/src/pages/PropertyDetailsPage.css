@@ -1375,6 +1375,95 @@
   line-height: 1.45;
 }
 
+.detail-pref-match {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(44, 33, 24, 0.1);
+}
+
+.detail-pref-match-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.detail-pref-match-head > span:last-child {
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.detail-pref-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.detail-pref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.detail-pref-chip-label {
+  color: #2c2118;
+}
+
+.detail-pref-chip-tag {
+  padding-left: 0.4rem;
+  border-left: 1px solid rgba(44, 33, 24, 0.18);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.detail-pref-chip.is-match {
+  border-color: rgba(58, 122, 84, 0.4);
+  background: rgba(58, 122, 84, 0.1);
+}
+
+.detail-pref-chip.is-match .detail-pref-chip-tag {
+  color: #3a7a54;
+}
+
+.detail-pref-chip.is-miss {
+  border-color: rgba(44, 33, 24, 0.16);
+  background: rgba(44, 33, 24, 0.05);
+}
+
+.detail-pref-chip.is-miss .detail-pref-chip-tag {
+  color: var(--color-text-muted);
+}
+
+.detail-pref-chip.needs-check {
+  border-color: rgba(176, 104, 59, 0.5);
+  background: rgba(176, 104, 59, 0.12);
+}
+
+.detail-pref-chip.needs-check .detail-pref-chip-tag {
+  color: #b0683b;
+}
+
+.detail-pref-note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
 @media (max-width: 640px) {
   .detail-match-grid {
     grid-template-columns: 1fr;

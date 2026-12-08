@@ -366,6 +366,48 @@ function DetailPage({ user }) {
                     </div>
                   ))}
                 </div>
+                {suitability.preferences?.length > 0 && (
+                  <div className="detail-pref-match">
+                    <div className="detail-pref-match-head">
+                      <span className="eyebrow">Preference match</span>
+                      <span>
+                        {suitability.matched_count} of {suitability.requested_count} matched
+                      </span>
+                    </div>
+                    <ul className="detail-pref-chips">
+                      {suitability.preferences.map((item) => {
+                        const unconfirmed = item.kind === "custom" && !item.confirmed;
+                        const state = unconfirmed
+                          ? "needs-check"
+                          : item.matched
+                            ? "is-match"
+                            : "is-miss";
+                        return (
+                          <li className={`detail-pref-chip ${state}`} key={item.key}>
+                            <span className="detail-pref-chip-label">{item.label}</span>
+                            <span className="detail-pref-chip-tag">
+                              {item.kind === "custom"
+                                ? item.matched
+                                  ? "Confirm with owner"
+                                  : "Ask owner"
+                                : item.matched
+                                  ? "Matched"
+                                  : "Not matched"}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {suitability.preferences.some(
+                      (item) => item.kind === "custom" && !item.confirmed,
+                    ) && (
+                      <p className="detail-pref-note">
+                        Custom needs are matched by keyword. Confirm them with the
+                        owner before booking.
+                      </p>
+                    )}
+                  </div>
+                )}
               </section>
             ) : (
               <section className="detail-match detail-match--empty">

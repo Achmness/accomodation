@@ -2550,6 +2550,69 @@ class SeekerPreferenceTests(TestCase):
         self.assertLessEqual(row["suitability"]["score"], 100)
         self.assertEqual(len(row["suitability"]["breakdown"]), 4)
 
+    def test_custom_tags_flow_into_suitability_and_owner_listings(self):
+        # Owner creates a listing with free-form tags alongside standard fields.
+        self.client.force_login(self.owner)
+        created = self.post_json(
+            "/api/dashboard/accommodations/",
+            {
+                "name": "Tagged Boarding",
+                "type": "Boarding house",
+                "city": "Minglanilla",
+                "address": "Tulay",
+                "price": 3200,
+                "max_occupants": 4,
+                "lat": 10.2389,
+                "lng": 123.7914,
+                "facilities": "Wi-Fi",
+                "description": "Quiet place near the highway.",
+                "rules": "Visitors allowed.",
+                "custom_tags": "Female only, Sub-meter, Near highway",
+            },
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        property_body = created.json()["property"]
+        self.assertEqual(
+            property_body["custom_tags"], ["Female only", "Sub-meter", "Near highway"]
+        )
+        tagged_id = property_body["id"]
+        Accommodation.objects.filter(id=tagged_id).update(
+            approval_status="approved", status="active"
+        )
+
+        # Seeker asks for a mix of standard amenities and custom needs.
+        self.client.force_login(self.seeker)
+        saved = self.post_json(
+            "/api/seeker/preferences/",
+            self.preference_payload(
+                custom_tags="Wi-Fi, Sub-meter, Near highway, Female only, Pet friendly",
+            ),
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+        self.assertEqual(
+            saved.json()["preferences"]["custom_tags"],
+            ["Wi-Fi", "Sub-meter", "Near highway", "Female only", "Pet friendly"],
+        )
+
+        payload = self.client.get("/api/properties/").json()
+        row = next(item for item in payload["results"] if item["id"] == tagged_id)
+        suitability = row["suitability"]
+        items = {item["label"]: item for item in suitability["preferences"]}
+        self.assertTrue(items["Sub-meter"]["matched"])
+        self.assertTrue(items["Near highway"]["matched"])
+        self.assertTrue(items["Female only"]["matched"])
+        self.assertFalse(items["Pet friendly"]["matched"])
+        self.assertEqual(items["Sub-meter"]["kind"], "custom")
+        # Custom keyword matches stay unconfirmed so the seeker verifies them.
+        self.assertFalse(items["Sub-meter"]["confirmed"])
+        self.assertEqual(
+            suitability["requested_count"], len(suitability["preferences"])
+        )
+        self.assertEqual(
+            suitability["matched_count"],
+            sum(1 for item in suitability["preferences"] if item["matched"]),
+        )
+
     def test_preferences_are_restricted_to_seekers_and_validated(self):
         anonymous = self.post_json(
             "/api/seeker/preferences/", self.preference_payload()

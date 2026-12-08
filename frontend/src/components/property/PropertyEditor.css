@@ -301,3 +301,22 @@
     grid-column: 1 / -1;
   }
 }
+
+.tag-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: -0.35rem;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid rgba(176, 104, 59, 0.4);
+  border-radius: 999px;
+  background: rgba(176, 104, 59, 0.1);
+  color: #2c2118;
+  font-size: 0.74rem;
+  font-weight: 600;
+}

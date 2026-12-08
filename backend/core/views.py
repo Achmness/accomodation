@@ -37,6 +37,7 @@ from .preferences import (
     property_amenities,
     property_barangay,
     property_rule_flags,
+    parse_custom_tags,
     suitability_for,
 )
 
@@ -258,6 +259,7 @@ def preference_data(preference):
         "destination_lat": preference.destination_lat,
         "destination_lng": preference.destination_lng,
         "amenities": preference.amenities or [],
+        "custom_tags": preference.custom_tags or [],
         "wants_visitors_allowed": preference.wants_visitors_allowed,
         "has_pets": preference.has_pets,
         "accepts_curfew": preference.accepts_curfew,
@@ -390,6 +392,7 @@ def accommodation_data(accommodation, include_rooms=False, preference=None):
         "description": accommodation.description,
         "facilities": accommodation.facilities,
         "rules": accommodation.rules,
+        "custom_tags": accommodation.custom_tags or [],
         "address": accommodation.address,
         "city": accommodation.city,
         "barangay": property_barangay(accommodation),
@@ -484,6 +487,8 @@ def property_fields(body, perms, creating=False, current=None):
                     if value.casefold() == SERVICE_AREA_CITY.casefold():
                         value = SERVICE_AREA_CITY
                 fields[key] = value
+        if "custom_tags" in body:
+            fields["custom_tags"] = parse_custom_tags(body["custom_tags"])
         if "price" in body:
             try:
                 fields["price"] = max(0, int(body["price"]))
@@ -1145,6 +1150,7 @@ def seeker_preferences(request):
     if unknown:
         return error("One or more selected amenities are not supported.")
     amenities = list(dict.fromkeys(raw_amenities))
+    custom_tags = parse_custom_tags(current("custom_tags", []))
 
     def bool_field(raw):
         return raw in (True, 1, "1", "true", "True", "yes", "on")
@@ -1163,6 +1169,7 @@ def seeker_preferences(request):
             "destination_lat": destination_lat,
             "destination_lng": destination_lng,
             "amenities": amenities,
+            "custom_tags": custom_tags,
             "wants_visitors_allowed": bool_field(
                 current("wants_visitors_allowed", False)
             ),

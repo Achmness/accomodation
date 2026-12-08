@@ -99,6 +99,66 @@ def _normalize(value):
     return str(value or "").strip().casefold()
 
 
+MAX_CUSTOM_TAGS = 20
+MAX_CUSTOM_TAG_LENGTH = 40
+
+
+def parse_custom_tags(raw):
+    """Normalise a comma-separated string or list into a deduped tag list."""
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        parts = raw.split(",")
+    elif isinstance(raw, (list, tuple)):
+        parts = raw
+    else:
+        return []
+    tags = []
+    seen = set()
+    for part in parts:
+        tag = str(part or "").strip()[:MAX_CUSTOM_TAG_LENGTH]
+        if not tag:
+            continue
+        key = tag.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        tags.append(tag)
+        if len(tags) >= MAX_CUSTOM_TAGS:
+            break
+    return tags
+
+
+def property_search_corpus(accommodation, room_rows=None):
+    """Everything a custom seeker tag may be matched against, lower-cased."""
+    parts = []
+    tags = getattr(accommodation, "custom_tags", None) or []
+    if isinstance(tags, (list, tuple)):
+        parts.extend(str(tag) for tag in tags)
+    elif tags:
+        parts.append(str(tags))
+    parts.extend(
+        [
+            accommodation.description,
+            accommodation.facilities,
+            accommodation.rules,
+        ]
+    )
+    if room_rows is None:
+        room_rows = list(accommodation.rooms.all().values("description"))
+    for room in room_rows:
+        if isinstance(room, dict):
+            parts.append(room.get("description") or "")
+        else:
+            parts.append(getattr(room, "description", "") or "")
+    return _normalize(" ".join(str(part or "") for part in parts))
+
+
+def tag_matches(tag, corpus):
+    needle = _normalize(tag)
+    return bool(needle) and needle in corpus
+
+
 def property_barangay(accommodation):
     """Best-effort barangay derived from the stored address text."""
     address = _normalize(accommodation.address)
@@ -117,7 +177,9 @@ def property_barangay(accommodation):
 
 
 def property_amenities(accommodation):
-    text = _normalize(f"{accommodation.facilities} {accommodation.description}")
+    custom = getattr(accommodation, "custom_tags", None) or []
+    custom_text = " ".join(str(tag) for tag in custom) if isinstance(custom, (list, tuple)) else str(custom)
+    text = _normalize(f"{custom_text} {accommodation.facilities} {accommodation.description}")
     matched = set()
     for key, option in AMENITY_OPTIONS.items():
         if any(keyword in text for keyword in option["keywords"]):
@@ -301,19 +363,51 @@ def _capacity_component(preference, accommodation, room_rows, data):
     return 0.0, f"No available room fits {needed} occupants."
 
 
-def _amenities_rules_component(preference, accommodation, amenities):
+def _amenities_rules_component(preference, accommodation, amenities, corpus):
     wanted = [key for key in (preference.amenities or []) if key in AMENITY_OPTIONS]
-    if wanted:
-        matched = [key for key in wanted if key in amenities]
-        amenity_score = len(matched) / len(wanted)
-        if matched:
-            amenity_detail = (
-                f"{len(matched)} of {len(wanted)} wanted amenities: "
-                + ", ".join(AMENITY_OPTIONS[key]["label"] for key in matched)
-                + "."
-            )
+    matched_amenities = [key for key in wanted if key in amenities]
+    custom_tags = parse_custom_tags(getattr(preference, "custom_tags", None))
+    matched_custom = [tag for tag in custom_tags if tag_matches(tag, corpus)]
+
+    items = []
+    for key in wanted:
+        matched = key in amenities
+        items.append(
+            {
+                "key": key,
+                "label": AMENITY_OPTIONS[key]["label"],
+                "kind": "amenity",
+                "matched": matched,
+                "confirmed": True,
+            }
+        )
+    for tag in custom_tags:
+        matched = tag_matches(tag, corpus)
+        items.append(
+            {
+                "key": f"custom:{tag}",
+                "label": tag,
+                "kind": "custom",
+                "matched": matched,
+                # Keyword matches are a best guess; ask the owner to confirm.
+                "confirmed": False,
+            }
+        )
+
+    if wanted or custom_tags:
+        total = len(wanted) + len(custom_tags)
+        matched_total = len(matched_amenities) + len(matched_custom)
+        amenity_score = matched_total / total if total else 1.0
+        segments = []
+        if wanted:
+            segments.append(f"{len(matched_amenities)} of {len(wanted)} wanted amenities")
+        if custom_tags:
+            segments.append(f"{len(matched_custom)} of {len(custom_tags)} custom needs")
+        amenity_detail = f"{matched_total} of {total} requested matches"
+        if segments:
+            amenity_detail = f"{amenity_detail} ({'; '.join(segments)})."
         else:
-            amenity_detail = "None of your wanted amenities are listed."
+            amenity_detail += "."
     else:
         amenity_score = 1.0
         amenity_detail = "No amenity requirements set."
@@ -322,22 +416,56 @@ def _amenities_rules_component(preference, accommodation, amenities):
     rule_scores = []
     rule_notes = []
     if preference.wants_visitors_allowed:
-        if flags["visitors_forbidden"]:
-            rule_scores.append(0.0)
+        forbidden = flags["visitors_forbidden"]
+        rule_scores.append(0.0 if forbidden else 1.0)
+        items.append(
+            {
+                "key": "visitors",
+                "label": "Visitors allowed",
+                "kind": "rule",
+                "matched": not forbidden,
+                "confirmed": True,
+            }
+        )
+        if forbidden:
             rule_notes.append("Visitors are not allowed by house rules.")
-        else:
-            rule_scores.append(1.0)
     if preference.has_pets:
-        if flags["pets_forbidden"]:
-            rule_scores.append(0.0)
+        forbidden = flags["pets_forbidden"]
+        rule_scores.append(0.0 if forbidden else 1.0)
+        items.append(
+            {
+                "key": "pets",
+                "label": "Pets allowed",
+                "kind": "rule",
+                "matched": not forbidden,
+                "confirmed": True,
+            }
+        )
+        if forbidden:
             rule_notes.append("Pets are not allowed by house rules.")
-        else:
-            rule_scores.append(1.0)
     if flags["has_curfew"] and not preference.accepts_curfew:
         rule_scores.append(0.0)
         rule_notes.append("This property has a curfew you did not accept.")
+        items.append(
+            {
+                "key": "curfew",
+                "label": "No curfew",
+                "kind": "rule",
+                "matched": False,
+                "confirmed": True,
+            }
+        )
     elif flags["has_curfew"]:
         rule_scores.append(1.0)
+        items.append(
+            {
+                "key": "curfew",
+                "label": "No curfew",
+                "kind": "rule",
+                "matched": True,
+                "confirmed": True,
+            }
+        )
 
     if rule_scores:
         rules_score = sum(rule_scores) / len(rule_scores)
@@ -350,7 +478,7 @@ def _amenities_rules_component(preference, accommodation, amenities):
         detail = f"{detail} {' '.join(rule_notes)}".strip()
     elif rule_scores:
         detail = f"{detail} House rules are compatible.".strip()
-    return score, detail
+    return score, detail, items
 
 
 def suitability_for(accommodation, preference, room_rows, data):
@@ -400,8 +528,8 @@ def suitability_for(accommodation, preference, room_rows, data):
     category_score = type_score * 0.5 + category_score * 0.5
     category_detail = f"{type_detail} {capacity_detail}".strip()
 
-    amenities_score, amenities_detail = _amenities_rules_component(
-        preference, accommodation, amenities
+    amenities_score, amenities_detail, preference_items = _amenities_rules_component(
+        preference, accommodation, amenities, property_search_corpus(accommodation, room_rows)
     )
 
     components = (
@@ -425,4 +553,7 @@ def suitability_for(accommodation, preference, room_rows, data):
             for key, label, component_score, detail in components
         ],
         "destination": _destination(preference),
+        "preferences": preference_items,
+        "requested_count": len(preference_items),
+        "matched_count": sum(1 for item in preference_items if item["matched"]),
     }
