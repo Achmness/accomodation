@@ -36,6 +36,7 @@ export async function api(path, options = {}) {
       data.error || data.detail || validationMessage || `Request failed (${response.status}).`,
     );
     error.status = response.status;
+    error.data = data;
     throw error;
   }
   return data;

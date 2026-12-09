@@ -174,7 +174,7 @@ Legacy Maya code is retained only to allow already pending Maya records to be re
   schema and data conversion.
 - `backend/core/migrations/0004_*.py` and `0005_*.py` — remove duplicate
   foreign-key indexes and add the final listing/account indexes.
-- `backend/core/views.py`, `backend/core/urls.py`, and
+- `backend/core/views/`, `backend/core/urls.py`, and
   `backend/core/permissions.py` — API validation, serialization, storage, and
   authorization.
 - `backend/core/migrations/0012_remove_booking_booking_status_valid_and_more.py` —
@@ -192,5 +192,5 @@ Legacy Maya code is retained only to allow already pending Maya records to be re
   `frontend/src/components/dashboard/Requests.jsx` — photo management and
   rent-snapshot display.
 - `backend/core/management/commands/seed_demo.py` and
-  `backend/core/tests.py` — fixtures updated for the normalized permission
+  `backend/core/tests/` — fixtures updated for the normalized permission
   model and booking snapshot.

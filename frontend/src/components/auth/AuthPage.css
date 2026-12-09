@@ -194,6 +194,35 @@
   text-decoration: underline;
 }
 
+.owner-application-notice {
+  margin-bottom: 1rem;
+}
+
+.owner-application-reason {
+  margin: 0.75rem 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--color-danger-border);
+  border-radius: 10px;
+  background: var(--color-danger-bg);
+  color: var(--color-text);
+  font-size: 0.9rem;
+}
+
+.owner-reapply-form {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-beige);
+}
+
+.owner-reapply-form h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
 @media (max-width: 860px) {
   .auth-page {
     grid-template-columns: 1fr;

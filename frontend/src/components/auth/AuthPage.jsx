@@ -22,6 +22,12 @@ function AuthPage({ mode, onAuthenticated }) {
   const [emailError, setEmailError] = useState("");
   const [password, setPassword] = useState("");
   const [demoAccounts, setDemoAccounts] = useState([]);
+  const [ownerApplication, setOwnerApplication] = useState(null);
+  const [reapplyName, setReapplyName] = useState("");
+  const [reapplyPassword, setReapplyPassword] = useState("");
+  const [reapplyConfirm, setReapplyConfirm] = useState("");
+  const [reapplyBusy, setReapplyBusy] = useState(false);
+  const [reapplyMessage, setReapplyMessage] = useState("");
 
   useEffect(() => {
     if (mode !== "login") return;
@@ -34,12 +40,24 @@ function AuthPage({ mode, onAuthenticated }) {
     setBusy(true);
     setError("");
     setEmailError("");
+    setOwnerApplication(null);
+    setReapplyMessage("");
     try {
       const result = await api(`/api/auth/${mode}/`, {
         method: "POST",
         body: values,
       });
       await refreshCsrf();
+      const application =
+        result.user?.role === "owner" &&
+        result.user.owner_application_status !== "approved"
+          ? result.user
+          : null;
+      if (application) {
+        setOwnerApplication(application);
+        setReapplyName(application.name || "");
+        return;
+      }
       onAuthenticated(result.user);
       const next = searchParams.get("next");
       const returnPath =
@@ -59,7 +77,13 @@ function AuthPage({ mode, onAuthenticated }) {
     } catch (requestError) {
       const requestMessage =
         requestError.message || "Could not complete the request.";
-      if (mode === "register" && /gmail|email domain/i.test(requestMessage)) {
+      const application = requestError.data?.owner_application_status
+        ? requestError.data
+        : null;
+      if (application) {
+        setOwnerApplication(application);
+        setReapplyName(application.user?.name || "");
+      } else if (mode === "register" && /gmail|email domain/i.test(requestMessage)) {
         setEmailError(GMAIL_DOMAIN_ERROR);
       } else if (mode === "register" && /valid email/i.test(requestMessage)) {
         setEmailError(EMAIL_FORMAT_ERROR);
@@ -68,6 +92,32 @@ function AuthPage({ mode, onAuthenticated }) {
       }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const reapply = async (event) => {
+    event.preventDefault();
+    setReapplyBusy(true);
+    setReapplyMessage("");
+    setError("");
+    try {
+      const result = await api("/api/auth/owner/reapply/", {
+        method: "POST",
+        body: {
+          name: reapplyName,
+          email,
+          password: reapplyPassword,
+          confirm: reapplyConfirm,
+        },
+      });
+      setOwnerApplication(result.user);
+      setReapplyPassword("");
+      setReapplyConfirm("");
+      setReapplyMessage("Your application has been resubmitted for review.");
+    } catch (requestError) {
+      setError(requestError.message || "Could not resubmit your application.");
+    } finally {
+      setReapplyBusy(false);
     }
   };
 
@@ -123,6 +173,60 @@ function AuthPage({ mode, onAuthenticated }) {
       <section className="auth-main">
         <div className="auth-card">
           <Notice error>{error}</Notice>
+          {ownerApplication && (
+            <section className="owner-application-notice" aria-live="polite">
+              <Notice error={ownerApplication.owner_application_status === "rejected"}>
+                {ownerApplication.owner_application_status === "pending"
+                  ? "Your property owner account is currently under review. You will be able to access your Owner Dashboard once an administrator approves your account."
+                  : "Your property owner application was not approved. Please review the reason below, update your information, and resubmit your application for review."}
+              </Notice>
+              {ownerApplication.owner_application_status === "rejected" && (
+                <>
+                  {ownerApplication.owner_rejection_reason && (
+                    <p className="owner-application-reason">
+                      <strong>Admin reason:</strong> {ownerApplication.owner_rejection_reason}
+                    </p>
+                  )}
+                  <form className="owner-reapply-form" onSubmit={reapply}>
+                    <h2>Resubmit your application</h2>
+                    <label className="field">
+                      <span>Full name</span>
+                      <input
+                        value={reapplyName}
+                        onChange={(event) => setReapplyName(event.target.value)}
+                        required
+                        maxLength="80"
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Confirm password</span>
+                      <input
+                        type="password"
+                        value={reapplyPassword}
+                        onChange={(event) => setReapplyPassword(event.target.value)}
+                        minLength={MIN_PASSWORD_LENGTH}
+                        required
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Repeat password</span>
+                      <input
+                        type="password"
+                        value={reapplyConfirm}
+                        onChange={(event) => setReapplyConfirm(event.target.value)}
+                        minLength={MIN_PASSWORD_LENGTH}
+                        required
+                      />
+                    </label>
+                    {reapplyMessage && <p role="status">{reapplyMessage}</p>}
+                    <button className="btn btn-accent" disabled={reapplyBusy}>
+                      {reapplyBusy ? "Resubmitting…" : "Resubmit application"}
+                    </button>
+                  </form>
+                </>
+              )}
+            </section>
+          )}
           <h1>{mode === "login" ? "Log in" : "Create your account"}</h1>
           <p className="sub">
             {mode === "login"

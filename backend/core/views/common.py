@@ -22,7 +22,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
 from ..models import Accommodation, Booking, EmailChangeRequest, Inquiry, PropertyImage, Room, SeekerPreference, StaffAssignment, StaffPermission, User
-from ..account_status import account_status_for_user, account_status_message
+from ..account_status import account_status_for_user, account_status_message, owner_application_message
 from ..auth import verify_legacy_password
 from ..demo_accounts import DEMO_ACCOUNTS
 from ..permissions import permissions_for
@@ -234,6 +234,9 @@ def user_data(user):
         "phone": user.phone,
         "avatar": default_storage.url(user.avatar) if user.avatar else None,
         "role": user.role,
+        "account_status": account_status_for_user(user),
+        "owner_application_status": user.owner_application_status,
+        "owner_rejection_reason": user.owner_rejection_reason,
     }
 
 
@@ -437,7 +440,10 @@ def accommodation_queryset():
 
 
 def can_manage_dashboard(user):
-    return user.is_authenticated and user.role in ("admin", "owner", "staff")
+    return user.is_authenticated and (
+        user.role in ("admin", "staff")
+        or (user.role == "owner" and user.owner_application_status == "approved")
+    )
 
 
 def scoped_accommodations(user):
@@ -445,6 +451,8 @@ def scoped_accommodations(user):
     if user.role == "admin":
         return qs
     if user.role == "owner":
+        if user.owner_application_status != "approved":
+            return qs.none()
         return qs.filter(owner=user)
     return qs.filter(staff_assignments__staff=user).distinct()
 

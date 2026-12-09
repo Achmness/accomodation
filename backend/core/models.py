@@ -25,6 +25,11 @@ class UserManager(BaseUserManager):
 
 class User(AbstractBaseUser, PermissionsMixin):
     ROLE_CHOICES = [(role, role.title()) for role in ("admin", "owner", "staff", "seeker")]
+    OWNER_APPLICATION_STATUS_CHOICES = [
+        ("approved", "Approved"),
+        ("pending", "Pending"),
+        ("rejected", "Rejected"),
+    ]
     ACCOUNT_STATUS_CHOICES = [
         ("active", "Active"),
         ("suspended", "Suspended"),
@@ -45,6 +50,10 @@ class User(AbstractBaseUser, PermissionsMixin):
         max_length=12, choices=ACCOUNT_STATUS_CHOICES, default="active"
     )
     status_reason = models.CharField(max_length=500, blank=True, default="")
+    owner_application_status = models.CharField(
+        max_length=9, choices=OWNER_APPLICATION_STATUS_CHOICES, default="approved"
+    )
+    owner_rejection_reason = models.CharField(max_length=500, blank=True, default="")
     is_staff = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -63,6 +72,10 @@ class User(AbstractBaseUser, PermissionsMixin):
                 name="user_account_status_valid",
             ),
             models.CheckConstraint(
+                condition=Q(owner_application_status__in=("approved", "pending", "rejected")),
+                name="user_owner_application_status_valid",
+            ),
+            models.CheckConstraint(
                 condition=(
                     Q(account_status="active", is_active=True)
                     | Q(account_status__in=("suspended", "deactivated"), is_active=False)
@@ -73,6 +86,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         indexes = [
             models.Index(fields=["role", "is_active"], name="user_role_active_idx"),
             models.Index(fields=["account_status"], name="user_account_status_idx"),
+            models.Index(fields=["role", "owner_application_status"], name="user_owner_application_idx"),
         ]
 
     def __str__(self):

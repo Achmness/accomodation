@@ -290,5 +290,165 @@ class DemoAccountTests(TestCase):
         self.assertEqual(response.json()["accounts"], [])
 
 
+class OwnerApplicationTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            "application-admin@example.test", "Application Admin", "password-123", role="admin"
+        )
+        self.client.force_login(self.admin)
+
+    def register_owner(self, email="owner-application@example.test", name="New Owner"):
+        return self.client.post(
+            "/api/auth/register/",
+            data=json.dumps({
+                "name": name,
+                "email": email,
+                "password": "password-123",
+                "confirm": "password-123",
+                "role": "owner",
+            }),
+            content_type="application/json",
+        )
+
+    def test_owner_registration_is_pending_and_seeker_registration_remains_active(self):
+        owner_response = self.register_owner()
+        self.assertEqual(owner_response.status_code, 201, owner_response.content)
+        owner = User.objects.get(email="owner-application@example.test")
+        self.assertEqual(owner.owner_application_status, "pending")
+        self.assertEqual(owner_response.json()["user"]["owner_application_status"], "pending")
+
+        seeker_response = self.client.post(
+            "/api/auth/register/",
+            data=json.dumps({
+                "name": "New Seeker",
+                "email": "new-seeker@example.test",
+                "password": "password-123",
+                "confirm": "password-123",
+                "role": "seeker",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(seeker_response.status_code, 201, seeker_response.content)
+        self.assertEqual(
+            User.objects.get(email="new-seeker@example.test").owner_application_status,
+            "approved",
+        )
+
+    def test_pending_owner_can_verify_credentials_but_cannot_use_owner_apis(self):
+        self.register_owner()
+        self.client.logout()
+        login = self.client.post(
+            "/api/auth/login/",
+            data=json.dumps({
+                "email": "owner-application@example.test",
+                "password": "password-123",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(login.status_code, 403)
+        self.assertEqual(login.json()["owner_application_status"], "pending")
+        self.assertIn("under review", login.json()["error"])
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+        owner = User.objects.get(email="owner-application@example.test")
+        self.client.force_login(owner)
+        blocked = self.client.get("/api/dashboard/")
+        self.assertEqual(blocked.status_code, 403)
+        self.assertEqual(blocked.json()["owner_application_status"], "pending")
+
+    def test_admin_can_reject_and_rejected_owner_can_resubmit(self):
+        self.register_owner()
+        owner = User.objects.get(email="owner-application@example.test")
+        rejected = self.client.patch(
+            "/api/dashboard/users/",
+            data=json.dumps({
+                "id": owner.id,
+                "owner_application_action": "reject",
+                "rejection_reason": "Please provide a clearer owner profile.",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(rejected.status_code, 200, rejected.content)
+        owner.refresh_from_db()
+        self.assertEqual(owner.owner_application_status, "rejected")
+        self.assertEqual(owner.owner_rejection_reason, "Please provide a clearer owner profile.")
+
+        self.client.logout()
+        login = self.client.post(
+            "/api/auth/login/",
+            data=json.dumps({
+                "email": owner.email,
+                "password": "password-123",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(login.status_code, 403)
+        self.assertEqual(login.json()["owner_rejection_reason"], owner.owner_rejection_reason)
+
+        resubmitted = self.client.post(
+            "/api/auth/owner/reapply/",
+            data=json.dumps({
+                "name": "Updated Owner Name",
+                "email": owner.email,
+                "password": "password-123",
+                "confirm": "password-123",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(resubmitted.status_code, 200, resubmitted.content)
+        owner.refresh_from_db()
+        self.assertEqual(owner.name, "Updated Owner Name")
+        self.assertEqual(owner.owner_application_status, "pending")
+        self.assertEqual(owner.owner_rejection_reason, "")
+        self.assertEqual(User.objects.filter(email=owner.email).count(), 1)
+
+    def test_admin_approval_is_separate_from_account_status_and_non_admin_is_blocked(self):
+        self.register_owner()
+        owner = User.objects.get(email="owner-application@example.test")
+        non_admin = User.objects.create_user(
+            "application-seeker@example.test", "Application Seeker", "password-123", role="seeker"
+        )
+        self.client.force_login(non_admin)
+        forbidden = self.client.patch(
+            "/api/dashboard/users/",
+            data=json.dumps({"id": owner.id, "owner_application_action": "approve"}),
+            content_type="application/json",
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        self.client.force_login(self.admin)
+        approved = self.client.patch(
+            "/api/dashboard/users/",
+            data=json.dumps({"id": owner.id, "owner_application_action": "approve"}),
+            content_type="application/json",
+        )
+        self.assertEqual(approved.status_code, 200, approved.content)
+        owner.refresh_from_db()
+        self.assertEqual(owner.owner_application_status, "approved")
+        self.assertEqual(owner.account_status, "active")
+        self.client.logout()
+        login = self.client.post(
+            "/api/auth/login/",
+            data=json.dumps({"email": owner.email, "password": "password-123"}),
+            content_type="application/json",
+        )
+        self.assertEqual(login.status_code, 200, login.content)
+        self.assertEqual(login.json()["user"]["owner_application_status"], "approved")
+
+    def test_role_change_to_owner_requires_application_review(self):
+        seeker = User.objects.create_user(
+            "role-change-seeker@example.test", "Role Change Seeker", "password-123", role="seeker"
+        )
+        changed = self.client.patch(
+            "/api/dashboard/users/",
+            data=json.dumps({"id": seeker.id, "role": "owner"}),
+            content_type="application/json",
+        )
+        self.assertEqual(changed.status_code, 200, changed.content)
+        seeker.refresh_from_db()
+        self.assertEqual(seeker.role, "owner")
+        self.assertEqual(seeker.owner_application_status, "pending")
+
+
 
 

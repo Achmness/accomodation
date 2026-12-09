@@ -602,7 +602,10 @@ def manage_users(request):
         return JsonResponse({"users": [
             {"id": item.id, "name": item.name, "email": item.email, "role": item.role,
              "active": item.is_active, "account_status": account_status_for_user(item),
-             "status_reason": item.status_reason, "created_at": item.created_at.isoformat()}
+             "status_reason": item.status_reason,
+             "owner_application_status": item.owner_application_status,
+             "owner_rejection_reason": item.owner_rejection_reason,
+             "created_at": item.created_at.isoformat()}
             for item in User.objects.order_by("-id")
         ]})
     body = json_body(request)
@@ -632,6 +635,23 @@ def manage_users(request):
         return error("User not found.", 404)
     if user.id == request.user.id:
         return error("You cannot change your own account here.")
+    application_action = body.get("owner_application_action")
+    if application_action is not None:
+        if user.role != "owner" or application_action not in ("approve", "reject"):
+            return error("Choose a valid owner application action.")
+        if user.owner_application_status != "pending":
+            return error("Only pending owner applications can be reviewed.")
+        if application_action == "reject":
+            reason = body.get("rejection_reason", "")
+            if not isinstance(reason, str) or not reason.strip():
+                return error("A rejection reason is required.")
+            user.owner_application_status = "rejected"
+            user.owner_rejection_reason = reason.strip()[:500]
+        else:
+            user.owner_application_status = "approved"
+            user.owner_rejection_reason = ""
+        user.save(update_fields=["owner_application_status", "owner_rejection_reason"])
+        return JsonResponse({"ok": True})
     if "active" in body and "account_status" in body:
         return error("Provide account_status instead of both active and account_status.")
     if "account_status" in body:
@@ -658,8 +678,18 @@ def manage_users(request):
     if "role" in body:
         if body["role"] not in ("admin", "owner", "staff", "seeker"):
             return error("Choose a valid account role.")
-        user.role = body["role"]
-    user.save(update_fields=["is_active", "account_status", "status_reason", "role"])
+        next_role = body["role"]
+        if next_role == "owner" and user.role != "owner":
+            user.owner_application_status = "pending"
+            user.owner_rejection_reason = ""
+        elif next_role != "owner":
+            user.owner_application_status = "approved"
+            user.owner_rejection_reason = ""
+        user.role = next_role
+    user.save(update_fields=[
+        "is_active", "account_status", "status_reason", "role",
+        "owner_application_status", "owner_rejection_reason",
+    ])
     return JsonResponse({"ok": True})
 
 

@@ -56,7 +56,19 @@ The Add Room form no longer asks for a manual availability status. New rooms sta
 
 Property create/update validates the city string against `Minglanilla` and requires any map pin to fall inside the conservative `SERVICE_AREA_BOUNDS` envelope. The frontend repeats the same check before submission. This is not an exact municipal-boundary polygon: it rejects pins clearly outside the service area, while the city string remains authoritative. A production boundary check should use a maintained Minglanilla GeoJSON polygon with point-in-polygon validation in Django and the map picker.
 
-## Accommodation approval and account status
+## Owner account approval, accommodation approval, and account status
+
+New property-owner registrations reuse the existing account and registration
+form but start with `owner_application_status=pending`. Seekers remain active
+immediately. Pending and rejected owners can verify their credentials through
+the existing login page but cannot use owner APIs. Administrators review owner
+applications in the existing Users & Accounts modal; rejection requires a
+reason. A rejected owner can correct their name and resubmit through
+`POST /api/auth/owner/reapply/`, which returns the same account to pending.
+Owner application approval is separate from the active/suspended/deactivated
+account status and from accommodation listing approval. Migration
+`0026_user_owner_application_status_and_more.py` adds the application fields
+with existing accounts defaulting to approved.
 
 New owner-created accommodations start with `approval_status=pending`. Owners continue to see pending and rejected listings in their dashboard, can edit them and manage rooms/photos, and see an optional rejection note. Public home, category counts, featured cards, map markers, property directory/details, images, reviews, and pricing expose only active approved listings. Migration `0022_accommodation_approval_status_and_more.py` marks existing accommodations approved to preserve current public listings and maps pre-existing inactive accounts to `deactivated`.
 
@@ -72,7 +84,7 @@ All routes are under `/api/` and use the existing Django session authentication.
 | --- | --- | --- |
 | GET, POST | `/properties/ <aid>/images/` | List/filter accommodation and room photos; authorized owner/detail staff may upload multipart `images`, `category`, `caption`, optional `room_id`. |
 | PATCH | `/dashboard/accommodations/<aid>/moderation/` | Admin-only approval/rejection; rejection reason is optional and visible to the owner. |
-| GET, POST, PATCH | `/dashboard/users/` | Admin account management; PATCH accepts `account_status=active|suspended|deactivated` and optional `status_reason`. |
+| GET, POST, PATCH | `/dashboard/users/` | Admin account management; PATCH accepts account status changes or owner application actions (`owner_application_action=approve|reject`, with a required `rejection_reason` for rejection). |
 | PUT, PATCH, DELETE | `/properties/<aid>/images/<image_id>/` | Update image metadata or delete an authorized image. |
 | GET | `/properties/<aid>/reviews/` | Public, paginated reviews. Filters: `sort=relevant|newest|highest|lowest`, `rating=all|excellent|very_good|good|fair|poor`, `language`, `page`, `page_size`. |
 | GET | `/properties/<aid>/reviews/summary/` | Public dynamic rating, distribution, verified count, category averages, and summary-feedback totals. |

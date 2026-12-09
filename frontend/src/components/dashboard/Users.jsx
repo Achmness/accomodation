@@ -21,12 +21,21 @@ const ACCOUNT_STATUSES = [
   ["suspended", "Suspend"],
   ["deactivated", "Deactivate"],
 ];
+const OWNER_APPLICATION_STATUSES = [
+  ["pending", "Pending"],
+  ["rejected", "Rejected"],
+];
 
 const SELF_PROTECTION_TITLE =
   "You cannot change your own role or account status";
 
 const accountStatus = (item) =>
   item.account_status || (item.active ? "active" : "deactivated");
+
+const displayStatus = (item) =>
+  item.role === "owner" && ["pending", "rejected"].includes(item.owner_application_status)
+    ? item.owner_application_status
+    : accountStatus(item);
 
 const memberSince = (value) => {
   if (!value) return "—";
@@ -85,7 +94,7 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
     const needle = query.trim().toLowerCase();
     const rows = users.filter((item) => {
       if (roleFilter && item.role !== roleFilter) return false;
-      if (statusFilter && accountStatus(item) !== statusFilter) return false;
+      if (statusFilter && displayStatus(item) !== statusFilter) return false;
       if (!needle) return true;
       return `${item.name || ""} ${item.email || ""}`.toLowerCase().includes(needle);
     });
@@ -136,6 +145,42 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
               account_status: nextStatus,
               active: nextStatus === "active",
               status_reason: statusReason,
+            }
+          : current,
+      );
+    }
+  };
+
+  const reviewOwnerApplication = async (item, action) => {
+    let rejectionReason = "";
+    if (action === "reject") {
+      rejectionReason = window.prompt(
+        "Enter the reason this owner application is being rejected:",
+        item.owner_rejection_reason || "",
+      ) || "";
+      if (!rejectionReason.trim()) {
+        setMessage("A rejection reason is required.");
+        setError(true);
+        return;
+      }
+    } else if (!window.confirm(`Approve ${item.name}'s owner application?`)) {
+      return;
+    }
+    const saved = await change(
+      {
+        id: item.id,
+        owner_application_action: action,
+        rejection_reason: rejectionReason,
+      },
+      "PATCH",
+    );
+    if (saved) {
+      setDetail((current) =>
+        current?.id === item.id
+          ? {
+              ...current,
+              owner_application_status: action === "approve" ? "approved" : "rejected",
+              owner_rejection_reason: rejectionReason,
             }
           : current,
       );
@@ -234,6 +279,11 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
               <option value="active">Active</option>
               <option value="suspended">Suspended</option>
               <option value="deactivated">Deactivated</option>
+              {OWNER_APPLICATION_STATUSES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label} owner applications
+                </option>
+              ))}
             </select>
             <select
               value={sort}
@@ -296,7 +346,7 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
                       </select>
                     </span>
                     <span className="user-since">{memberSince(item.created_at)}</span>
-                    <StatusBadge status={accountStatus(item)} />
+                    <StatusBadge status={displayStatus(item)} />
                     <span className="user-control-wrap" title={selfTitle}>
                       <button
                         type="button"
@@ -486,9 +536,23 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
                 <div>
                   <dt>Status</dt>
                   <dd>
-                    <StatusBadge status={accountStatus(detail)} />
+                    <StatusBadge status={displayStatus(detail)} />
                   </dd>
                 </div>
+                {detail.role === "owner" && (
+                  <div>
+                    <dt>Owner application</dt>
+                    <dd>
+                      <StatusBadge status={detail.owner_application_status || "approved"} />
+                    </dd>
+                  </div>
+                )}
+                {detail.owner_rejection_reason && (
+                  <div>
+                    <dt>Rejection reason</dt>
+                    <dd>{detail.owner_rejection_reason}</dd>
+                  </div>
+                )}
                 {detail.status_reason && (
                   <div>
                     <dt>Status note</dt>
@@ -507,6 +571,24 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
                 </div>
               </dl>
               <div className="user-status-actions" aria-label="Account status actions">
+                {detail.role === "owner" && detail.owner_application_status === "pending" && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-accent"
+                      onClick={() => reviewOwnerApplication(detail, "approve")}
+                    >
+                      Approve application
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-line"
+                      onClick={() => reviewOwnerApplication(detail, "reject")}
+                    >
+                      Reject application
+                    </button>
+                  </>
+                )}
                 {ACCOUNT_STATUSES.map(([value, label]) => (
                   <button
                     key={value}

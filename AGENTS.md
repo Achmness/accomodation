@@ -74,13 +74,13 @@ Never add a SQLite fallback: `staybnb/settings.py` deliberately raises
 │   ├── staybnb/            settings, root urls (mounts /api/), wsgi/asgi
 │   └── core/
 │       ├── models.py       all domain models + DB constraints/indexes
-│       ├── views.py        legacy plain-Django JSON views
-│       ├── feature_views.py DRF views: images, reviews, pricing, payments
+│       ├── views/          plain-Django JSON view modules
+│       ├── feature_views/  DRF view modules: images, reviews, pricing, payments
 │       ├── urls.py         every /api/ route
 │       ├── permissions.py  permissions_for(user, accommodation)
 │       ├── auth.py         legacy password hash backend
 │       ├── rental.py       rental dates, move-in payments, payment transitions
-│       ├── tests.py        TestCase suites
+│       ├── tests/          TestCase suites
 │       ├── migrations/     schema history
 │       └── management/commands/seed_demo.py
 ├── frontend/
@@ -121,7 +121,7 @@ root; `static/`, `instance/`, and `.env` are resolved from there.
    Maya webhook.
 
 Rules:
-- Put new endpoints in `feature_views.py` and follow the DRF pattern there.
+- Put new endpoints in `feature_views/` and follow the DRF pattern there.
 - Fix bugs in the layer where the endpoint already lives; do not port the
   legacy views to DRF as a side effect of an unrelated task.
 - Both layers use session auth. DRF's global defaults are
@@ -263,6 +263,7 @@ Public / session:
 GET    /api/csrf/
 GET    /api/auth/me/            POST /api/auth/login/  POST /api/auth/logout/
 POST   /api/auth/register/
+POST   /api/auth/owner/reapply/
 GET    /api/home/
 GET    /api/properties/         GET  /api/properties/<aid>/
 POST   /api/properties/<aid>/inquiries/

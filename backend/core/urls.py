@@ -10,6 +10,7 @@ urlpatterns = [
     path("auth/login/", auth.login_view, name="login"),
     path("auth/logout/", auth.logout_view, name="logout"),
     path("auth/register/", auth.register, name="register"),
+    path("auth/owner/reapply/", auth.reapply_owner, name="owner-reapply"),
     path("auth/profile/", auth.update_profile, name="update-profile"),
     path("auth/email-change/request/", auth.request_email_change, name="request-email-change"),
     path("auth/email-change/confirm/", auth.confirm_email_change, name="confirm-email-change"),

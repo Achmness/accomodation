@@ -53,6 +53,16 @@ def login_view(request):
             if valid_password and account_status_for_user(candidate) != "active":
                 return error(account_status_message(candidate), 403)
         return error("Wrong email or password.", 400)
+    if user.role == "owner" and user.owner_application_status != "approved":
+        return JsonResponse(
+            {
+                "error": owner_application_message(user),
+                "owner_application_status": user.owner_application_status,
+                "owner_rejection_reason": user.owner_rejection_reason,
+                "user": user_data(user),
+            },
+            status=403,
+        )
     auth_login(request, user)
     return JsonResponse({"user": user_data(user)})
 
@@ -81,9 +91,42 @@ def register(request):
         return error("Password must be at least 8 characters and match the confirmation.")
     if email_is_registered(email):
         return error("That email is already registered.")
-    user = User.objects.create_user(email=email, name=name, password=password, role=role)
-    auth_login(request, user)
+    user = User.objects.create_user(
+        email=email,
+        name=name,
+        password=password,
+        role=role,
+        owner_application_status="pending" if role == "owner" else "approved",
+    )
+    if role != "owner":
+        auth_login(request, user)
     return JsonResponse({"user": user_data(user)}, status=201)
+
+
+@require_http_methods(["POST"])
+def reapply_owner(request):
+    body = json_body(request)
+    if body is None:
+        return error("Invalid JSON request.")
+    email = normalize_email(body.get("email", ""))
+    password = body.get("password", "")
+    confirm = body.get("confirm", "")
+    name = str(body.get("name", "")).strip()[:80]
+    if not name:
+        return error("Enter your full name.")
+    if not isinstance(password, str) or len(password) < 8 or password != confirm:
+        return error("Password must be at least 8 characters and match the confirmation.")
+    user = User.objects.filter(email__iexact=email, role="owner").first()
+    if not user or user.owner_application_status != "rejected":
+        return error("This owner application is not eligible for resubmission.", 400)
+    verified = authenticate(request, username=email, password=password)
+    if account_status_for_user(user) != "active" or not verified:
+        return error("Wrong email or password.", 400)
+    user.name = name
+    user.owner_application_status = "pending"
+    user.owner_rejection_reason = ""
+    user.save(update_fields=["name", "owner_application_status", "owner_rejection_reason"])
+    return JsonResponse({"user": user_data(user)})
 
 
 @require_http_methods(["POST", "PATCH"])

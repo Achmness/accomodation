@@ -13,6 +13,7 @@ class AccountStatusMiddleware:
         if request.path.startswith("/api/") and request.path not in {
             "/api/auth/login/",
             "/api/auth/logout/",
+            "/api/auth/owner/reapply/",
             "/api/csrf/",
             "/api/webhooks/maya/",
             "/api/webhooks/xendit/",
@@ -27,6 +28,20 @@ class AccountStatusMiddleware:
                     {
                         "error": account_status_message(user),
                         "account_status": account_status_for_user(user),
+                    },
+                    status=403,
+                )
+            if (
+                user
+                and user.role == "owner"
+                and user.owner_application_status != "approved"
+            ):
+                from .account_status import owner_application_message
+                return JsonResponse(
+                    {
+                        "error": owner_application_message(user),
+                        "owner_application_status": user.owner_application_status,
+                        "owner_rejection_reason": user.owner_rejection_reason,
                     },
                     status=403,
                 )
