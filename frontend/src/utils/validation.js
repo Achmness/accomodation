@@ -1,4 +1,4 @@
-// Mirrors EMAIL_RE and the Gmail domain check in backend/core/views.py so
+// Mirrors EMAIL_RE and the Gmail domain check in backend/core/views/common.py so
 // client and server agree.
 export const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 

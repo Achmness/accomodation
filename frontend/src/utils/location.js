@@ -1,7 +1,7 @@
 // Indicative Minglanilla municipal boundary (WGS84), simplified from the
 // NAMRIA/PSA-derived Philippines administrative boundary dataset maintained
 // at https://github.com/faeldon/philippines-json-maps (CC BY-IGO source data).
-// The same vertices are mirrored in backend/core/views.py.
+// The same vertices are mirrored in backend/core/views/common.py.
 export const MINGLANILLA_CITY = "Minglanilla";
 export const MINGLANILLA_CENTER = [10.268, 123.79];
 export const MINGLANILLA_POLYGON = [

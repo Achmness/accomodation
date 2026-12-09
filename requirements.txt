@@ -1,6 +1,5 @@
 Django>=5.2,<7
 python-dotenv>=1.0
-folium>=0.20.0
 requests>=2.31.0
 cryptography>=42.0.0
 dj-database-url>=2.2
