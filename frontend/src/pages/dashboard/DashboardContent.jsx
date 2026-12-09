@@ -5,6 +5,7 @@ import PaymentManagement from "../../components/dashboard/PaymentManagement.jsx"
 
 export default function DashboardContent({
   tab,
+  filter,
   user,
   dashboard,
   payments,
@@ -38,6 +39,7 @@ export default function DashboardContent({
           dashboard={dashboard}
           payments={payments}
           users={users}
+          filter={filter}
           setTab={onTabChange}
           onAddProperty={onAddProperty}
         />
@@ -63,6 +65,7 @@ export default function DashboardContent({
           onAddRoom={onAddRoom}
           onDeleteRoom={onDeleteRoom}
           onRefresh={onRefresh}
+          filter={filter}
         />
       )}
 

@@ -6,13 +6,21 @@ const dateOnly = (value) => (value ? String(value).slice(0, 10) : "—");
 const countLabel = (value, singular, plural = `${singular}s`) =>
   `${value} ${value === 1 ? singular : plural}`;
 
-function SummaryCard({ label, value, hint, tone = "neutral" }) {
-  return (
-    <article className={`ov-summary tone-${tone}`}>
+function SummaryCard({ label, value, hint, tone = "neutral", onClick }) {
+  const content = (
+    <>
       <span className="ov-summary-label">{label}</span>
       <strong className="ov-summary-value">{value}</strong>
       {hint && <small>{hint}</small>}
-    </article>
+    </>
+  );
+  return onClick ? (
+    <button type="button" className={`ov-summary tone-${tone}`} onClick={onClick}>
+      {content}
+      <span className="ov-summary-link">Review →</span>
+    </button>
+  ) : (
+    <article className={`ov-summary tone-${tone}`}>{content}</article>
   );
 }
 
@@ -33,17 +41,23 @@ function Overview({ user, dashboard, payments, users, setTab, onAddProperty }) {
   if (user.role === "admin") {
     const properties = dashboard.accommodations || [];
     const accounts = users || [];
-    const pendingApprovals = properties.filter(
+    const pendingOwnerApplications = accounts.filter(
+      (account) =>
+        account.role === "owner" && account.owner_application_status === "pending",
+    );
+    const pendingPropertyApprovals = properties.filter(
       (property) => property.approval_status === "pending",
-    ).length;
+    );
     const approvedProperties = properties.filter(
       (property) => property.approval_status === "approved",
     ).length;
+    const countedUser = (account) =>
+      !(account.role === "owner" && ["pending", "rejected"].includes(account.owner_application_status));
     const activeUsers = accounts.filter(
-      (account) => account.account_status === "active",
+      (account) => countedUser(account) && account.account_status === "active",
     ).length;
     const suspendedUsers = accounts.filter(
-      (account) => account.account_status === "suspended",
+      (account) => countedUser(account) && account.account_status === "suspended",
     ).length;
     const deactivatedUsers = accounts.filter(
       (account) => account.account_status === "deactivated",
@@ -57,10 +71,18 @@ function Overview({ user, dashboard, payments, users, setTab, onAddProperty }) {
       <div className="dashboard-content ov">
         <div className="ov-summary-grid ov-summary-grid--admin">
           <SummaryCard
-            label="Pending property approvals"
-            value={pendingApprovals}
-            hint="Owner listings awaiting review"
+            label="Pending owner applications"
+            value={pendingOwnerApplications.length}
+            hint="Owner accounts awaiting review"
             tone="warning"
+            onClick={() => setTab("Users & Accounts", "pending-owner")}
+          />
+          <SummaryCard
+            label="Pending property approvals"
+            value={pendingPropertyApprovals.length}
+            hint="Listings awaiting review"
+            tone="warning"
+            onClick={() => setTab("Accommodations", "pending")}
           />
           <SummaryCard
             label="Approved properties"
@@ -82,6 +104,60 @@ function Overview({ user, dashboard, payments, users, setTab, onAddProperty }) {
           />
         </div>
 
+        <section className="panel ov-panel ov-attention">
+          <div className="ov-panel-head">
+            <div>
+              <h2 className="h-sm">Needs your attention</h2>
+              <p className="muted">Owner accounts and property listings are reviewed separately.</p>
+            </div>
+          </div>
+          {pendingOwnerApplications.length || pendingPropertyApprovals.length ? (
+            <div className="ov-attention-grid">
+              <div className="ov-attention-column">
+                <div className="ov-attention-heading">
+                  <strong>Owner account applications</strong>
+                  <span>{pendingOwnerApplications.length}</span>
+                </div>
+                {pendingOwnerApplications.slice(0, 4).map((account) => (
+                  <div className="ov-attention-row" key={account.id}>
+                    <span>
+                      <strong>{account.name}</strong>
+                      <small>{account.email}</small>
+                    </span>
+                    <small>{dateOnly(account.created_at)}</small>
+                  </div>
+                ))}
+                <button type="button" className="btn btn-line btn-sm" onClick={() => setTab("Users & Accounts", "pending-owner")}>
+                  Review owner applications →
+                </button>
+              </div>
+              <div className="ov-attention-column">
+                <div className="ov-attention-heading">
+                  <strong>Property listing approvals</strong>
+                  <span>{pendingPropertyApprovals.length}</span>
+                </div>
+                {pendingPropertyApprovals.slice(0, 4).map((property) => (
+                  <div className="ov-attention-row" key={property.id}>
+                    <span>
+                      <strong>{property.name}</strong>
+                      <small>{property.owner_name || "Owner not listed"}</small>
+                    </span>
+                    <small>{dateOnly(property.created_at)}</small>
+                  </div>
+                ))}
+                <button type="button" className="btn btn-line btn-sm" onClick={() => setTab("Accommodations", "pending")}>
+                  Review property listings →
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="ov-caught-up">
+              <strong>You’re all caught up.</strong>
+              <span>No owner applications or property listings are waiting for review.</span>
+            </div>
+          )}
+        </section>
+
         <section className="panel ov-panel">
           <div className="ov-panel-head">
             <div>
@@ -95,11 +171,22 @@ function Overview({ user, dashboard, payments, users, setTab, onAddProperty }) {
             <button
               type="button"
               className="ov-action"
-              onClick={() => setTab("Accommodations")}
+              onClick={() => setTab("Accommodations", "pending")}
             >
               <span>
-                <strong>Review accommodations</strong>
-                <small>Approve listings and manage the six featured slots</small>
+                <strong>Review property listings</strong>
+                <small>Approve submitted accommodations</small>
+              </span>
+              <span aria-hidden="true">→</span>
+            </button>
+            <button
+              type="button"
+              className="ov-action"
+              onClick={() => setTab("Users & Accounts", "pending-owner")}
+            >
+              <span>
+                <strong>Review owner applications</strong>
+                <small>Approve or reject pending Owner accounts</small>
               </span>
               <span aria-hidden="true">→</span>
             </button>

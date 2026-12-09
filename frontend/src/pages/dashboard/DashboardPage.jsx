@@ -13,6 +13,7 @@ function DashboardPage({ user, onLogout }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const availableTabs = DASHBOARD_TABS[user.role] || [];
   const requestedTab = searchParams.get("tab") || "Overview";
+  const dashboardFilter = searchParams.get("filter") || "";
   const tab = availableTabs.includes(requestedTab) ? requestedTab : "Overview";
   const [dashboard, setDashboard] = useState(null);
   const [payments, setPayments] = useState(null);
@@ -72,9 +73,11 @@ function DashboardPage({ user, onLogout }) {
     }
   };
 
-  const changeTab = (nextTab) => {
+  const changeTab = (nextTab, filter = "") => {
     if (!availableTabs.includes(nextTab)) return;
-    setSearchParams({ tab: nextTab });
+    const nextParams = { tab: nextTab };
+    if (filter) nextParams.filter = filter;
+    setSearchParams(nextParams);
     setNotice("");
     setFailed(false);
   };
@@ -93,6 +96,12 @@ function DashboardPage({ user, onLogout }) {
   }
 
   const owners = users.filter((item) => item.role === "owner" && item.active);
+  const pendingOwnerApplications = users.filter(
+    (item) => item.role === "owner" && item.owner_application_status === "pending",
+  ).length;
+  const pendingPropertyApprovals = (dashboard.accommodations || []).filter(
+    (item) => item.approval_status === "pending",
+  ).length;
 
   const saveProperty = (form, id) =>
     run(
@@ -253,8 +262,11 @@ function DashboardPage({ user, onLogout }) {
     user,
     onLogout,
     tab,
+    filter: dashboardFilter,
     onTabChange: changeTab,
     pendingBookings: dashboard.pending_bookings,
+    pendingOwnerApplications,
+    pendingPropertyApprovals,
     notice,
     failed,
     busy,
@@ -263,6 +275,7 @@ function DashboardPage({ user, onLogout }) {
 
   const contentProps = {
     tab,
+    filter: dashboardFilter,
     user,
     dashboard,
     payments,

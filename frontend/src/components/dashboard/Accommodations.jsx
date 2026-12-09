@@ -915,6 +915,7 @@ function Accommodations({
   onUpdateRoom,
   onAddRoom,
   onDeleteRoom,
+  filter = "",
 }) {
   const properties = dashboard.accommodations || [];
   const [query, setQuery] = useState("");
@@ -928,6 +929,10 @@ function Accommodations({
   const [roomEdit, setRoomEdit] = useState(null);
   const [removeTarget, setRemoveTarget] = useState(null);
   const [removeError, setRemoveError] = useState("");
+
+  useEffect(() => {
+    setStatusFilter(filter === "pending" ? "pending" : "");
+  }, [filter]);
 
   useEffect(() => {
     if (!removeTarget) return undefined;

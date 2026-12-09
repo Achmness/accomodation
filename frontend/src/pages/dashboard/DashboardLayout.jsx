@@ -80,6 +80,8 @@ export default function DashboardLayout({
   tab,
   onTabChange,
   pendingBookings,
+  pendingOwnerApplications = 0,
+  pendingPropertyApprovals = 0,
   eyebrow,
   heading,
   subtitle,
@@ -121,6 +123,12 @@ export default function DashboardLayout({
                 {item}
               </span>
               {item === "Requests" && pendingBookings > 0 && <em>{pendingBookings}</em>}
+              {item === "Users & Accounts" && pendingOwnerApplications > 0 && (
+                <em>{pendingOwnerApplications}</em>
+              )}
+              {item === "Accommodations" && pendingPropertyApprovals > 0 && (
+                <em>{pendingPropertyApprovals}</em>
+              )}
             </button>
           ))}
         </nav>

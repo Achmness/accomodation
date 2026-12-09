@@ -48,7 +48,7 @@ const memberSince = (value) => {
   }).format(date);
 };
 
-function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate }) {
+function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate, filter = "" }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
   const [createError, setCreateError] = useState("");
@@ -59,6 +59,16 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
   const [statusFilter, setStatusFilter] = useState("");
   const [sort, setSort] = useState("newest");
   const [detail, setDetail] = useState(null);
+
+  useEffect(() => {
+    if (filter === "pending-owner") {
+      setRoleFilter("owner");
+      setStatusFilter("pending");
+    } else {
+      setRoleFilter("");
+      setStatusFilter("");
+    }
+  }, [filter]);
 
   useEffect(() => {
     if (!createOpen) return undefined;

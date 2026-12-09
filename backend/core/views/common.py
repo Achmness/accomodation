@@ -389,6 +389,7 @@ def accommodation_data(accommodation, include_rooms=False, preference=None):
         "id": accommodation.id,
         "owner_id": accommodation.owner_id,
         "owner_name": accommodation.owner.name,
+        "created_at": accommodation.created_at.isoformat(),
         "name": accommodation.name,
         "type": accommodation.type,
         "description": accommodation.description,
