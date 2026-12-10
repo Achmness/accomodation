@@ -859,7 +859,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
             <Link
               key={item.id}
               to={`/my-staybnb?tab=${item.id}`}
-              className={tab === item.id ? "on" : ""}
+              className={`${tab === item.id ? "on " : ""}${item.id === "owner" ? "seeker-nav-owner" : ""}`.trim()}
               aria-current={tab === item.id ? "page" : undefined}
             >
               <NavIcon name={item.icon} />

@@ -1202,13 +1202,17 @@ function Accommodations({
             <option value="inactive">Inactive</option>
             <option value="pending">Pending review</option>
             <option value="approved">Approved</option>
-            <option value="unpublished">Unpublished</option>
             <option value="rejected">Rejected</option>
-            <option value="removal_requested">Removal Requested</option>
-            <option value="unlisted_removed">Unlisted / Removed</option>
-            <option value="pending_review">Re-list Pending Review</option>
-            <option value="listed">Listed</option>
-            {user.role === "admin" && <option value="featured">Featured</option>}
+            {user.role === "admin" && (
+              <>
+                <option value="unpublished">Unpublished</option>
+                <option value="removal_requested">Removal Requested</option>
+                <option value="unlisted_removed">Unlisted / Removed</option>
+                <option value="pending_review">Re-list Pending Review</option>
+                <option value="listed">Listed</option>
+                <option value="featured">Featured</option>
+              </>
+            )}
           </select>
         </label>
         <label>

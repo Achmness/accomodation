@@ -96,6 +96,12 @@
   color: var(--on-primary);
 }
 
+.seeker-nav a.seeker-nav-owner {
+  margin-top: 0.75rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid rgba(237, 226, 211, 0.16);
+}
+
 .seeker-side-foot {
   display: grid;
   gap: 0.65rem;
@@ -1046,6 +1052,12 @@
   .seeker-nav a {
     flex: 0 0 auto;
     white-space: nowrap;
+  }
+
+  .seeker-nav a.seeker-nav-owner {
+    margin-top: 0.3rem;
+    padding-top: 0.62rem;
+    border-top: 1px solid rgba(237, 226, 211, 0.16);
   }
 
   .seeker-side-foot {
