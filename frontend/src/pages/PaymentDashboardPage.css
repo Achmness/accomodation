@@ -227,8 +227,13 @@
   box-shadow: var(--shadow-soft);
 }
 
-.payment-obligation--overdue {
+.payment-obligation--overdue,
+.payment-obligation--expired {
   border-left-color: var(--color-danger);
+}
+
+.payment-obligation--processing {
+  border-left-color: var(--color-warning);
 }
 
 .payment-obligation-row {
@@ -310,7 +315,9 @@
 }
 
 .payment-status.status-overdue,
-.payment-status.status-failed {
+.payment-status.status-failed,
+.payment-status.status-expired-unpaid,
+.payment-status.status-unpaid {
   border-color: var(--color-danger-border);
   background: var(--color-danger-bg);
   color: var(--color-danger);
@@ -322,6 +329,12 @@
   border-color: var(--line);
   background: var(--color-bg-soft);
   color: var(--muted);
+}
+
+.payment-status.status-extension {
+  border-color: var(--color-border);
+  background: var(--color-beige);
+  color: var(--color-primary);
 }
 
 .payment-status.status-partially-paid {

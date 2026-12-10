@@ -4,6 +4,14 @@ from .common import (
     _xendit_error_metadata, _can_manage,
 )
 from ..views.common import scoped_accommodations
+from ..rental import create_extension_payment, create_move_in_payment, mark_payment_paid, payment_due_status, refresh_overdue_schedules
+from ..lifecycle import (
+    move_in_schedule,
+    payment_deadline,
+    payment_state,
+    process_rental_lifecycle,
+)
+from ..models import BookingExtension
 
 def _payment_access(user, payment):
     if user.role == "admin" or payment.tenant_id == user.id:
@@ -24,6 +32,9 @@ def _payment_data(payment):
         "paid_date": timezone.localtime(payment.paid_at).date() if payment.paid_at else None,
         "verified_by": payment.verified_by.name if payment.verified_by_id else None,
         "created_at": payment.created_at,
+        "needs_reconciliation": payment.needs_reconciliation,
+        "is_extension": schedule.extension_id is not None,
+        "extension_id": schedule.extension_id,
         "receipt_number": getattr(getattr(payment, "receipt", None), "receipt_number", None),
         "property_id": payment.booking.accommodation_id,
         "property": payment.booking.accommodation.name,
@@ -164,18 +175,17 @@ def _payment_context(request):
     # record that is missing one (for example, approval raced an older deploy).
     missing = Booking.objects.filter(
         seeker=request.user,
-        status="approved",
+        status__in=("approved", "awaiting_payment"),
         rental_total_amount__gt=0,
         payment_schedules__isnull=True,
     )
     for booking in missing:
         create_move_in_payment(booking)
     schedules = PaymentSchedule.objects.filter(booking__seeker=request.user).select_related(
-        "booking__accommodation", "booking__room"
+        "booking__accommodation", "booking__room", "extension"
     )
     refresh_overdue_schedules(schedules)
-    schedules = schedules.order_by("due_date", "id")
-    return schedules
+    return schedules.order_by("due_date", "id")
 
 
 @api_view(["GET"])
@@ -183,26 +193,24 @@ def _payment_context(request):
 def tenant_payments(request):
     if request.user.role != "seeker":
         return Response({"error": "Seeker account required."}, status=403)
-    cancel_unpaid_post_move_in_bookings(queryset=Booking.objects.filter(seeker=request.user, status="approved"))
-    schedules = _payment_context(request)
-    bookings = []
-    seen_bookings = set()
+    process_rental_lifecycle()
+    schedules = list(_payment_context(request))
     schedules_by_booking = {}
     for row in schedules:
         schedules_by_booking.setdefault(row.booking_id, []).append(row)
-    for schedule in schedules:
-        booking = schedule.booking
-        if booking.id in seen_bookings:
-            # Legacy paid-history rows may leave an extra schedule attached.
-            continue
-        seen_bookings.add(booking.id)
+    bookings = []
+    today = timezone.localdate()
+    for booking_id, rows in schedules_by_booking.items():
+        booking = rows[0].booking
+        move_in = next((row for row in rows if row.extension_id is None), None)
         payment_status = booking_payment_status(
-            booking, schedules_by_booking[booking.id]
+            booking, [move_in] if move_in else rows
         )
-        auto_cancelled = booking.cancellation_reason == "unpaid_post_move_in"
-        if auto_cancelled:
-            payment_status = "cancelled_unpaid"
-        cancellation_deadline = booking.move_in + timedelta(days=UNPAID_POST_MOVE_IN_GRACE_DAYS)
+        expired_unpaid = booking.status == "expired"
+        if expired_unpaid:
+            payment_status = "expired_unpaid"
+        extension = booking.extensions.order_by("-id").first()
+        unpaid_rows = [row for row in rows if row.status != "paid"]
         bookings.append({
             "id": booking.id,
             "property_id": booking.accommodation_id,
@@ -211,15 +219,37 @@ def tenant_payments(request):
             "rental_total": str(booking.rental_total_amount),
             "currency": booking.currency,
             "payment_status": payment_status,
-            "amount_due": str(schedule.amount_due),
-            "due_date": schedule.due_date.isoformat(),
+            "payment_state": payment_state(booking),
+            "amount_due": str(sum((row.amount_due for row in unpaid_rows), Decimal("0"))),
+            "due_date": (move_in.due_date if move_in else rows[0].due_date).isoformat(),
+            "payment_deadline": payment_deadline(booking).isoformat(),
             "move_in": booking.move_in.isoformat(),
-            "auto_cancel_deadline": cancellation_deadline.isoformat(),
-            "auto_cancelled_unpaid": auto_cancelled,
+            "rental_end": booking.rental_end.isoformat() if booking.rental_end else None,
+            "expired_unpaid": expired_unpaid,
+            "auto_cancelled_unpaid": expired_unpaid,
             "can_pay": (
-                booking.status == "approved"
+                booking.status in ("approved", "awaiting_payment")
                 and payment_status != "paid"
-                and timezone.localdate() <= booking.move_in
+                and today <= booking.move_in
+            ),
+            "can_pay_extension": bool(
+                extension
+                and extension.status == "approved"
+                and any(row.extension_id == extension.id and row.status != "paid" for row in rows)
+                and extension
+                and today <= extension.previous_rental_end
+            ),
+            "extension": (
+                {
+                    "id": extension.id,
+                    "status": extension.status,
+                    "requested_months": extension.requested_months,
+                    "previous_rental_end": extension.previous_rental_end.isoformat(),
+                    "requested_end": extension.requested_end.isoformat(),
+                    "amount_due": str(extension.amount_due),
+                }
+                if extension
+                else None
             ),
             "status": booking.status,
         })
@@ -240,8 +270,40 @@ def tenant_payments(request):
             "booking__accommodation", "schedule", "tenant"
         ).prefetch_related("receipt").order_by("-created_at")
     xendit_verification_pending = payments.filter(method="xendit", status="pending").exists()
-    response = Response({"bookings": bookings, "payments": [_payment_data(p) for p in payments],
-                         "xendit_verification_pending": xendit_verification_pending})
+    booking_ids = [row["id"] for row in bookings]
+    all_schedules = PaymentSchedule.objects.filter(
+        booking_id__in=booking_ids,
+        booking__status__in=("approved", "awaiting_payment", "confirmed", "active"),
+    )
+    amount_due_total = sum(
+        (row.amount_due for row in all_schedules.exclude(status="paid")), Decimal("0")
+    )
+    overdue_total = sum(
+        (
+            row.amount_due
+            for row in all_schedules.exclude(status="paid")
+            if row.due_date < today
+        ),
+        Decimal("0"),
+    )
+    paid_total = sum(
+        (
+            payment.amount
+            for payment in payments
+            if payment.status == "paid" and not payment.needs_reconciliation
+        ),
+        Decimal("0"),
+    )
+    response = Response({
+        "bookings": bookings,
+        "payments": [_payment_data(p) for p in payments],
+        "summary": {
+            "amount_due": str(amount_due_total.quantize(Decimal("0.01"))),
+            "overdue": str(overdue_total.quantize(Decimal("0.01"))),
+            "paid": str(paid_total.quantize(Decimal("0.01"))),
+        },
+        "xendit_verification_pending": xendit_verification_pending,
+    })
     # Payment state changes on approval/webhook; never let the browser reuse a
     # stale list that was cached before the booking was approved.
     response["Cache-Control"] = "no-store"
@@ -253,36 +315,27 @@ def tenant_payments(request):
 def create_payment(request, booking_id, method):
     if request.user.role != "seeker" or method not in ("cash", "xendit"):
         return Response({"error": "A seeker account and supported payment method are required."}, status=403)
-    cancel_unpaid_post_move_in_bookings(
-        queryset=Booking.objects.filter(pk=booking_id, seeker=request.user, status="approved")
-    )
+    process_rental_lifecycle()
     with transaction.atomic():
         booking = Booking.objects.select_for_update().select_related("accommodation").filter(
-            pk=booking_id, seeker=request.user, status="approved"
+            pk=booking_id, seeker=request.user
         ).first()
         if not booking:
-            cancelled = Booking.objects.filter(
-                pk=booking_id, seeker=request.user, cancellation_reason="unpaid_post_move_in"
-            ).exists()
-            if cancelled:
-                return Response({"error": "This booking was canceled because full rent was not paid by the post-move-in grace deadline."}, status=409)
-            return Response({"error": "Approved booking not found."}, status=404)
-        today = timezone.localdate()
-        if today > booking.move_in + timedelta(days=UNPAID_POST_MOVE_IN_GRACE_DAYS):
-            return Response({"error": "This booking was canceled because full rent was not paid by the post-move-in grace deadline."}, status=409)
-        if today > booking.move_in and method != "cash":
+            return Response({"error": "Booking not found."}, status=404)
+        if booking.status == "expired":
             return Response({
-                "error": "Payment overdue. Please settle this payment with the property owner."
+                "error": "This booking expired because the full rent was not verified by the move-in deadline. Submit a new booking request if you still want the room."
+            }, status=409)
+        if booking.status not in ("approved", "awaiting_payment"):
+            return Response({"error": "Payment becomes available only after the property team approves the booking."}, status=409)
+        today = timezone.localdate()
+        if today > booking.move_in:
+            return Response({
+                "error": "The payment deadline has passed. This reservation will be expired by the server."
             }, status=409)
         schedule = create_move_in_payment(booking)
         refresh_overdue_schedules(PaymentSchedule.objects.filter(pk=schedule.pk))
         schedule.refresh_from_db(fields=("status",))
-        if (
-            today > booking.move_in
-            and method == "cash"
-            and payment_due_status(schedule, today=today) != "overdue"
-        ):
-            return Response({"error": "This payment is not overdue."}, status=409)
         if schedule.status == "paid" or Payment.objects.filter(booking=booking, status="paid").exists():
             return Response({"error": "This booking is already paid."}, status=409)
         if schedule.status not in ("pending", "overdue"):
@@ -379,6 +432,117 @@ def create_payment(request, booking_id, method):
     }, status=201)
 
 
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def create_extension_payment_request(request, extension_id, method):
+    """Create a cash or online payment for an approved extension."""
+    if request.user.role != "seeker" or method not in ("cash", "xendit"):
+        return Response({"error": "A seeker account and supported payment method are required."}, status=403)
+    process_rental_lifecycle()
+    with transaction.atomic():
+        extension = BookingExtension.objects.select_for_update().select_related(
+            "booking__accommodation"
+        ).filter(pk=extension_id, booking__seeker=request.user).first()
+        if not extension:
+            return Response({"error": "Extension request not found."}, status=404)
+        if extension.status != "approved":
+            return Response({"error": "This extension is not awaiting payment."}, status=409)
+        booking = extension.booking
+        schedule = create_extension_payment(extension)
+        refresh_overdue_schedules(PaymentSchedule.objects.filter(pk=schedule.pk))
+        schedule.refresh_from_db(fields=("status",))
+        if schedule.status == "paid":
+            return Response({"error": "This extension is already paid."}, status=409)
+        if timezone.localdate() > schedule.due_date:
+            return Response({"error": "The extension payment deadline has passed."}, status=409)
+        Payment.objects.filter(schedule=schedule, status="pending").exclude(
+            amount=schedule.amount_due
+        ).update(status="expired")
+        existing = Payment.objects.filter(schedule=schedule, status="pending").first()
+        if existing and existing.method == method:
+            result = {
+                "payment": _payment_data(existing),
+                "checkout_url": existing.checkout_url or None,
+                "message": "A payment of this method is already pending.",
+            }
+            if method == "xendit":
+                result["checkout_id"] = existing.xendit_session_id
+            return Response(result)
+        if existing:
+            return Response({"error": f"A {existing.method} payment is already pending."}, status=409)
+        reference = f"STB-{secrets.token_hex(12).upper()}"
+        idem = f"staybnb-extension-{extension.pk}-{method}-{secrets.token_hex(8)}"
+        try:
+            with transaction.atomic():
+                payment = Payment.objects.create(
+                    booking=booking,
+                    schedule=schedule,
+                    tenant=request.user,
+                    amount=schedule.amount_due,
+                    method=method,
+                    reference_number=reference,
+                    idempotency_key=idem,
+                )
+        except IntegrityError:
+            return Response({"error": "A payment is already pending for this extension."}, status=409)
+    if method == "cash":
+        return Response({
+            "payment": _payment_data(payment),
+            "message": "Cash payment created. Pay the owner or authorized staff in person.",
+        }, status=201)
+    try:
+        mode, api_base, secret_key = _xendit_config()
+    except ValueError as exc:
+        payment.status = "failed"
+        payment.save(update_fields=("status", "updated_at"))
+        return Response({"error": str(exc)}, status=503)
+    return_base_url = (os.getenv("XENDIT_RETURN_BASE_URL", "").strip().rstrip("/") or
+                       os.getenv("WEBHOOK_BASE_URL", "").strip().rstrip("/"))
+    session_payload = {
+        "reference_id": reference,
+        "session_type": "PAY",
+        "mode": "PAYMENT_LINK",
+        "amount": float(payment.amount),
+        "currency": "PHP",
+        "country": "PH",
+        "locale": "en",
+        "description": f"{booking.accommodation.name} rental extension",
+        "metadata": {"staybnb_payment_id": str(payment.pk), "booking_id": str(booking.pk),
+                     "extension_id": str(extension.pk)},
+    }
+    if return_base_url.startswith("https://"):
+        return_url = f"{return_base_url}/api/payments/xendit/return/"
+        session_payload["success_return_url"] = return_url
+        session_payload["cancel_return_url"] = return_url
+    try:
+        response = requests.post(f"{api_base}/sessions", auth=(secret_key, ""), timeout=20,
+                                 json=session_payload)
+        response.raise_for_status()
+        result = response.json()
+        session_id = result["payment_session_id"]
+        checkout_url = result["payment_link_url"]
+        if not isinstance(session_id, str) or not session_id or not isinstance(checkout_url, str) or not checkout_url.startswith("https://"):
+            raise ValueError("Invalid Payment Session response.")
+        payment.xendit_session_id = session_id
+        payment.checkout_url = checkout_url
+        payment.expires_at = parse_datetime(result.get("expires_at", "")) or timezone.now() + timedelta(minutes=30)
+        payment.save(update_fields=("xendit_session_id", "checkout_url", "expires_at", "updated_at"))
+    except (requests.RequestException, KeyError, ValueError, TypeError) as exc:
+        status_code = getattr(getattr(exc, "response", None), "status_code", None)
+        logger.warning(
+            "Xendit extension checkout failed for payment %s (extension %s): mode=%s status=%s",
+            payment.pk, extension.pk, mode, status_code,
+        )
+        payment.status = "failed"
+        payment.save(update_fields=("status", "updated_at"))
+        return Response({"error": _xendit_error_message(status_code)}, status=502)
+    return Response({
+        "payment": _payment_data(payment),
+        "checkout_id": payment.xendit_session_id,
+        "checkout_url": payment.checkout_url,
+    }, status=201)
+
+
 def xendit_return(request):
     """Return the browser to the seeker's Rental payments dashboard tab."""
     app_base_url = os.getenv("APP_BASE_URL", os.getenv(
@@ -392,21 +556,34 @@ def xendit_return(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def confirm_cash_payment(request, payment_id):
-    payment = Payment.objects.select_related("booking__accommodation", "schedule").filter(pk=payment_id, method="cash").first()
+    payment = Payment.objects.select_related(
+        "booking__accommodation", "schedule__extension"
+    ).filter(pk=payment_id, method="cash").first()
     if not payment:
         return Response({"error": "Cash payment not found."}, status=404)
     if request.user.role not in ("owner", "staff") or not _can_manage(
         request.user, payment.booking.accommodation, "confirm_payments"
     ):
         return Response({"error": "You are not authorized to confirm cash for this property."}, status=403)
-    cancel_unpaid_post_move_in_bookings(
-        queryset=Booking.objects.filter(pk=payment.booking_id, status="approved")
-    )
+    process_rental_lifecycle()
     payment.booking.refresh_from_db(fields=("status",))
+    schedule = payment.schedule
+    deadline = schedule.due_date
     today = timezone.localdate()
-    deadline = payment.booking.move_in + timedelta(days=UNPAID_POST_MOVE_IN_GRACE_DAYS)
-    if payment.booking.status != "approved" or today > deadline:
-        return Response({"error": "Offline rent can be confirmed only while the booking is active and within its post-move-in grace period."}, status=409)
+    is_extension = schedule.extension_id is not None
+    if is_extension:
+        if schedule.extension.status != "approved" or payment.booking.status not in (
+            "approved",
+            "confirmed",
+            "active",
+        ):
+            return Response({"error": "This extension payment can no longer be confirmed."}, status=409)
+    elif payment.booking.status not in ("approved", "awaiting_payment", "confirmed", "active"):
+        return Response({"error": "This booking can no longer accept a cash payment."}, status=409)
+    if payment.status != "paid" and today > deadline:
+        return Response({
+            "error": "Cash can be confirmed only through the payment deadline (the move-in date for the first payment, or the rental end date for an extension)."
+        }, status=409)
     if not isinstance(request.data, dict):
         return Response({"error": "A JSON object is required."}, status=400)
     raw_amount = request.data.get("amount_received")
@@ -428,7 +605,7 @@ def confirm_cash_payment(request, payment_id):
     if payment_date > timezone.localdate():
         return Response({"error": "Payment date cannot be in the future."}, status=400)
     if payment_date > deadline:
-        return Response({"error": "Payment must have been received by the post-move-in grace deadline."}, status=409)
+        return Response({"error": "Payment must have been received by the payment deadline."}, status=409)
     paid_at = timezone.make_aware(
         datetime.combine(payment_date, datetime_time.min),
         timezone.get_current_timezone(),
@@ -531,7 +708,7 @@ def _team_payments(user):
 def team_payment_dashboard(request):
     if request.user.role not in ("owner", "staff"):
         return Response({"error": "Property team account required."}, status=403)
-    cancel_unpaid_post_move_in_bookings()
+    process_rental_lifecycle()
     qs = _team_payments(request.user)
     payments = list(qs.order_by("-created_at")[:200])
     property_scope = scoped_accommodations(request.user)
@@ -587,7 +764,7 @@ def team_payment_dashboard(request):
         "payments": [_payment_data(p) | {
             "can_confirm": p.method == "cash" and p.status == "pending" and (
                 request.user.role == "admin" or _can_manage(request.user, p.booking.accommodation, "confirm_payments")
-            ) and payment_due_status(p.schedule) != "paid"
+            ) and payment_due_status(p.schedule) != "paid" and p.schedule.due_date >= today
         } for p in payments],
     })
 

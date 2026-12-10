@@ -28,6 +28,16 @@ from ..demo_accounts import DEMO_ACCOUNTS
 from ..permissions import permissions_for
 from ..rental import rental_end_date, create_move_in_payment
 from ..models import RentalPricing
+from ..lifecycle import (
+    ACTIVE_BOOKING_STATUSES,
+    RESERVED_BOOKING_STATUSES,
+    booking_is_fully_paid,
+    extension_available,
+    payment_deadline,
+    payment_state,
+    recompute_room_status,
+    room_occupancy,
+)
 from ..uploads import image_size_error
 from ..preferences import (
     AMENITY_OPTIONS,
@@ -286,7 +296,7 @@ def preference_options():
 
 def room_data(room, occupied_slots=None):
     if occupied_slots is None:
-        occupied_slots = Booking.objects.filter(room=room, status="approved").aggregate(total=Sum("guest_count"))["total"] or 0
+        occupied_slots = room_occupancy(room)
     capacity_based = room.accommodation.type in CAPACITY_BASED_ROOM_TYPES
     has_active_reservation = occupied_slots > 0
     status = room.status
@@ -311,7 +321,7 @@ def room_data(room, occupied_slots=None):
 def recompute_room_status(room):
     if room.status == "maintenance":
         return room.status
-    occupied = sum(Booking.objects.filter(room=room, status="approved").values_list("guest_count", flat=True))
+    occupied = room_occupancy(room)
     if room.accommodation.type in CAPACITY_BASED_ROOM_TYPES:
         room.status = "occupied" if occupied >= room.max_occupants else "available"
     else:
@@ -321,6 +331,7 @@ def recompute_room_status(room):
 
 
 def booking_request_data(item):
+    extension = item.extensions.order_by("-id").first()
     return {
         "id": item.id,
         "accommodation_id": item.accommodation_id,
@@ -336,16 +347,38 @@ def booking_request_data(item):
         "created_at": item.created_at.isoformat(),
         "note": item.note,
         "status": item.status,
+        "payment_state": payment_state(item),
+        "payment_deadline": payment_deadline(item).isoformat(),
+        "approved_at": item.approved_at.isoformat() if item.approved_at else None,
+        "confirmed_at": item.confirmed_at.isoformat() if item.confirmed_at else None,
+        "activated_at": item.activated_at.isoformat() if item.activated_at else None,
+        "expired_at": item.expired_at.isoformat() if item.expired_at else None,
+        "checked_out_at": item.checked_out_at.isoformat() if item.checked_out_at else None,
+        "checkout_confirmed_by": (
+            item.checkout_confirmed_by.name if item.checkout_confirmed_by_id else None
+        ),
+        "extension": (
+            {
+                "id": extension.id,
+                "requested_months": extension.requested_months,
+                "previous_rental_end": extension.previous_rental_end.isoformat(),
+                "requested_end": extension.requested_end.isoformat(),
+                "amount_due": str(extension.amount_due),
+                "status": extension.status,
+            }
+            if extension
+            else None
+        ),
         "guest_count": item.guest_count,
         "space_capacity": item.room.max_occupants if item.room_id else item.accommodation.max_occupants,
-        "occupied_slots": sum(Booking.objects.filter(room=item.room, status="approved").values_list("guest_count", flat=True)) if item.room_id else item.guest_count if item.status == "approved" else 0,
+        "occupied_slots": room_occupancy(item.room) if item.room_id else item.guest_count if item.status in RESERVED_BOOKING_STATUSES else 0,
         "monthly_rent_snapshot": item.monthly_rent_snapshot,
         "rental_period": item.rental_period,
         "rental_duration": item.rental_duration,
         "rental_end": item.rental_end.isoformat() if item.rental_end else None,
         "rental_unit_price_snapshot": str(item.rental_unit_price_snapshot),
         "rental_total_amount": str(item.rental_total_amount),
-        "payment_due_date": (item.move_in - timedelta(days=1)).isoformat(),
+        "payment_due_date": payment_deadline(item).isoformat(),
         "currency": item.currency,
     }
 
@@ -377,11 +410,11 @@ def property_image_data(image):
 
 def accommodation_data(accommodation, include_rooms=False, preference=None):
     rooms = list(accommodation.rooms.all())
-    occupancy_by_room = dict(Booking.objects.filter(room__in=rooms, status="approved")
+    occupancy_by_room = dict(Booking.objects.filter(room__in=rooms, status__in=RESERVED_BOOKING_STATUSES)
         .values_list("room_id").annotate(total=Sum("guest_count")).values_list("room_id", "total")) if rooms else {}
     room_rows = [room_data(room, occupancy_by_room.get(room.id, 0)) for room in rooms]
     house_reserved = accommodation.type == "House" and Booking.objects.filter(
-        accommodation=accommodation, room__isnull=True, status="approved"
+        accommodation=accommodation, room__isnull=True, status__in=RESERVED_BOOKING_STATUSES
     ).exists()
     images = list(accommodation.images.all())
     cover = next((item for item in images if item.is_cover), images[0] if images else None)

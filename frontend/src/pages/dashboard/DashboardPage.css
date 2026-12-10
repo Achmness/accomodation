@@ -493,6 +493,7 @@ form.inline select {
 
 .status-paid,
 .status-approved,
+.status-confirmed,
 .status-active,
 .status-available,
 .status-answered {
@@ -502,6 +503,9 @@ form.inline select {
 }
 
 .status-pending,
+.status-awaiting_payment,
+.status-processing,
+.status-due,
 .status-maintenance,
 .status-new,
 .status-suspended {
@@ -515,12 +519,20 @@ form.inline select {
 .status-declined,
 .status-cancelled,
 .status-expired,
+.status-expired_unpaid,
+.status-unpaid,
 .status-inactive,
 .status-rejected,
 .status-deactivated {
   border-color: var(--color-danger-border);
   background: var(--color-danger-bg);
   color: var(--color-danger);
+}
+
+.status-extension {
+  border-color: var(--color-border);
+  background: var(--color-beige);
+  color: var(--color-primary);
 }
 
 .status-occupied,

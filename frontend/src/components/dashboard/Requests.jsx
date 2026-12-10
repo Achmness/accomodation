@@ -5,10 +5,13 @@ import StatusBadge from "./StatusBadge.jsx";
 const BOOKING_TABS = [
   ["all", "All requests"],
   ["pending", "Pending"],
-  ["approved", "Approved"],
-  ["declined", "Rejected"],
-  ["cancelled", "Cancelled"],
+  ["awaiting_payment", "Awaiting payment"],
+  ["confirmed", "Confirmed"],
+  ["active", "Active"],
+  ["expired", "Expired"],
+  ["declined", "Declined"],
   ["completed", "Completed"],
+  ["cancelled", "Cancelled"],
   ["terminated", "Terminated"],
 ];
 
@@ -20,16 +23,35 @@ const INQUIRY_TABS = [
 
 const money = (value) => `₱${Number(value || 0).toLocaleString()}`;
 const dateOnly = (value) => (value ? String(value).slice(0, 10) : "—");
+const paymentDeadlineFor = (item) =>
+  item.extension && item.extension.status === "approved"
+    ? item.extension.previous_rental_end
+    : item.payment_deadline;
 
-function Requests({ dashboard, onChange, busy, user }) {
+const matchesTab = (item, key) => {
+  if (key === "all") return true;
+  if (key === "confirmed") return ["confirmed", "approved"].includes(item.status);
+  return item.status === key;
+};
+
+function Requests({
+  dashboard,
+  onChange,
+  onReviewExtension,
+  onConfirmCheckout,
+  busy,
+  user,
+}) {
   const readOnly = user?.role === "admin";
-  const userCanDecide = user?.role === "owner" || user?.role === "admin";
+  const canDecide = user?.role === "owner" || user?.role === "staff";
   const bookings = dashboard.booking_requests || [];
+  const extensions = dashboard.extensions || [];
   const inquiries = dashboard.inquiries || [];
   const [tab, setTab] = useState("all");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("newest");
   const [inquiryTab, setInquiryTab] = useState("all");
+  const [extensionTab, setExtensionTab] = useState("pending");
   const [detail, setDetail] = useState(null);
 
   useEffect(() => {
@@ -42,22 +64,18 @@ function Requests({ dashboard, onChange, busy, user }) {
   }, [detail]);
 
   const counts = useMemo(
-    () => ({
-      all: bookings.length,
-      pending: bookings.filter((item) => item.status === "pending").length,
-      approved: bookings.filter((item) => item.status === "approved").length,
-      declined: bookings.filter((item) => item.status === "declined").length,
-      cancelled: bookings.filter((item) => item.status === "cancelled").length,
-      completed: bookings.filter((item) => item.status === "completed").length,
-      terminated: bookings.filter((item) => item.status === "terminated").length,
-    }),
+    () =>
+      BOOKING_TABS.reduce((accumulator, [key]) => {
+        accumulator[key] = bookings.filter((item) => matchesTab(item, key)).length;
+        return accumulator;
+      }, {}),
     [bookings],
   );
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const rows = bookings.filter((item) => {
-      if (tab !== "all" && item.status !== tab) return false;
+      if (!matchesTab(item, tab)) return false;
       if (!needle) return true;
       return [item.seeker, item.email, item.accommodation, item.room_type, item.note]
         .filter(Boolean)
@@ -69,6 +87,15 @@ function Requests({ dashboard, onChange, busy, user }) {
       return sort === "oldest" ? left - right : right - left;
     });
   }, [bookings, query, sort, tab]);
+
+  const pendingExtensions = extensions.filter((item) => item.status === "pending");
+  const filteredExtensions = useMemo(
+    () =>
+      extensions
+        .filter((item) => extensionTab === "all" || item.status === extensionTab)
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()),
+    [extensions, extensionTab],
+  );
 
   const inquiryCounts = useMemo(
     () => ({
@@ -90,23 +117,59 @@ function Requests({ dashboard, onChange, busy, user }) {
     });
   }, [inquiries, inquiryTab, query]);
 
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+  const awaitingCheckout = (item) =>
+    ["approved", "confirmed", "active"].includes(item.status) &&
+    item.payment_state === "paid" &&
+    item.rental_end &&
+    item.rental_end <= today;
+
   const decide = async (status) => {
     if (!detail) return;
-    const labels = { approved: "Approve", declined: "Reject", cancelled: "Cancel", completed: "Complete", terminated: "Terminate" };
+    const labels = {
+      awaiting_payment: "Approve",
+      declined: "Decline",
+      cancelled: "Cancel",
+      completed: "Complete",
+      terminated: "Terminate",
+    };
     const message =
-      status === "approved"
-        ? `Approve ${detail.seeker}'s request for ${detail.accommodation}? This reserves the selected space and checks its current capacity.`
+      status === "awaiting_payment"
+        ? `Approve ${detail.seeker}'s request for ${detail.accommodation}? This reserves the selected space, sets the payment deadline to the move-in date, and asks the seeker to pay the full amount.`
         : status === "declined"
-          ? `Reject ${detail.seeker}'s request for ${detail.accommodation}?`
+          ? `Decline ${detail.seeker}'s request for ${detail.accommodation}? The seeker will be notified and nothing is charged.`
           : status === "cancelled"
             ? `Cancel ${detail.seeker}'s booking request? Paid bookings must use the termination workflow so payment history remains intact.`
             : status === "completed"
-              ? `Mark ${detail.seeker}'s stay as completed? This releases the space for new bookings.`
+              ? `Mark ${detail.seeker}'s stay as completed? This confirms checkout and releases the space for new bookings.`
               : `Terminate ${detail.seeker}'s booking? This releases the space and preserves payment history.`;
     if (!window.confirm(message)) return;
     const ok = await onChange("booking", detail.id, status);
     if (ok) setDetail(null);
-    else window.alert(labels[status] + " failed. Check the notice above.");
+    else window.alert(`${labels[status] || "Update"} failed. Check the notice above.`);
+  };
+
+  const reviewExtension = async (extension, decision) => {
+    const approved = decision === "approved";
+    const message = approved
+      ? `Approve ${extension.seeker}'s ${extension.requested_months}-month extension at ${extension.accommodation}? The rental end moves to ${dateOnly(extension.requested_end)} and a payment is created, due by ${dateOnly(extension.previous_rental_end)}.`
+      : `Decline ${extension.seeker}'s extension request at ${extension.accommodation}? The rental end stays ${dateOnly(extension.previous_rental_end)}.`;
+    if (!window.confirm(message)) return;
+    const ok = await onReviewExtension(extension.id, decision);
+    if (!ok) window.alert("Extension decision failed. Check the notice above.");
+  };
+
+  const checkout = async (item) => {
+    if (
+      !window.confirm(
+        `Confirm checkout for ${item.seeker} at ${item.accommodation}? This marks the rental completed and releases the space.`,
+      )
+    ) {
+      return;
+    }
+    const ok = await onConfirmCheckout(item.id);
+    if (ok) setDetail(null);
+    else window.alert("Checkout confirmation failed. Check the notice above.");
   };
 
   return (
@@ -118,7 +181,7 @@ function Requests({ dashboard, onChange, busy, user }) {
             <p className="muted">
               {readOnly
                 ? "Platform oversight of booking and stay requests across all listings. Property owners and staff act on these requests."
-                : "Review applications, approve a room, or reject requests that cannot be accommodated."}
+                : "Review applications, approve a room, or decline requests that cannot be accommodated."}
             </p>
           </div>
           <div className="req-toolbar">
@@ -165,11 +228,23 @@ function Requests({ dashboard, onChange, busy, user }) {
                   <div className="req-card-title">
                     <strong>{item.seeker}</strong>
                     <StatusBadge status={item.status} />
+                    {["awaiting_payment", "confirmed", "active", "expired"].includes(item.status) && (
+                      <StatusBadge status={item.payment_state} />
+                    )}
+                    {item.extension && (
+                      <StatusBadge
+                        status="extension"
+                        label={`Extension ${item.extension.status}`}
+                      />
+                    )}
                   </div>
                   <p className="req-card-property">
                     {item.accommodation}
                     <span aria-hidden="true"> · </span>
                     {item.room_type}
+                    {awaitingCheckout(item) && (
+                      <span className="req-checkout-flag"> · Awaiting checkout</span>
+                    )}
                   </p>
                   <dl className="req-facts">
                     <div>
@@ -177,8 +252,12 @@ function Requests({ dashboard, onChange, busy, user }) {
                       <dd>{dateOnly(item.move_in)}</dd>
                     </div>
                     <div>
-                      <dt>Requested</dt>
-                      <dd>{dateOnly(item.created_at)}</dd>
+                      <dt>Rental ends</dt>
+                      <dd>{item.rental_end ? dateOnly(item.rental_end) : "Set on approval"}</dd>
+                    </div>
+                    <div>
+                      <dt>Payment deadline</dt>
+                      <dd>{dateOnly(paymentDeadlineFor(item))}</dd>
                     </div>
                     <div>
                       <dt>Rental</dt>
@@ -233,6 +312,122 @@ function Requests({ dashboard, onChange, busy, user }) {
           </div>
         )}
       </section>
+
+      {extensions.length > 0 && (
+        <section className="panel req-panel req-extensions">
+          <div className="req-panel-head">
+            <div>
+              <h2 className="h-sm">Extension requests</h2>
+              <p className="muted">
+                {readOnly
+                  ? "Platform oversight of rental extension requests across all listings."
+                  : "Approve or decline rental extensions. Approving moves the rental end and creates a payment due by the current rental end date."}
+              </p>
+            </div>
+            <div className="req-tabs" role="tablist" aria-label="Extension status">
+              {[
+                ["pending", "Pending"],
+                ["all", "All"],
+                ["approved", "Approved"],
+                ["paid", "Paid"],
+                ["declined", "Declined"],
+              ].map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={extensionTab === key}
+                  className={extensionTab === key ? "is-active" : ""}
+                  onClick={() => setExtensionTab(key)}
+                >
+                  {label}
+                  <em>
+                    {key === "all"
+                      ? extensions.length
+                      : key === "pending"
+                        ? pendingExtensions.length
+                        : extensions.filter((item) => item.status === key).length}
+                  </em>
+                </button>
+              ))}
+            </div>
+          </div>
+          {filteredExtensions.length ? (
+            <div className="req-list">
+              {filteredExtensions.map((extension) => (
+                <article className="req-card extension-card" key={`x-${extension.id}`}>
+                  <div className="req-card-main">
+                    <div className="req-card-title">
+                      <strong>{extension.seeker}</strong>
+                      <StatusBadge status={extension.status} />
+                    </div>
+                    <p className="req-card-property">
+                      {extension.accommodation}
+                      {extension.room ? (
+                        <>
+                          <span aria-hidden="true"> · </span>
+                          {extension.room}
+                        </>
+                      ) : null}
+                    </p>
+                    <dl className="req-facts">
+                      <div>
+                        <dt>Requested</dt>
+                        <dd>{extension.requested_months} month{extension.requested_months === 1 ? "" : "s"}</dd>
+                      </div>
+                      <div>
+                        <dt>Current end</dt>
+                        <dd>{dateOnly(extension.previous_rental_end)}</dd>
+                      </div>
+                      <div>
+                        <dt>New end</dt>
+                        <dd>{dateOnly(extension.requested_end)}</dd>
+                      </div>
+                      <div>
+                        <dt>Amount due</dt>
+                        <dd>{money(extension.amount_due)}</dd>
+                      </div>
+                    </dl>
+                    {extension.note && <p className="inquiry-message">{extension.note}</p>}
+                  </div>
+                  <div className="req-card-actions">
+                    {extension.status === "pending" && !readOnly && canDecide ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-sand btn-sm"
+                          disabled={busy}
+                          onClick={() => reviewExtension(extension, "approved")}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-line btn-sm"
+                          disabled={busy}
+                          onClick={() => reviewExtension(extension, "declined")}
+                        >
+                          Decline
+                        </button>
+                      </>
+                    ) : (
+                      <span className="muted">
+                        {extension.status === "pending" ? "Awaiting review" : "Reviewed"}
+                      </span>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="empty">
+              {extensions.length
+                ? "No extension requests match this filter."
+                : "No extension requests yet."}
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="panel req-panel req-inquiries">
         <div className="req-panel-head">
@@ -338,6 +533,9 @@ function Requests({ dashboard, onChange, busy, user }) {
             <div className="dash-modal-body">
               <div className="req-detail-status">
                 <StatusBadge status={detail.status} />
+                {["awaiting_payment", "confirmed", "active", "expired"].includes(detail.status) && (
+                  <StatusBadge status={detail.payment_state} />
+                )}
                 <small>Requested {dateOnly(detail.created_at)}</small>
               </div>
               <dl className="req-detail-grid">
@@ -389,9 +587,44 @@ function Requests({ dashboard, onChange, busy, user }) {
                   <dd>{money(detail.rental_total_amount)}</dd>
                 </div>
                 <div>
-                  <dt>Payment due</dt>
-                  <dd>{dateOnly(detail.payment_due_date)} · before move-in</dd>
+                  <dt>Payment deadline</dt>
+                  <dd>{dateOnly(paymentDeadlineFor(detail))} · pay through this date</dd>
                 </div>
+                <div>
+                  <dt>Payment status</dt>
+                  <dd><StatusBadge status={detail.payment_state} /></dd>
+                </div>
+                {detail.approved_at && (
+                  <div><dt>Approved</dt><dd>{dateOnly(detail.approved_at)}</dd></div>
+                )}
+                {detail.confirmed_at && (
+                  <div><dt>Payment confirmed</dt><dd>{dateOnly(detail.confirmed_at)}</dd></div>
+                )}
+                {detail.activated_at && (
+                  <div><dt>Activated</dt><dd>{dateOnly(detail.activated_at)}</dd></div>
+                )}
+                {detail.expired_at && (
+                  <div><dt>Expired</dt><dd>{dateOnly(detail.expired_at)}</dd></div>
+                )}
+                {detail.checked_out_at && (
+                  <div>
+                    <dt>Checkout</dt>
+                    <dd>
+                      {dateOnly(detail.checked_out_at)}
+                      {detail.checkout_confirmed_by ? ` · ${detail.checkout_confirmed_by}` : ""}
+                    </dd>
+                  </div>
+                )}
+                {detail.extension && (
+                  <div>
+                    <dt>Extension</dt>
+                    <dd>
+                      {detail.extension.requested_months} month
+                      {detail.extension.requested_months === 1 ? "" : "s"} ·{" "}
+                      {detail.extension.status} (ends {dateOnly(detail.extension.requested_end)})
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt>Request date</dt>
                   <dd>{dateOnly(detail.created_at)}</dd>
@@ -418,13 +651,13 @@ function Requests({ dashboard, onChange, busy, user }) {
                 >
                   Contact seeker
                 </a>
-                {!readOnly && detail.status === "pending" && (
+                {!readOnly && detail.status === "pending" && canDecide && (
                   <>
                     <button
                       type="button"
                       className="btn btn-sand btn-sm"
                       disabled={busy}
-                      onClick={() => decide("approved")}
+                      onClick={() => decide("awaiting_payment")}
                     >
                       {busy ? "Saving…" : "Approve request"}
                     </button>
@@ -434,7 +667,7 @@ function Requests({ dashboard, onChange, busy, user }) {
                       disabled={busy}
                       onClick={() => decide("declined")}
                     >
-                      Reject request
+                      Decline request
                     </button>
                     <button
                       type="button"
@@ -446,11 +679,40 @@ function Requests({ dashboard, onChange, busy, user }) {
                     </button>
                   </>
                 )}
-                {!readOnly && detail.status === "approved" && userCanDecide && <>
-                  <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => decide("cancelled")}>Cancel booking</button>
-                  <button type="button" className="btn btn-sand btn-sm" disabled={busy} onClick={() => decide("completed")}>Mark completed</button>
-                  <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => decide("terminated")}>Terminate booking</button>
-                </>}
+                {!readOnly &&
+                  canDecide &&
+                  ["approved", "awaiting_payment", "confirmed", "active"].includes(detail.status) && (
+                    <>
+                      {awaitingCheckout(detail) && (
+                        <button
+                          type="button"
+                          className="btn btn-sand btn-sm"
+                          disabled={busy}
+                          onClick={() => checkout(detail)}
+                        >
+                          Confirm checkout
+                        </button>
+                      )}
+                      {detail.payment_state === "unpaid" && (
+                        <button
+                          type="button"
+                          className="btn btn-line btn-sm"
+                          disabled={busy}
+                          onClick={() => decide("cancelled")}
+                        >
+                          Cancel booking
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={busy}
+                        onClick={() => decide("terminated")}
+                      >
+                        Terminate booking
+                      </button>
+                    </>
+                  )}
               </div>
             </div>
           </article>

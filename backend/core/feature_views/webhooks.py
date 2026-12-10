@@ -5,8 +5,6 @@ from .common import (
 from .payments import _xendit_request, _xendit_session_matches, _xendit_payment_matches
 
 @api_view(["POST"])
-
-
 def maya_webhook(request):
     if request.method != "POST":
         return JsonResponse({"error": "POST required."}, status=405)
@@ -78,9 +76,12 @@ def maya_webhook(request):
         if amount != payment.amount:
             return reject_event("Payment amount mismatch.")
 
-        if payment.status == "pending":
+        if payment.status in ("pending", "expired"):
             if provider_status == "PAYMENT_SUCCESS":
-                mark_payment_paid(payment, provider_payment_id=provider_id)
+                try:
+                    mark_payment_paid(payment, provider_payment_id=provider_id)
+                except ValueError as exc:
+                    return reject_event(str(exc))
             else:
                 payment.maya_payment_id = provider_id
                 payment.status = {
@@ -97,7 +98,6 @@ def maya_webhook(request):
     return JsonResponse({"ok": True})
 
 
-@csrf_exempt
 @csrf_exempt
 def xendit_webhook(request):
     """Verify Xendit callback token and reconcile Payment Session events."""
@@ -192,8 +192,11 @@ def xendit_webhook(request):
                 return reject_event("Underlying payment is not successful or did not match the booking payment.")
             if payment.xendit_payment_id and payment.xendit_payment_id != provider_id:
                 return reject_event("Xendit payment ID mismatch.")
-            if payment.status == "pending":
-                mark_payment_paid(payment, provider_payment_id=provider_id)
+            if payment.status in ("pending", "expired"):
+                try:
+                    mark_payment_paid(payment, provider_payment_id=provider_id)
+                except ValueError as exc:
+                    return reject_event(str(exc))
         event_row.processing_status = "processed"
         event_row.processed_at = timezone.now()
         event_row.error_message = ""

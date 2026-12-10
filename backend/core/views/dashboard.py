@@ -1,11 +1,20 @@
 from .common import *
-from ..rental import cancel_unpaid_post_move_in_bookings
+from ..rental import cancel_unpaid_post_move_in_bookings, create_move_in_payment, create_extension_payment
+from ..lifecycle import (
+    extension_available,
+    notify_seeker,
+    notify_team,
+    process_rental_lifecycle,
+    release_capacity,
+    room_occupancy,
+)
+from ..models import BookingExtension, Notification, Payment
 
 def dashboard_home(request):
     if not can_manage_dashboard(request.user):
         return error("Sign in with a property-team account to continue.", 401)
     if request.user.role != "admin":
-        cancel_unpaid_post_move_in_bookings()
+        process_rental_lifecycle()
     accommodations = scoped_accommodations(request.user)
     data = {
         "user": user_data(request.user),
@@ -33,16 +42,49 @@ def dashboard_home(request):
         ids = list(accommodations.values_list("id", flat=True))
         bookings = Booking.objects.filter(accommodation_id__in=ids)
         inquiries = Inquiry.objects.filter(accommodation_id__in=ids)
+        extensions = BookingExtension.objects.filter(
+            booking__accommodation_id__in=ids
+        ).select_related("booking__seeker", "booking__accommodation", "booking__room")
         data.update({
             "pending_bookings": bookings.filter(status="pending").count(),
+            "pending_extensions": extensions.filter(status="pending").count(),
             "new_inquiries": inquiries.filter(status="new").count(),
             "booking_requests": [
                 booking_request_data(item)
                 for item in bookings.select_related("accommodation", "seeker", "room")
             ],
+            "extensions": [
+                {
+                    "id": row.id,
+                    "booking_id": row.booking_id,
+                    "seeker": row.booking.seeker.name,
+                    "accommodation": row.booking.accommodation.name,
+                    "room": row.booking.room.label if row.booking.room_id else None,
+                    "requested_months": row.requested_months,
+                    "previous_rental_end": row.previous_rental_end.isoformat(),
+                    "requested_end": row.requested_end.isoformat(),
+                    "amount_due": str(row.amount_due),
+                    "status": row.status,
+                    "note": row.note,
+                    "created_at": row.created_at.isoformat(),
+                }
+                for row in extensions
+            ],
             "inquiries": [
                 inquiry_data(item)
                 for item in inquiries.select_related("accommodation")
+            ],
+            "notifications": [
+                {
+                    "id": row.id,
+                    "kind": row.kind,
+                    "title": row.title,
+                    "message": row.message,
+                    "booking_id": row.booking_id,
+                    "property_id": row.property_id,
+                    "created_at": row.created_at.isoformat(),
+                }
+                for row in Notification.objects.filter(user=request.user)[:50]
             ],
         })
     return JsonResponse(data)
@@ -104,7 +146,7 @@ def manage_accommodation(request, aid):
         if not perms["manage"]:
             return error("You do not have permission to delete this accommodation.", 403)
         active_occupants = Booking.objects.filter(
-            accommodation=accommodation, status="approved"
+            accommodation=accommodation, status__in=Booking.RESERVED_STATUSES
         ).exists()
         if active_occupants:
             return error(
@@ -136,7 +178,7 @@ def manage_accommodation(request, aid):
     if "type" in fields and fields["type"] != accommodation.type and (accommodation.rooms.exists() or accommodation.bookings.exists()):
         return error("Accommodation type cannot be changed after rooms or booking records exist. Create a new listing to avoid changing booking meaning.", 409)
     if "max_occupants" in fields:
-        occupied = sum(Booking.objects.filter(accommodation=accommodation, room__isnull=True, status="approved").values_list("guest_count", flat=True))
+        occupied = sum(Booking.objects.filter(accommodation=accommodation, room__isnull=True, status__in=Booking.RESERVED_STATUSES).values_list("guest_count", flat=True))
         if fields["max_occupants"] < occupied:
             return error(f"House capacity cannot be reduced below {occupied} currently reserved occupant(s).", 409)
     if any(key in fields for key in ("city", "lat", "lng")):
@@ -352,7 +394,7 @@ def manage_rooms(request, aid):
             return error("You do not have permission to delete rooms.", 403)
         with transaction.atomic():
             room = Room.objects.select_for_update().get(pk=room.pk)
-            if Booking.objects.filter(room=room, status__in=("pending", "approved")).exists():
+            if Booking.objects.filter(room=room, status__in=("pending",) + Booking.RESERVED_STATUSES).exists():
                 return error("This room or unit has a pending or active booking and cannot be deleted. Resolve the request first.", 409)
             room.delete()
         return JsonResponse({"ok": True})
@@ -392,7 +434,7 @@ def manage_rooms(request, aid):
     with transaction.atomic():
         room = Room.objects.select_for_update().get(pk=room.pk)
         requested_capacity = updates.get("max_occupants", room.max_occupants)
-        reserved_occupants = sum(Booking.objects.filter(room=room, status="approved").filter(
+        reserved_occupants = sum(Booking.objects.filter(room=room, status__in=Booking.RESERVED_STATUSES).filter(
             Q(rental_end__isnull=True) | Q(rental_end__gte=timezone.localdate())
         ).values_list("guest_count", flat=True))
         if requested_capacity < reserved_occupants:
@@ -500,16 +542,48 @@ def manage_requests(request):
         return error("Booking requests are managed by property owners and staff.", 403)
     ids = scoped_accommodations(request.user).values_list("id", flat=True)
     if request.method == "GET":
+        process_rental_lifecycle()
         bookings = Booking.objects.filter(accommodation_id__in=ids).select_related(
-            "accommodation", "seeker", "room"
+            "accommodation", "seeker", "room", "checkout_confirmed_by"
         )
         inquiries = Inquiry.objects.filter(accommodation_id__in=ids).select_related("accommodation")
+        extensions = BookingExtension.objects.filter(
+            booking__accommodation_id__in=ids
+        ).select_related("booking__seeker", "booking__accommodation", "requested_by")
         return JsonResponse({
             "bookings": [booking_request_data(item) for item in bookings],
             "inquiries": [inquiry_data(item) for item in inquiries],
+            "extensions": [
+                {
+                    "id": row.id,
+                    "booking_id": row.booking_id,
+                    "seeker": row.booking.seeker.name,
+                    "accommodation": row.booking.accommodation.name,
+                    "room": row.booking.room.label if row.booking.room_id else None,
+                    "requested_months": row.requested_months,
+                    "previous_rental_end": row.previous_rental_end.isoformat(),
+                    "requested_end": row.requested_end.isoformat(),
+                    "amount_due": str(row.amount_due),
+                    "status": row.status,
+                    "note": row.note,
+                    "created_at": row.created_at.isoformat(),
+                }
+                for row in extensions
+            ],
             "status_counts": {
                 status: bookings.filter(status=status).count()
-                for status in ("pending", "approved", "declined", "cancelled", "completed", "terminated")
+                for status in (
+                    "pending",
+                    "awaiting_payment",
+                    "confirmed",
+                    "active",
+                    "expired",
+                    "declined",
+                    "completed",
+                    "approved",
+                    "cancelled",
+                    "terminated",
+                )
             },
             "new_inquiries": inquiries.filter(status="new").count(),
         })
@@ -518,40 +592,61 @@ def manage_requests(request):
         return error("Invalid JSON request.")
     if body.get("kind") == "booking":
         requested_status = body.get("status")
-        if request.user.role == "staff" or requested_status not in ("approved", "declined", "cancelled", "completed", "terminated"):
-            return error("You do not have permission to decide this booking.", 403)
+        aliases = {
+            "approve": "awaiting_payment",
+            "approved": "awaiting_payment",
+            "awaiting_payment": "awaiting_payment",
+            "decline": "declined",
+            "declined": "declined",
+            "cancel": "cancelled",
+            "cancelled": "cancelled",
+            "complete": "completed",
+            "completed": "completed",
+            "terminate": "terminated",
+            "terminated": "terminated",
+            "active": "active",
+        }
+        target = aliases.get(requested_status)
+        if not target:
+            return error("Choose approve, decline, cancel, complete, or terminate.", 400)
         with transaction.atomic():
-            booking = Booking.objects.select_for_update().filter(
-                pk=body.get("id"), accommodation_id__in=ids
-            ).first()
+            preview = (
+                Booking.objects.filter(pk=body.get("id"), accommodation_id__in=ids)
+                .values("id", "room_id", "accommodation_id")
+                .first()
+            )
+            if not preview:
+                return error("Booking not found.", 404)
+            # Lock the shared resource first. Concurrent approvals then
+            # serialise on the room/property before touching booking rows,
+            # which also avoids deadlocks when one approval auto-declines a
+            # competing pending request.
+            locked_room = None
+            locked_accommodation = None
+            if target == "awaiting_payment":
+                if preview["room_id"]:
+                    locked_room = Room.objects.select_for_update().filter(
+                        pk=preview["room_id"],
+                        accommodation_id=preview["accommodation_id"],
+                    ).first()
+                else:
+                    locked_accommodation = Accommodation.objects.select_for_update().filter(
+                        pk=preview["accommodation_id"]
+                    ).first()
+            booking = Booking.objects.select_for_update(of=("self",)).filter(
+                pk=preview["id"]
+            ).select_related("accommodation", "room", "seeker").first()
             if not booking:
                 return error("Booking not found.", 404)
-            if booking.status == "approved" and requested_status in ("cancelled", "completed", "terminated"):
-                if request.user.role == "staff":
-                    return error("Staff cannot change booking lifecycle status.", 403)
-                if requested_status == "cancelled" and booking.payments.exists():
-                    return error("This booking has payment records. Use the termination workflow so payment history remains intact.", 409)
-                if requested_status == "completed" and (not booking.rental_end or booking.rental_end > timezone.localdate()):
-                    return error("A booking cannot be completed before its rental period ends.", 409)
-                booking.status = requested_status
-                booking.save(update_fields=["status"])
+
+            if target == "awaiting_payment":
+                if booking.status != "pending":
+                    return error("Only pending requests can be approved.", 409)
                 if booking.room_id:
-                    room = Room.objects.select_for_update().get(pk=booking.room_id)
-                    recompute_room_status(room)
-                return JsonResponse({"ok": True, "status": booking.status})
-            if booking.status != "pending":
-                return error("This booking has already been reviewed or closed.", 409)
-            if requested_status not in ("approved", "declined", "cancelled"):
-                return error("Pending requests can only be approved, rejected, or cancelled.", 400)
-            if requested_status == "approved":
-                if booking.room_id:
-                    room = Room.objects.select_for_update().filter(
-                        pk=booking.room_id,
-                        accommodation_id=booking.accommodation_id,
-                    ).first()
+                    room = locked_room
                     if not room or room.status == "maintenance":
                         return error("This room is unavailable for booking.", 409)
-                    occupied = sum(Booking.objects.filter(room=room, status="approved").values_list("guest_count", flat=True))
+                    occupied = room_occupancy(room)
                     capacity_based = booking.accommodation.type in CAPACITY_BASED_ROOM_TYPES
                     if capacity_based:
                         if room.status == "occupied" and occupied < room.max_occupants:
@@ -561,29 +656,106 @@ def manage_requests(request):
                             return error(f"Insufficient capacity: only {remaining} {'slot' if remaining == 1 else 'slots'} remain.", 409)
                     elif occupied or room.status == "occupied" or booking.guest_count > room.max_occupants:
                         return error("This room or apartment unit is already reserved or lacks capacity.", 409)
-                    # Pending bookings do not reserve slots. Close competing
-                    # requests only when the approved booking fills the space.
                     slots_left = max(0, room.max_occupants - occupied - booking.guest_count)
                     if not capacity_based or slots_left == 0:
                         Booking.objects.filter(room_id=booking.room_id, status="pending").exclude(pk=booking.pk).update(status="declined")
                     room.status = "occupied" if (not capacity_based or slots_left == 0) else "available"
                     room.save(update_fields=["status"])
                 else:
-                    accommodation = Accommodation.objects.select_for_update().get(pk=booking.accommodation_id)
+                    accommodation = locked_accommodation
+                    if not accommodation:
+                        return error("This property is unavailable for booking.", 409)
                     if accommodation.type != "House" or booking.guest_count > accommodation.max_occupants:
                         return error("The house booking exceeds its capacity or is not bookable as a whole property.", 409)
-                    active = Booking.objects.filter(accommodation=accommodation, room__isnull=True, status="approved").exists()
+                    active = Booking.objects.filter(
+                        accommodation=accommodation,
+                        room__isnull=True,
+                        status__in=Booking.RESERVED_STATUSES,
+                    ).exists()
                     if active:
                         return error("This house is already reserved.", 409)
                     Booking.objects.filter(accommodation=accommodation, room__isnull=True, status="pending").exclude(pk=booking.pk).update(status="declined")
-                booking.status = "approved"
-                booking.save(update_fields=["status"])
+                booking.status = "awaiting_payment"
+                booking.approved_at = timezone.now()
+                booking.save(update_fields=["status", "approved_at"])
                 if booking.rental_total_amount > 0:
                     create_move_in_payment(booking)
-            else:
-                booking.status = requested_status
+                notify_seeker(
+                    booking,
+                    f"booking-approved:{booking.pk}",
+                    "Booking approved – payment required",
+                    f"Your booking for {booking.accommodation.name} was approved. "
+                    f"Pay the full amount of ₱{booking.rental_total_amount:,.2f} by "
+                    f"{booking.move_in:%b %d, %Y} to confirm your stay.",
+                    kind="booking",
+                )
+                notify_team(
+                    booking,
+                    f"booking-approved:{booking.pk}",
+                    "Booking approved",
+                    f"{booking.seeker.name}'s booking at {booking.accommodation.name} "
+                    "is now awaiting payment.",
+                    kind="booking",
+                )
+                return JsonResponse({"ok": True, "status": booking.status})
+
+            if target == "declined":
+                if booking.status != "pending":
+                    return error("This booking has already been reviewed or closed.", 409)
+                booking.status = "declined"
                 booking.save(update_fields=["status"])
-        return JsonResponse({"ok": True, "status": booking.status})
+                notify_seeker(
+                    booking,
+                    f"booking-declined:{booking.pk}",
+                    "Booking declined",
+                    f"The property team declined your booking request for "
+                    f"{booking.accommodation.name}.",
+                    kind="booking",
+                )
+                return JsonResponse({"ok": True, "status": booking.status})
+
+            if target in ("cancelled", "completed", "terminated", "active"):
+                if target == "active":
+                    return error("Bookings become active automatically once paid and the move-in date arrives.", 409)
+                if booking.status in ("pending", "awaiting_payment"):
+                    if target != "cancelled":
+                        return error("Pending requests can only be cancelled.", 409)
+                    booking.status = "cancelled"
+                    booking.save(update_fields=["status"])
+                    Payment.objects.filter(booking=booking, status="pending").update(status="expired")
+                    release_capacity(booking)
+                    notify_seeker(
+                        booking,
+                        f"booking-cancelled:{booking.pk}",
+                        "Booking cancelled",
+                        f"Your booking for {booking.accommodation.name} was cancelled.",
+                        kind="booking",
+                    )
+                    return JsonResponse({"ok": True, "status": booking.status})
+                if booking.status in Booking.RESERVED_STATUSES:
+                    if target == "cancelled" and booking.payments.exists():
+                        return error("This booking has payment records. Use the termination workflow so payment history remains intact.", 409)
+                    if target == "completed" and (not booking.rental_end or booking.rental_end > timezone.localdate()):
+                        return error("A booking cannot be completed before its rental period ends.", 409)
+                    booking.status = {"cancelled": "cancelled", "completed": "completed", "terminated": "terminated"}[target]
+                    if target == "completed":
+                        booking.checked_out_at = timezone.now()
+                        booking.checkout_confirmed_by = request.user
+                        booking.save(update_fields=["status", "checked_out_at", "checkout_confirmed_by"])
+                        notify_seeker(
+                            booking,
+                            f"checkout-confirmed:{booking.pk}",
+                            "Checkout confirmed",
+                            f"Your stay at {booking.accommodation.name} is now complete. "
+                            "Thank you for using Staybnb.",
+                            kind="checkout",
+                        )
+                    else:
+                        booking.save(update_fields=["status"])
+                    release_capacity(booking)
+                    return JsonResponse({"ok": True, "status": booking.status})
+                return error("This booking cannot be changed from its current status.", 409)
+        return error("This booking cannot be changed from its current status.", 409)
     if body.get("kind") == "inquiry":
         inquiry = Inquiry.objects.filter(pk=body.get("id"), accommodation_id__in=ids).first()
         if not inquiry:
@@ -592,6 +764,129 @@ def manage_requests(request):
         inquiry.save(update_fields=["status"])
         return JsonResponse({"ok": True})
     return error("Choose a booking or inquiry to update.")
+
+
+@require_http_methods(["GET", "POST"])
+def manage_booking_extensions(request):
+    if not request.user.is_authenticated:
+        return error("Sign in with a property-team account to continue.", 401)
+    if request.user.role not in ("owner", "staff"):
+        return error("Extensions are reviewed by property owners and staff.", 403)
+    ids = scoped_accommodations(request.user).values_list("id", flat=True)
+    if request.method == "GET":
+        rows = BookingExtension.objects.filter(
+            booking__accommodation_id__in=ids
+        ).select_related("booking__seeker", "booking__accommodation", "booking__room")
+        return JsonResponse({
+            "extensions": [
+                {
+                    "id": row.id,
+                    "booking_id": row.booking_id,
+                    "seeker": row.booking.seeker.name,
+                    "accommodation": row.booking.accommodation.name,
+                    "room": row.booking.room.label if row.booking.room_id else None,
+                    "requested_months": row.requested_months,
+                    "previous_rental_end": row.previous_rental_end.isoformat(),
+                    "requested_end": row.requested_end.isoformat(),
+                    "amount_due": str(row.amount_due),
+                    "status": row.status,
+                    "note": row.note,
+                    "created_at": row.created_at.isoformat(),
+                }
+                for row in rows
+            ]
+        })
+    body = json_body(request)
+    if body is None:
+        return error("Invalid JSON request.")
+    extension_id = body.get("id")
+    decision = body.get("status")
+    if decision in ("approve", "approved"):
+        decision = "approved"
+    if decision in ("decline", "declined"):
+        decision = "declined"
+    if decision not in ("approved", "declined"):
+        return error("Choose approve or decline.", 400)
+    with transaction.atomic():
+        extension = BookingExtension.objects.select_for_update().filter(
+            pk=extension_id, booking__accommodation_id__in=ids
+        ).select_related("booking__accommodation", "booking__seeker").first()
+        if not extension:
+            return error("Extension request not found.", 404)
+        if extension.status != "pending":
+            return error("This extension has already been reviewed.", 409)
+        booking = Booking.objects.select_for_update().get(pk=extension.booking_id)
+        extension.status = decision
+        extension.decided_by = request.user
+        extension.decided_at = timezone.now()
+        if decision == "approved":
+            booking.rental_end = extension.requested_end
+            booking.save(update_fields=["rental_end"])
+            create_extension_payment(extension)
+            notify_seeker(
+                booking,
+                f"extension-approved:{extension.pk}",
+                "Extension approved – payment required",
+                f"Your rental extension at {booking.accommodation.name} was approved "
+                f"until {extension.requested_end:%b %d, %Y}. Pay ₱{extension.amount_due:,.2f} "
+                f"by {extension.previous_rental_end:%b %d, %Y} to keep the space.",
+                kind="extension",
+            )
+        else:
+            notify_seeker(
+                booking,
+                f"extension-declined:{extension.pk}",
+                "Extension declined",
+                f"Your extension request for {booking.accommodation.name} was declined. "
+                f"Your rental still ends on {booking.rental_end:%b %d, %Y}.",
+                kind="extension",
+            )
+        extension.save(update_fields=("status", "decided_by", "decided_at"))
+    return JsonResponse({"ok": True, "status": extension.status})
+
+
+@require_http_methods(["POST"])
+def confirm_checkout(request, booking_id):
+    if not request.user.is_authenticated:
+        return error("Sign in with a property-team account to continue.", 401)
+    if request.user.role not in ("owner", "staff"):
+        return error("Checkout is confirmed by property owners and staff.", 403)
+    ids = scoped_accommodations(request.user).values_list("id", flat=True)
+    with transaction.atomic():
+        booking = Booking.objects.select_for_update(of=("self",)).filter(
+            pk=booking_id, accommodation_id__in=ids
+        ).select_related("accommodation", "seeker", "room").first()
+        if not booking:
+            return error("Booking not found.", 404)
+        if booking.status not in Booking.RESERVED_STATUSES:
+            return error("Only an occupied rental can be checked out.", 409)
+        if booking.rental_end and booking.rental_end > timezone.localdate():
+            return error("Checkout cannot be confirmed before the rental end date.", 409)
+        booking.status = "completed"
+        booking.checked_out_at = timezone.now()
+        booking.checkout_confirmed_by = request.user
+        booking.save(update_fields=("status", "checked_out_at", "checkout_confirmed_by"))
+        release_capacity(booking)
+        notify_seeker(
+            booking,
+            f"checkout-confirmed:{booking.pk}",
+            "Checkout confirmed",
+            f"Your stay at {booking.accommodation.name} is complete. "
+            "Thank you for using Staybnb.",
+            kind="checkout",
+        )
+        notify_team(
+            booking,
+            f"checkout-confirmed:{booking.pk}",
+            "Checkout confirmed",
+            f"{booking.seeker.name}'s room at {booking.accommodation.name} has been "
+            "released for new bookings.",
+            kind="checkout",
+        )
+    return JsonResponse({"ok": True, "status": booking.status})
+
+
+
 
 
 @require_http_methods(["GET", "POST", "PATCH"])

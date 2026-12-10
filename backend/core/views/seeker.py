@@ -1,5 +1,15 @@
 from .common import *
 from ..feature_views.reviews import booking_review_data
+from ..rental import add_months, booking_payment_status
+from ..lifecycle import (
+    extension_available,
+    notify_team,
+    payment_deadline,
+    payment_state,
+    process_rental_lifecycle,
+    room_occupancy,
+)
+from ..models import Notification, BookingExtension
 
 def accommodation_cover_url(accommodation):
     cover = accommodation.images.filter(is_cover=True).first() or accommodation.images.first()
@@ -13,9 +23,15 @@ def seeker_booking_data(item):
     )
     review = getattr(item, "review", None)
     can_review = bool(
-        item.status in ("approved", "completed")
+        item.status in ("approved", "completed", "active")
         and item.rental_end
         and item.rental_end < timezone.localdate()
+    )
+    extension = item.extensions.order_by("-id").first()
+    can_pay = (
+        item.status in ("awaiting_payment", "approved", "confirmed")
+        and payment_state(item) in ("unpaid", "failed")
+        and timezone.localdate() <= item.move_in
     )
     return {
         "id": item.id,
@@ -36,6 +52,34 @@ def seeker_booking_data(item):
         "move_in": item.move_in.isoformat(),
         "rental_end": item.rental_end.isoformat() if item.rental_end else None,
         "status": item.status,
+        "payment_status": booking_payment_status(item),
+        "payment_state": payment_state(item),
+        "payment_deadline": payment_deadline(item).isoformat(),
+        "can_pay": can_pay,
+        "can_request_extension": extension_available(item),
+        "extension": (
+            {
+                "id": extension.id,
+                "requested_months": extension.requested_months,
+                "previous_rental_end": extension.previous_rental_end.isoformat(),
+                "requested_end": extension.requested_end.isoformat(),
+                "amount_due": str(extension.amount_due),
+                "status": extension.status,
+                "note": extension.note,
+            }
+            if extension
+            else None
+        ),
+        "awaiting_checkout": bool(
+            item.status in ("approved", "confirmed", "active")
+            and item.rental_end
+            and item.rental_end < timezone.localdate()
+        ),
+        "approved_at": item.approved_at.isoformat() if item.approved_at else None,
+        "confirmed_at": item.confirmed_at.isoformat() if item.confirmed_at else None,
+        "activated_at": item.activated_at.isoformat() if item.activated_at else None,
+        "expired_at": item.expired_at.isoformat() if item.expired_at else None,
+        "checked_out_at": item.checked_out_at.isoformat() if item.checked_out_at else None,
         "note": item.note,
         "can_review": can_review,
         "review": booking_review_data(review),
@@ -53,9 +97,25 @@ BOOKING_NOTIFICATIONS = {
 }
 
 
-def seeker_notifications(bookings, inquiries):
+def seeker_notifications(bookings, inquiries, user=None):
     rows = []
+    if user is not None:
+        for row in Notification.objects.filter(user=user).select_related("booking"):
+            rows.append({
+                "id": f"notification-{row.id}",
+                "kind": row.kind,
+                "title": row.title,
+                "message": row.message,
+                "status": row.booking.status if row.booking_id else None,
+                "booking_id": row.booking_id,
+                "property_id": row.property_id,
+                "created_at": row.created_at.isoformat(),
+            })
+    # Legacy derived rows keep historical statuses visible without duplicating
+    # the persisted notifications created by the new lifecycle.
     for item in bookings:
+        if item.status not in ("approved", "cancelled", "terminated"):
+            continue
         title, message = BOOKING_NOTIFICATIONS.get(
             item.status,
             ("Booking update", "Your booking for {property} was updated."),
@@ -91,8 +151,11 @@ def seeker_dashboard(request):
         return error("Sign in to view your dashboard.", 401)
     if request.user.role != "seeker":
         return error("A seeker account is required for this dashboard.", 403)
+    process_rental_lifecycle()
     bookings = list(
-        Booking.objects.filter(seeker=request.user).select_related("accommodation", "room", "review")
+        Booking.objects.filter(seeker=request.user)
+        .select_related("accommodation", "room", "review")
+        .prefetch_related("extensions")
     )
     inquiries = list(
         Inquiry.objects.filter(seeker=request.user, status="answered").select_related("accommodation")
@@ -100,7 +163,7 @@ def seeker_dashboard(request):
     return JsonResponse({
         "user": user_data(request.user),
         "bookings": [seeker_booking_data(item) for item in bookings],
-        "notifications": seeker_notifications(bookings, inquiries),
+        "notifications": seeker_notifications(bookings, inquiries, user=request.user),
         "preferences": preference_data(seeker_preference_for(request.user)),
         "preference_options": preference_options(),
     })
@@ -248,5 +311,71 @@ def seeker_preferences(request):
         "ok": True,
         "preferences": preference_data(preference),
     })
+
+
+@require_http_methods(["POST"])
+def request_extension(request, booking_id):
+    if not request.user.is_authenticated:
+        return error("Sign in to request an extension.", 401)
+    if request.user.role != "seeker":
+        return error("A seeker account is required to request an extension.", 403)
+    process_rental_lifecycle()
+    body = json_body(request)
+    if body is None:
+        return error("Invalid JSON request.")
+    try:
+        months = int(body.get("months"))
+    except (TypeError, ValueError):
+        return error("Choose how many additional months you need.")
+    if not 1 <= months <= 24:
+        return error("Extensions must be between 1 and 24 months.")
+    with transaction.atomic():
+        booking = (
+            Booking.objects.select_for_update(of=("self",))
+            .select_related("accommodation", "seeker", "room")
+            .filter(pk=booking_id, seeker=request.user)
+            .first()
+        )
+        if not booking:
+            return error("Booking not found.", 404)
+        if booking.status not in ("approved", "confirmed", "active"):
+            return error("Only an active or confirmed rental can be extended.", 409)
+        if not booking.rental_end:
+            return error("This rental has no end date to extend.", 409)
+        if extension_available(booking) is False:
+            return error("An extension is already pending or this rental can no longer be extended.", 409)
+        previous_end = booking.rental_end
+        requested_end = add_months(previous_end, months)
+        amount = Decimal(booking.monthly_rent_snapshot) * months
+        if amount <= 0:
+            return error("This rental has no amount configured for an extension.", 409)
+        extension = BookingExtension.objects.create(
+            booking=booking,
+            requested_months=months,
+            previous_rental_end=previous_end,
+            requested_end=requested_end,
+            amount_due=amount,
+            note=str(body.get("note", "")).strip()[:500],
+            requested_by=request.user,
+        )
+        notify_team(
+            booking,
+            f"extension-requested:{extension.pk}",
+            "Extension requested",
+            f"{request.user.name} requested a {months}-month extension for "
+            f"{booking.accommodation.name}, until {requested_end:%b %d, %Y}.",
+            kind="extension",
+        )
+    return JsonResponse({
+        "ok": True,
+        "extension": {
+            "id": extension.id,
+            "requested_months": extension.requested_months,
+            "previous_rental_end": extension.previous_rental_end.isoformat(),
+            "requested_end": extension.requested_end.isoformat(),
+            "amount_due": str(extension.amount_due),
+            "status": extension.status,
+        },
+    }, status=201)
 
 

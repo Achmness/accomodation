@@ -5,8 +5,9 @@ import StatusBadge from "./StatusBadge.jsx";
 const TABS = [
   ["all", "All transactions"],
   ["paid", "Paid"],
-  ["pending", "Pending"],
+  ["pending", "Processing"],
   ["overdue", "Overdue"],
+  ["expired", "Expired"],
   ["failed", "Failed"],
   ["refunded", "Refunded"],
 ];
@@ -94,6 +95,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy, readOnly = false 
       if (tab === "paid" && payment.status !== "paid") return false;
       if (tab === "pending" && payment.status !== "pending") return false;
       if (tab === "failed" && payment.status !== "failed") return false;
+      if (tab === "expired" && payment.status !== "expired") return false;
       if (tab === "refunded" && payment.status !== "refunded") return false;
       if (tab === "overdue" && (payment.due_status !== "overdue" || payment.status === "paid")) {
         return false;
@@ -299,6 +301,10 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy, readOnly = false 
                           {payment.due_status === "overdue" && payment.status !== "paid" && (
                             <StatusBadge status="overdue" />
                           )}
+                          {payment.is_extension && <StatusBadge status="extension" />}
+                          {payment.needs_reconciliation && (
+                            <StatusBadge status="pending" label="Reconcile" />
+                          )}
                         </div>
                       </td>
                       <td>
@@ -386,7 +392,8 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy, readOnly = false 
           <div>
             <h2 className="h-sm">Overdue balances</h2>
             <p className="muted">
-              Past-due unpaid schedules. An overdue balance does not change the booking or room status.
+              Past-due unpaid schedules. When a move-in deadline passes unpaid, the booking expires
+              and the reserved space is released automatically.
             </p>
           </div>
         </div>
@@ -493,7 +500,12 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy, readOnly = false 
                 {detail.due_status === "overdue" && detail.status !== "paid" && (
                   <StatusBadge status="overdue" />
                 )}
-                <small>Full rent · before move-in</small>
+                {detail.is_extension && <StatusBadge status="extension" />}
+                <small>
+                  {detail.is_extension
+                    ? "Extension rent · due at current rental end"
+                    : "Move-in rent · due by move-in date"}
+                </small>
               </div>
               <dl className="req-detail-grid">
                 <div>
@@ -520,7 +532,7 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy, readOnly = false 
                 </div>
                 <div>
                   <dt>Payment</dt>
-                  <dd>Full rent before move-in</dd>
+                  <dd>{detail.is_extension ? "Extension rent" : "Full move-in rent"}</dd>
                 </div>
                 <div>
                   <dt>Amount due</dt>
@@ -554,7 +566,20 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy, readOnly = false 
                   <dt>Receipt number</dt>
                   <dd>{detail.receipt_number || "Not issued"}</dd>
                 </div>
+                {detail.verified_by && (
+                  <div>
+                    <dt>Verified by</dt>
+                    <dd>{detail.verified_by}</dd>
+                  </div>
+                )}
               </dl>
+              {detail.needs_reconciliation && (
+                <p className="pay-reconcile-note" role="alert">
+                  The provider confirmed this payment after the booking deadline, so it is flagged
+                  for reconciliation. The booking was not re-reserved automatically — review the
+                  stay and contact the seeker before arranging a new booking.
+                </p>
+              )}
               <p className="pay-detail-note">
                 {readOnly
                   ? "Monitoring only. Cash settlement recording and payment collection are handled by the property owner or authorized staff."

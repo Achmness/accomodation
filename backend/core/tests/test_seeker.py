@@ -58,9 +58,22 @@ class SeekerDashboardTests(TestCase):
         self.assertEqual(booking["space"], "Room A")
         self.assertEqual(booking["monthly_rate"], 4500)
         self.assertEqual(booking["status"], "approved")
-        self.assertEqual(len(data["notifications"]), 1)
-        self.assertEqual(data["notifications"][0]["kind"], "booking")
-        self.assertEqual(data["notifications"][0]["booking_id"], self.booking.id)
+        self.assertTrue(booking["payment_deadline"])
+        self.assertIn(booking["payment_state"], ("unpaid", "processing"))
+        self.assertTrue(
+            any(item["booking_id"] == self.booking.id for item in data["notifications"])
+        )
+        legacy = next(
+            item
+            for item in data["notifications"]
+            if item["id"] == f"booking-{self.booking.id}-approved"
+        )
+        self.assertEqual(legacy["kind"], "booking")
+        self.assertEqual(legacy["booking_id"], self.booking.id)
+        # The lifecycle adds a deduplicated payment-deadline reminder.
+        self.assertTrue(
+            any(item["kind"] == "payment" for item in data["notifications"])
+        )
 
     def test_seeker_can_update_profile(self):
         self.client.force_login(self.seeker)

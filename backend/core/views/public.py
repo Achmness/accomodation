@@ -1,4 +1,5 @@
 from .common import *
+from ..lifecycle import notify_team, room_occupancy
 
 def home_data(request):
     active = accommodation_queryset().filter(
@@ -186,18 +187,18 @@ def create_booking(request, aid):
     if room and room.status == "maintenance":
         return error("That room is under maintenance and cannot be requested.")
     if room and property_type in CAPACITY_BASED_ROOM_TYPES:
-        occupied = sum(Booking.objects.filter(room=room, status="approved").values_list("guest_count", flat=True))
+        occupied = room_occupancy(room)
         if room.status == "occupied" and occupied < room.max_occupants:
             return error("That room is marked occupied by the property team.")
         remaining = max(0, room.max_occupants - occupied)
         if guests > remaining:
             return error(f"This room has only {remaining} {'slot' if remaining == 1 else 'slots'} remaining.")
     elif room:
-        active = Booking.objects.filter(room=room, status="approved").exists()
+        active = Booking.objects.filter(room=room, status__in=Booking.RESERVED_STATUSES).exists()
         if active or room.status == "occupied":
             return error("That room or apartment unit is already reserved.")
     else:
-        active = Booking.objects.filter(accommodation=accommodation, room__isnull=True, status="approved").exists()
+        active = Booking.objects.filter(accommodation=accommodation, room__isnull=True, status__in=Booking.RESERVED_STATUSES).exists()
         if active:
             return error("This house is already reserved.")
     unit_price = Decimal(room.price if room else accommodation.price)
@@ -236,6 +237,14 @@ def create_booking(request, aid):
         rental_unit_price_snapshot=unit_price,
         rental_total_amount=total,
         guest_count=guests,
+    )
+    notify_team(
+        booking,
+        f"new-booking:{booking.pk}",
+        "New booking request",
+        f"{request.user.name} requested {booking.room.label if booking.room_id else 'the whole property'} "
+        f"at {accommodation.name}, moving in on {move_in:%b %d, %Y}.",
+        kind="booking",
     )
     return JsonResponse({"ok": True, "id": booking.id, "rental_total_amount": str(total), "currency": "PHP",
                          "rental_end": rental_end.isoformat()}, status=201)

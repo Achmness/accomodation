@@ -355,7 +355,28 @@ class Inquiry(models.Model):
 
 
 class Booking(models.Model):
-    STATUS_CHOICES = [(status, status.title()) for status in ("pending", "approved", "declined", "cancelled", "completed", "terminated")]
+    # `approved` and `cancelled`/`terminated` are retained for legacy rows and
+    # backwards-compatible API reads. New bookings move through the explicit
+    # lifecycle statuses below.
+    STATUS_CHOICES = [
+        (status, label)
+        for status, label in (
+            ("pending", "Pending"),
+            ("awaiting_payment", "Awaiting payment"),
+            ("confirmed", "Confirmed"),
+            ("active", "Active"),
+            ("expired", "Expired – unpaid"),
+            ("declined", "Declined"),
+            ("completed", "Completed"),
+            ("approved", "Approved (legacy)"),
+            ("cancelled", "Cancelled"),
+            ("terminated", "Terminated"),
+        )
+    ]
+    # Statuses that hold room capacity. A reservation exists from the moment
+    # the owner approves until the rental is checked out or the unpaid
+    # reservation expires.
+    RESERVED_STATUSES = ("approved", "awaiting_payment", "confirmed", "active")
     RENTAL_PERIOD_CHOICES = [(period, period.title()) for period in ("daily", "weekly", "monthly")]
 
     accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="bookings", db_index=False)
@@ -371,8 +392,16 @@ class Booking(models.Model):
     rental_total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     currency = models.CharField(max_length=3, default="PHP")
     guest_count = models.PositiveSmallIntegerField(default=1)
-    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="pending")
     cancellation_reason = models.CharField(max_length=40, blank=True, default="")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    activated_at = models.DateTimeField(null=True, blank=True)
+    expired_at = models.DateTimeField(null=True, blank=True)
+    checked_out_at = models.DateTimeField(null=True, blank=True)
+    checkout_confirmed_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="confirmed_checkouts"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -380,10 +409,12 @@ class Booking(models.Model):
         indexes = [
             models.Index(fields=["accommodation", "status"], name="booking_accom_status_idx"),
             models.Index(fields=["room", "status"], name="booking_room_status_idx"),
+            models.Index(fields=["status", "move_in"], name="booking_status_movein_idx"),
+            models.Index(fields=["status", "rental_end"], name="booking_status_end_idx"),
         ]
         constraints = [
             models.CheckConstraint(
-                condition=Q(status__in=("pending", "approved", "declined", "cancelled", "completed", "terminated")),
+                condition=Q(status__in=("pending", "awaiting_payment", "confirmed", "active", "expired", "declined", "completed", "approved", "cancelled", "terminated")),
                 name="booking_status_valid",
             ),
             models.CheckConstraint(condition=Q(rental_period__in=("daily", "weekly", "monthly")), name="booking_period_valid"),
@@ -391,6 +422,47 @@ class Booking(models.Model):
             models.CheckConstraint(condition=Q(rental_unit_price_snapshot__gte=0) & Q(rental_total_amount__gte=0), name="booking_amounts_nonnegative"),
             models.CheckConstraint(condition=Q(guest_count__gte=1), name="booking_guest_count_positive"),
         ]
+
+
+class BookingExtension(models.Model):
+    """A seeker-requested extension of an existing rental period.
+
+    Extensions never create a new Booking. Approving one updates the existing
+    booking's rental end date and adds a dedicated PaymentSchedule, so the
+    original move-in payment and history stay intact.
+    """
+
+    STATUS_CHOICES = [
+        (status, label)
+        for status, label in (
+            ("pending", "Pending"),
+            ("approved", "Approved"),
+            ("declined", "Declined"),
+            ("paid", "Paid"),
+            ("cancelled", "Cancelled"),
+        )
+    ]
+
+    booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name="extensions")
+    requested_months = models.PositiveSmallIntegerField()
+    previous_rental_end = models.DateField()
+    requested_end = models.DateField()
+    amount_due = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
+    note = models.CharField(max_length=500, blank=True, default="")
+    requested_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="requested_extensions")
+    decided_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="decided_extensions")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(requested_months__gte=1, requested_months__lte=24), name="extension_months_valid"),
+            models.CheckConstraint(condition=Q(amount_due__gte=0), name="extension_amount_nonnegative"),
+            models.CheckConstraint(condition=Q(status__in=("pending", "approved", "declined", "paid", "cancelled")), name="extension_status_valid"),
+        ]
+        indexes = [models.Index(fields=("booking", "status"), name="extension_booking_status_idx")]
 
 
 class RentalPricing(models.Model):
@@ -421,10 +493,17 @@ class RentalPricing(models.Model):
 
 
 class PaymentSchedule(models.Model):
-    """The single full-rent payment required before a booking's move-in date."""
+    """A full-rent obligation.
+
+    A booking has exactly one move-in schedule (``extension`` is null) plus at
+    most one schedule per approved extension. Installments are not modelled.
+    """
 
     STATUS_CHOICES = [(status, status.title()) for status in ("pending", "paid", "overdue")]
     booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name="payment_schedules")
+    extension = models.ForeignKey(
+        BookingExtension, null=True, blank=True, on_delete=models.PROTECT, related_name="schedules"
+    )
     amount_due = models.DecimalField(max_digits=12, decimal_places=2)
     due_date = models.DateField()
     status = models.CharField(max_length=8, choices=STATUS_CHOICES, default="pending")
@@ -435,6 +514,8 @@ class PaymentSchedule(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(amount_due__gt=0), name="move_in_payment_amount_positive"),
             models.CheckConstraint(condition=Q(status__in=("pending", "paid", "overdue")), name="move_in_payment_status_valid"),
+            models.UniqueConstraint(fields=("booking",), condition=Q(extension__isnull=True), name="unique_move_in_schedule"),
+            models.UniqueConstraint(fields=("extension",), condition=Q(extension__isnull=False), name="unique_extension_schedule"),
         ]
         indexes = [models.Index(fields=("status", "due_date"), name="schedule_status_due_idx")]
 
@@ -459,6 +540,10 @@ class Payment(models.Model):
     verified_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="verified_payments")
     paid_at = models.DateTimeField(null=True, blank=True)
     expires_at = models.DateTimeField(null=True, blank=True)
+    # Set when a provider confirms money after the booking was already
+    # expired. The funds are recorded but capacity is NOT re-reserved; staff
+    # must reconcile/refund manually.
+    needs_reconciliation = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     class Meta:
@@ -489,6 +574,40 @@ class PaymentWebhookEvent(models.Model):
     error_message = models.CharField(max_length=300, blank=True, default="")
     class Meta:
         indexes = [models.Index(fields=("processing_status", "received_at"), name="webhook_status_received_idx")]
+
+
+class Notification(models.Model):
+    """Persisted, deduplicated user notification.
+
+    ``event_key`` is unique per user so lazy server-side jobs and API calls can
+    safely run repeatedly without spamming recipients.
+    """
+
+    KIND_CHOICES = [
+        (kind, label)
+        for kind, label in (
+            ("booking", "Booking"),
+            ("payment", "Payment"),
+            ("rental", "Rental"),
+            ("extension", "Extension"),
+            ("checkout", "Checkout"),
+        )
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
+    kind = models.CharField(max_length=12, choices=KIND_CHOICES, default="booking")
+    event_key = models.CharField(max_length=160)
+    title = models.CharField(max_length=120)
+    message = models.CharField(max_length=500)
+    booking = models.ForeignKey(Booking, null=True, blank=True, on_delete=models.CASCADE, related_name="notifications")
+    property = models.ForeignKey(Accommodation, null=True, blank=True, on_delete=models.CASCADE, related_name="notifications")
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [models.UniqueConstraint(fields=("user", "event_key"), name="unique_notification_event")]
+        indexes = [models.Index(fields=("user", "-created_at"), name="notification_user_recent_idx")]
 
 
 class Review(models.Model):

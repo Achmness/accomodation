@@ -702,6 +702,60 @@
   gap: 0.4rem;
 }
 
+.seeker-booking-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.35rem;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-soft);
+}
+
+.seeker-booking-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.7rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text-soft);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.seeker-booking-filter em {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--color-beige);
+  color: var(--color-primary);
+  font-size: 0.68rem;
+  font-style: normal;
+}
+
+.seeker-booking-filter:hover {
+  background: var(--color-beige);
+  color: var(--color-primary);
+}
+
+.seeker-booking-filter.is-active {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.seeker-booking-filter.is-active em {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
 .seeker-rate-btn {
   white-space: nowrap;
 }
@@ -842,6 +896,8 @@
 }
 
 .seeker-dash .status-approved,
+.seeker-dash .status-confirmed,
+.seeker-dash .status-paid,
 .seeker-dash .status-active,
 .seeker-dash .status-available,
 .seeker-dash .status-answered {
@@ -851,6 +907,9 @@
 }
 
 .seeker-dash .status-pending,
+.seeker-dash .status-awaiting_payment,
+.seeker-dash .status-processing,
+.seeker-dash .status-due,
 .seeker-dash .status-maintenance,
 .seeker-dash .status-new {
   border-color: var(--color-warning-border);
@@ -861,6 +920,10 @@
 .seeker-dash .status-declined,
 .seeker-dash .status-cancelled,
 .seeker-dash .status-expired,
+.seeker-dash .status-expired_unpaid,
+.seeker-dash .status-unpaid,
+.seeker-dash .status-overdue,
+.seeker-dash .status-failed,
 .seeker-dash .status-inactive {
   border-color: var(--color-danger-border);
   background: var(--color-danger-bg);
@@ -869,6 +932,8 @@
 
 .seeker-dash .status-completed,
 .seeker-dash .status-terminated,
+.seeker-dash .status-refunded,
+.seeker-dash .status-extension,
 .seeker-dash .status-neutral {
   border-color: var(--color-border);
   background: var(--color-beige);

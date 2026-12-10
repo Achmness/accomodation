@@ -28,6 +28,8 @@ export default function DashboardContent({
   onAddRoom,
   onDeleteRoom,
   onChangeRequest,
+  onReviewExtension,
+  onConfirmCheckout,
   onRefresh,
   onConfirmCash,
 }) {
@@ -73,6 +75,8 @@ export default function DashboardContent({
         <Requests
           dashboard={dashboard}
           onChange={onChangeRequest}
+          onReviewExtension={onReviewExtension}
+          onConfirmCheckout={onConfirmCheckout}
           busy={busy}
           user={user}
         />

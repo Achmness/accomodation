@@ -36,7 +36,7 @@ class BookingReviewTests(TestCase):
             monthly_rent_snapshot=4500,
             rental_unit_price_snapshot=Decimal("4500"),
             rental_total_amount=Decimal("4500"),
-            status="approved",
+            status="completed",
         )
         self.ongoing = Booking.objects.create(
             accommodation=self.accommodation,
@@ -47,7 +47,7 @@ class BookingReviewTests(TestCase):
             monthly_rent_snapshot=4500,
             rental_unit_price_snapshot=Decimal("4500"),
             rental_total_amount=Decimal("4500"),
-            status="approved",
+            status="active",
         )
 
     def post_json(self, path, body):

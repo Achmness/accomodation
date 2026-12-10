@@ -4,9 +4,20 @@ import { api } from "../services/api.js";
 import StatusBadge from "../components/dashboard/StatusBadge.jsx";
 
 const money = (value) => `₱${Number(value || 0).toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;
-const statusLabel = (value) => value === "cancelled_unpaid"
-  ? "Canceled (Unpaid past move-in)"
-  : String(value || "unpaid").replaceAll("_", " ");
+const PAYMENT_LABELS = {
+  paid: "Paid",
+  unpaid: "Unpaid",
+  processing: "Processing",
+  failed: "Failed",
+  refunded: "Refunded",
+  overdue: "Overdue",
+  due: "Due",
+  upcoming: "Upcoming",
+  partially_paid: "Partially paid",
+  expired_unpaid: "Expired – unpaid",
+};
+const statusLabel = (value) =>
+  PAYMENT_LABELS[value] || String(value || "unpaid").replaceAll("_", " ");
 const byDueDate = (left, right) => String(left.due_date || "").localeCompare(String(right.due_date || ""));
 
 function formatDate(value) {
@@ -52,12 +63,20 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
   const [messageError, setMessageError] = useState("");
   const [messageBusy, setMessageBusy] = useState(false);
   const [cancelTarget, setCancelTarget] = useState(null);
+  const [extensionPayBooking, setExtensionPayBooking] = useState(null);
   const hasPendingCash = Boolean(
     data?.payments?.some((payment) => payment.method === "cash" && payment.status === "pending"),
   );
 
   useEffect(() => {
-    if (!receiptState && !detailBooking && !methodBooking && !messageBooking && !cancelTarget) {
+    if (
+      !receiptState &&
+      !detailBooking &&
+      !methodBooking &&
+      !messageBooking &&
+      !cancelTarget &&
+      !extensionPayBooking
+    ) {
       return undefined;
     }
     const closeOnEscape = (event) => {
@@ -67,6 +86,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
       setMethodBooking(null);
       setMessageBooking(null);
       setCancelTarget(null);
+      setExtensionPayBooking(null);
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
@@ -76,16 +96,19 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
     Boolean(methodBooking),
     Boolean(messageBooking),
     Boolean(cancelTarget),
+    Boolean(extensionPayBooking),
   ]);
 
   useEffect(() => {
     if (filter === "all") return;
     const targetId =
-      filter === "attention"
-        ? "payment-section-attention"
-        : filter === "upcoming"
-          ? "payment-section-upcoming"
-          : "payment-section-history";
+      filter === "needs"
+        ? "payment-section-needs"
+        : filter === "processing"
+          ? "payment-section-processing"
+          : filter === "upcoming"
+            ? "payment-section-upcoming"
+            : "payment-section-history";
     const target = document.getElementById(targetId);
     target?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [filter]);
@@ -97,6 +120,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
         setData({
           bookings: Array.isArray(payload?.bookings) ? payload.bookings : [],
           payments: Array.isArray(payload?.payments) ? payload.payments : [],
+          summary: payload?.summary || { amount_due: "0", overdue: "0", paid: "0" },
           xenditVerificationPending: Boolean(payload?.xendit_verification_pending),
         });
         setError("");
@@ -170,6 +194,39 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
           alreadySettledInCash
             ? "Cash payment reported. It will be marked paid after the property owner or authorized staff confirms receipt."
             : "Cash payment is pending. Pay the property owner or authorized staff in person.",
+        );
+      }
+    } catch (paymentError) {
+      setError(paymentError.message);
+    } finally {
+      setBusy(0);
+    }
+  };
+
+  const payExtension = async (booking, method) => {
+    if (!booking.extension) return;
+    setBusy(booking.id);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api(
+        `/api/payments/extensions/${booking.extension.id}/${method}/`,
+        { method: "POST", body: {} },
+      );
+      if (method === "xendit") {
+        if (!result.checkout_url) {
+          setError(
+            result.message ||
+              "A pending online payment exists without a checkout link. Cancel it and try again.",
+          );
+          await load();
+          return;
+        }
+        location.assign(result.checkout_url);
+      } else {
+        await load();
+        setNotice(
+          "Extension cash payment reported. It will be marked paid after the property owner or authorized staff confirms receipt.",
         );
       }
     } catch (paymentError) {
@@ -261,18 +318,24 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
     paymentsByBooking.set(payment.booking_id, rows);
   });
 
-  const cancelledUnpaidBookings = uniqueBookings.filter((booking) => booking.auto_cancelled_unpaid);
-  const obligations = uniqueBookings.filter((booking) => booking.payment_status !== "paid" && !booking.auto_cancelled_unpaid);
-  const overdueBookings = obligations
-    .filter((booking) => booking.payment_status === "overdue")
+  const pendingFor = (booking) =>
+    (paymentsByBooking.get(booking.id) || []).find((payment) => payment.status === "pending");
+
+  const liveBookings = uniqueBookings
+    .filter((booking) => ["approved", "awaiting_payment", "confirmed", "active"].includes(booking.status))
     .sort(byDueDate);
-  const upcomingBookings = obligations
-    .filter((booking) => booking.payment_status !== "overdue")
+  const expiredBookings = uniqueBookings.filter((booking) => booking.expired_unpaid);
+  const processingBookings = liveBookings.filter((booking) => pendingFor(booking));
+  const processingIds = new Set(processingBookings.map((booking) => booking.id));
+  const needsPaymentBookings = liveBookings
+    .filter(
+      (booking) =>
+        !processingIds.has(booking.id) &&
+        (booking.can_pay || booking.can_pay_extension),
+    )
     .sort(byDueDate);
-  const totalDue = obligations.reduce((total, booking) => total + Number(booking.amount_due || 0), 0);
-  const totalOverdue = overdueBookings.reduce((total, booking) => total + Number(booking.amount_due || 0), 0);
-  const paidPayments = uniquePayments.filter((payment) => payment.status === "paid");
-  const totalPaid = paidPayments.reduce((total, payment) => total + Number(payment.amount || 0), 0);
+  const upcomingBookings = liveBookings.filter((booking) => booking.payment_status === "paid");
+
   const paymentHistory = uniquePayments
     .filter((payment) => payment.status === "paid")
     .sort((left, right) => String(right.paid_at || right.created_at || "").localeCompare(String(left.paid_at || left.created_at || "")));
@@ -285,18 +348,30 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
       .includes(historyQueryText);
   });
 
+  const summary = data.summary || {};
+  const totalDue = Number(summary.amount_due || 0);
+  const totalOverdue = Number(summary.overdue || 0);
+  const totalPaid = Number(summary.paid || 0);
+
   const filterCounts = {
-    attention: overdueBookings.length,
+    needs: needsPaymentBookings.length,
+    processing: processingBookings.length,
     upcoming: upcomingBookings.length,
     history: paymentHistory.length,
   };
 
   const unavailableMessage = (booking) => {
+    if (booking.expired_unpaid) {
+      return `The payment deadline passed on ${formatDate(booking.payment_deadline)}. This booking expired unpaid.`;
+    }
     if (booking.payment_status === "overdue") {
       return "Payment overdue. Please settle this payment with the property owner.";
     }
-    if (booking.status !== "approved") {
-      return "Payment opens once the property owner approves this booking.";
+    if (booking.payment_status === "paid") {
+      return "This rental is fully paid.";
+    }
+    if (booking.status === "pending") {
+      return "Payment opens once the property team approves this booking.";
     }
     return "This payment is not available right now.";
   };
@@ -304,22 +379,39 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
   const renderObligation = (booking, kind) => {
     const bookingPayments = paymentsByBooking.get(booking.id) || [];
     const pendingPayment = bookingPayments.find((payment) => payment.status === "pending");
-    const isAutoCancelled = Boolean(booking.auto_cancelled_unpaid);
-    const isOverdue = booking.payment_status === "overdue" && booking.status === "approved";
-    const canCancelPending = !isAutoCancelled && pendingPayment && ["xendit", "maya"].includes(pendingPayment.method);
-    const canResumePending = pendingPayment?.method === "xendit";
+    const paidPayment = bookingPayments.find((payment) => payment.status === "paid");
+    const isExpired = Boolean(booking.expired_unpaid);
+    const isPaid = booking.payment_status === "paid";
+    const isOverdue = booking.payment_status === "overdue";
+    const canCancelPending =
+      !isExpired && pendingPayment && ["xendit", "maya"].includes(pendingPayment.method);
+    const canResumePending = pendingPayment?.method === "xendit" && !isExpired;
     const isCashPending = pendingPayment?.method === "cash";
     const isOnlinePending = pendingPayment && !isCashPending;
-    const payableNow = booking.can_pay && !pendingPayment;
-    const statusClass = String(booking.payment_status || "unpaid").replaceAll("_", "-");
+    const payableMain = booking.can_pay && !pendingPayment;
+    const payableExtension = booking.can_pay_extension && !pendingPayment;
+    const displayAmount =
+      payableExtension && !payableMain
+        ? booking.extension?.amount_due
+        : booking.amount_due;
+    const deadline = booking.payment_deadline || booking.due_date;
+    const statusClass = String(
+      isExpired ? "expired_unpaid" : booking.payment_status || "unpaid",
+    ).replaceAll("_", "-");
+    const resumePayment = () =>
+      pendingPayment?.is_extension
+        ? payExtension(booking, "xendit")
+        : pay(booking, "xendit");
 
     let actionNote = "";
-    if (isOverdue) {
-      actionNote = booking.can_pay
-        ? `Payment is due. Online checkout remains open through move-in; coordinate with the property owner for offline settlement by ${formatDate(booking.auto_cancel_deadline)}.`
-        : `Online checkout is locked. Coordinate directly with the property owner. Offline settlement is due by ${formatDate(booking.auto_cancel_deadline)}.`;
-    } else if (booking.auto_cancelled_unpaid) {
-      actionNote = "This booking was canceled because full rent was not paid within one day after move-in.";
+    if (isExpired) {
+      actionNote = `Payment was not verified by ${formatDate(deadline)}. This booking expired and the reserved space was released.`;
+    } else if (isPaid) {
+      actionNote = booking.rental_end
+        ? `Fully paid. Rental runs until ${formatDate(booking.rental_end)}.`
+        : "Fully paid.";
+    } else if (isOverdue) {
+      actionNote = "Payment is past its deadline. Settle this with the property owner as soon as possible.";
     } else if (isOnlinePending) {
       if (pendingPayment.method === "xendit") {
         actionNote = "Checkout started but not completed. Resume it, or cancel to choose another method.";
@@ -329,11 +421,13 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
         actionNote = "Legacy online payment pending verification.";
       }
     } else if (isCashPending) {
-      actionNote = "Cash awaiting owner/staff confirmation.";
-    } else if (!booking.can_pay) {
-      actionNote = unavailableMessage(booking);
+      actionNote = "Cash reported and awaiting owner/staff confirmation. It is not paid until confirmed.";
+    } else if (payableExtension) {
+      actionNote = `Extension payment is due by ${formatDate(deadline)} to keep the space for the new period.`;
+    } else if (payableMain) {
+      actionNote = `Online checkout and cash are available through the move-in date (${formatDate(deadline)}).`;
     } else {
-      actionNote = `Online checkout is available until ${formatDate(booking.move_in)}.`;
+      actionNote = unavailableMessage(booking);
     }
 
     return (
@@ -343,156 +437,85 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
             <div className="payment-obligation-title-line">
               <h3>{booking.property || `Accommodation booking #${booking.id}`}</h3>
               <span className={`payment-status status-${statusClass}`}>
-                {statusLabel(booking.payment_status)}
+                {statusLabel(isExpired ? "expired_unpaid" : booking.payment_status)}
               </span>
             </div>
             <p className="payment-obligation-subtitle">
-              {booking.room || "Property rental"} <span aria-hidden="true">·</span> Move-in {formatDate(booking.move_in)}
+              {booking.room || "Property rental"} <span aria-hidden="true">·</span> Move-in{" "}
+              {formatDate(booking.move_in)}
+              {booking.rental_end ? ` · Ends ${formatDate(booking.rental_end)}` : ""}
             </p>
             <div className="payment-obligation-meta">
-              <span>Due {formatDate(booking.due_date)}</span>
-              <span>Full rent</span>
-              {booking.status === "approved" && booking.payment_status !== "paid" && (
-                <span>Auto-cancel deadline {formatDate(booking.auto_cancel_deadline)}</span>
-              )}
+              <span>
+                {payableExtension ? "Extension due" : "Due"} {formatDate(deadline)}
+              </span>
+              <span>
+                {payableExtension
+                  ? `Extension · ${booking.extension?.requested_months} month(s)`
+                  : "Full rent"}
+              </span>
+              {isOverdue && <span>Past the payment deadline</span>}
             </div>
           </div>
-          <strong className="payment-obligation-amount">{money(booking.amount_due)}</strong>
+          <strong className="payment-obligation-amount">{money(displayAmount)}</strong>
           <div className="payment-obligation-actions">
             <div className="payment-obligation-button-group">
-              {!isAutoCancelled && isOverdue && (
-                <>
-                  {canResumePending && booking.can_pay && (
-                    <button
-                      type="button"
-                      className="btn btn-dark btn-sm"
-                      disabled={busy === booking.id}
-                      onClick={() => pay(booking, "xendit")}
-                    >
-                      Resume payment
-                    </button>
-                  )}
-                  {payableNow && (
-                    <button
-                      type="button"
-                      className="btn btn-dark btn-sm"
-                      disabled={busy === booking.id}
-                      onClick={() => setMethodBooking(booking)}
-                    >
-                      Pay now
-                    </button>
-                  )}
-                  {!pendingPayment && (
-                    <button
-                      type="button"
-                      className="btn btn-line btn-sm"
-                      disabled={busy === booking.id}
-                      onClick={() => pay(booking, "cash", true)}
-                    >
-                      I paid in cash
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-dark btn-sm"
-                    onClick={() => openMessageOwner(booking)}
-                  >
-                    Message owner
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-line btn-sm"
-                    aria-haspopup="dialog"
-                    onClick={() => setDetailBooking(booking)}
-                  >
-                    View details
-                  </button>
-                </>
+              {canResumePending && (
+                <button
+                  type="button"
+                  className="btn btn-dark btn-sm"
+                  disabled={busy === booking.id}
+                  onClick={resumePayment}
+                >
+                  Resume payment
+                </button>
               )}
-
-              {!isAutoCancelled && !isOverdue && isOnlinePending && (
-                <>
-                  {canResumePending && (
-                    <button
-                      type="button"
-                      className="btn btn-dark btn-sm"
-                      disabled={busy === booking.id}
-                      onClick={() => pay(booking, "xendit")}
-                    >
-                      Resume payment
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-line btn-sm"
-                    aria-haspopup="dialog"
-                    onClick={() => setDetailBooking(booking)}
-                  >
-                    View details
-                  </button>
-                  {!canResumePending && pendingPayment.method === "legacy_online" && (
-                    <button
-                      type="button"
-                      className="btn btn-line btn-sm"
-                      onClick={() => openMessageOwner(booking)}
-                    >
-                      Message owner
-                    </button>
-                  )}
-                </>
+              {payableMain && (
+                <button
+                  type="button"
+                  className="btn btn-dark btn-sm"
+                  disabled={busy === booking.id}
+                  onClick={() => setMethodBooking(booking)}
+                >
+                  Pay now
+                </button>
               )}
-
-              {!isAutoCancelled && !isOverdue && isCashPending && (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-dark btn-sm"
-                    aria-haspopup="dialog"
-                    onClick={() => setDetailBooking(booking)}
-                  >
-                    View details
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-line btn-sm"
-                    onClick={() => openMessageOwner(booking)}
-                  >
-                    Message owner
-                  </button>
-                </>
+              {payableExtension && (
+                <button
+                  type="button"
+                  className="btn btn-dark btn-sm"
+                  disabled={busy === booking.id}
+                  onClick={() => setExtensionPayBooking(booking)}
+                >
+                  Pay extension
+                </button>
               )}
-
-              {!isAutoCancelled && !isOverdue && payableNow && (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-dark btn-sm"
-                    disabled={busy === booking.id}
-                    onClick={() => setMethodBooking(booking)}
-                  >
-                    Pay now
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-line btn-sm"
-                    aria-haspopup="dialog"
-                    onClick={() => setDetailBooking(booking)}
-                  >
-                    View details
-                  </button>
-                </>
-              )}
-
-              {(isAutoCancelled || (!isOverdue && !pendingPayment && !payableNow)) && (
+              {!isExpired && !isPaid && (
                 <button
                   type="button"
                   className="btn btn-line btn-sm"
-                  aria-haspopup="dialog"
-                  onClick={() => setDetailBooking(booking)}
+                  onClick={() => openMessageOwner(booking)}
                 >
-                  View details
+                  Message owner
                 </button>
               )}
+              {isPaid && paidPayment && (
+                <button
+                  type="button"
+                  className="btn btn-line btn-sm"
+                  onClick={() => viewReceipt(paidPayment)}
+                >
+                  View receipt
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-line btn-sm"
+                aria-haspopup="dialog"
+                onClick={() => setDetailBooking(booking)}
+              >
+                View details
+              </button>
             </div>
 
             {canCancelPending && (
@@ -515,7 +538,8 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
 
   const Container = embedded ? "div" : "main";
   const historyShown = filteredHistory.slice(0, historyLimit);
-  const showAttention = filter === "all" || filter === "attention";
+  const showNeeds = filter === "all" || filter === "needs";
+  const showProcessing = filter === "all" || filter === "processing";
   const showUpcoming = filter === "all" || filter === "upcoming";
   const showHistory = filter === "all" || filter === "history";
 
@@ -531,8 +555,9 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
         <header className="tenant-payments-heading">
           <h1>Rental payments</h1>
           <p>
-            Online checkout stays open until your move-in date. After move-in, settle any
-            overdue balance directly with the property owner.
+            Online checkout and cash are accepted through the payment deadline. A booking is
+            marked paid only after the provider verifies an online payment or the property team
+            confirms cash received.
           </p>
         </header>
       )}
@@ -549,17 +574,17 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
         <article className="payment-summary-card payment-summary-card--due">
           <span>Amount due</span>
           <strong>{money(totalDue)}</strong>
-          <small>Total unpaid rent</small>
+          <small>Unpaid rent on active bookings</small>
         </article>
         <article className="payment-summary-card payment-summary-card--overdue">
           <span>Overdue</span>
           <strong>{money(totalOverdue)}</strong>
-          <small>Included in amount due</small>
+          <small>Past the payment deadline</small>
         </article>
         <article className="payment-summary-card payment-summary-card--paid">
           <span>Paid</span>
           <strong>{money(totalPaid)}</strong>
-          <small>Confirmed payments</small>
+          <small>Verified payments</small>
         </article>
       </section>
 
@@ -574,11 +599,19 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
         </button>
         <button
           type="button"
-          className={`payment-quick-filter${filter === "attention" ? " is-active" : ""}`}
-          aria-pressed={filter === "attention"}
-          onClick={() => setFilter("attention")}
+          className={`payment-quick-filter${filter === "needs" ? " is-active" : ""}`}
+          aria-pressed={filter === "needs"}
+          onClick={() => setFilter("needs")}
         >
-          Needs attention ({filterCounts.attention})
+          Needs payment ({filterCounts.needs})
+        </button>
+        <button
+          type="button"
+          className={`payment-quick-filter${filter === "processing" ? " is-active" : ""}`}
+          aria-pressed={filter === "processing"}
+          onClick={() => setFilter("processing")}
+        >
+          Processing ({filterCounts.processing})
         </button>
         <button
           type="button"
@@ -603,52 +636,67 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
           <span aria-hidden="true">✓</span>
           <div>
             <strong>You’re all caught up</strong>
-            <p>You have no unpaid move-in rent at this time.</p>
+            <p>You have no unpaid rent at this time.</p>
           </div>
         </div>
       )}
 
-      {showAttention && (
-        <>
+      {showNeeds && (
         <section
           className="payment-section"
-          id="payment-section-attention"
-          aria-labelledby="needs-attention-heading"
+          id="payment-section-needs"
+          aria-labelledby="needs-payment-heading"
         >
           <div className="payment-section-heading">
             <div>
-              <span className="payment-section-eyebrow">Past-due balances</span>
-              <h2 id="needs-attention-heading">Needs attention</h2>
+              <span className="payment-section-eyebrow">Action required</span>
+              <h2 id="needs-payment-heading">Needs payment</h2>
             </div>
-            <span className="payment-section-count">{overdueBookings.length}</span>
+            <span className="payment-section-count">{needsPaymentBookings.length}</span>
           </div>
-          {overdueBookings.length ? (
+          {needsPaymentBookings.length ? (
             <>
               <p className="payment-section-guidance">
-                Payments past their due date appear here. Online checkout stays open until the
-                move-in date; after that, report an in-person cash settlement to the property
-                team for confirmation.
+                Pay the full amount online or in cash by the deadline. Your reservation expires
+                the day after an unpaid deadline and the space is released.
               </p>
               <div className="payment-obligation-list">
-                {overdueBookings.map((booking) => renderObligation(booking, "overdue"))}
+                {needsPaymentBookings.map((booking) => renderObligation(booking, "needs"))}
               </div>
             </>
           ) : (
-            <p className="payment-section-empty">No overdue payments.</p>
+            <p className="payment-section-empty">No payments are currently due.</p>
           )}
         </section>
-        {cancelledUnpaidBookings.length > 0 && (
-          <section className="payment-section" aria-labelledby="cancelled-unpaid-heading">
-            <div className="payment-section-heading">
-              <div><span className="payment-section-eyebrow">Past the grace period</span><h2 id="cancelled-unpaid-heading">Canceled unpaid bookings</h2></div>
-              <span className="payment-section-count">{cancelledUnpaidBookings.length}</span>
+      )}
+
+      {showProcessing && (
+        <section
+          className="payment-section"
+          id="payment-section-processing"
+          aria-labelledby="payment-processing-heading"
+        >
+          <div className="payment-section-heading">
+            <div>
+              <span className="payment-section-eyebrow">Awaiting confirmation</span>
+              <h2 id="payment-processing-heading">Payment processing</h2>
             </div>
-            <div className="payment-obligation-list">
-              {cancelledUnpaidBookings.map((booking) => renderObligation(booking, "cancelled"))}
-            </div>
-          </section>
-        )}
-        </>
+            <span className="payment-section-count">{processingBookings.length}</span>
+          </div>
+          {processingBookings.length ? (
+            <>
+              <p className="payment-section-guidance">
+                Online payments stay here until the provider confirms them, and cash stays here
+                until the property team confirms receipt. These are not paid yet.
+              </p>
+              <div className="payment-obligation-list">
+                {processingBookings.map((booking) => renderObligation(booking, "processing"))}
+              </div>
+            </>
+          ) : (
+            <p className="payment-section-empty">No payments are processing.</p>
+          )}
+        </section>
       )}
 
       {showUpcoming && (
@@ -659,24 +707,48 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
         >
           <div className="payment-section-heading">
             <div>
-              <span className="payment-section-eyebrow">Before move-in</span>
-              <h2 id="upcoming-payments-heading">Upcoming payments</h2>
+              <span className="payment-section-eyebrow">Confirmed &amp; active</span>
+              <h2 id="upcoming-payments-heading">Upcoming / confirmed</h2>
             </div>
             <span className="payment-section-count">{upcomingBookings.length}</span>
           </div>
           {upcomingBookings.length ? (
             <>
               <p className="payment-section-guidance">
-                Online checkout is available until each move-in date. You can also pay the
-                property owner or authorized staff in person.
+                Fully paid bookings appear here. A confirmed booking becomes active once the
+                move-in date arrives.
               </p>
               <div className="payment-obligation-list">
                 {upcomingBookings.map((booking) => renderObligation(booking, "upcoming"))}
               </div>
             </>
           ) : (
-            <p className="payment-section-empty">No upcoming unpaid payments.</p>
+            <p className="payment-section-empty">No confirmed or active rentals yet.</p>
           )}
+        </section>
+      )}
+
+      {expiredBookings.length > 0 && (
+        <section
+          className="payment-section"
+          id="payment-section-expired"
+          aria-labelledby="expired-payments-heading"
+        >
+          <div className="payment-section-heading">
+            <div>
+              <span className="payment-section-eyebrow">Deadline passed</span>
+              <h2 id="expired-payments-heading">Expired unpaid</h2>
+            </div>
+            <span className="payment-section-count">{expiredBookings.length}</span>
+          </div>
+          <p className="payment-section-guidance">
+            These reservations expired because the full rent was not verified by the deadline.
+            The space has been released and late payment is not accepted. Contact the property
+            team to request a new booking.
+          </p>
+          <div className="payment-obligation-list">
+            {expiredBookings.map((booking) => renderObligation(booking, "expired"))}
+          </div>
         </section>
       )}
 
@@ -730,6 +802,9 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                       )}
                     </span>
                     <span className={`payment-status status-${payment.status}`}>{statusLabel(payment.status)}</span>
+                    {payment.is_extension && (
+                      <span className="payment-status status-extension">Extension</span>
+                    )}
                   </div>
                   <strong className="payment-history-amount">{money(payment.amount)}</strong>
                   <div className="payment-history-actions">
@@ -828,10 +903,94 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                 </button>
               </div>
               <p className="payment-method-available">
-                Online checkout is available only before the move-in date.
+                Online checkout and cash are available through the payment deadline. Cash is not
+                paid until the property team confirms receipt.
               </p>
               <div className="dash-modal-actions">
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMethodBooking(null)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </article>
+        </div>
+      )}
+
+      {extensionPayBooking && (
+        <div
+          className="dash-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="seeker-extension-pay-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setExtensionPayBooking(null);
+          }}
+        >
+          <article className="dash-modal-card">
+            <header className="dash-modal-head">
+              <div>
+                <span className="eyebrow">Extension payment</span>
+                <h2 id="seeker-extension-pay-title">
+                  {extensionPayBooking.property || "Accommodation"}
+                </h2>
+                <p className="muted">
+                  {extensionPayBooking.room || "Property rental"} ·{" "}
+                  {money(extensionPayBooking.extension?.amount_due)} due
+                </p>
+              </div>
+              <button
+                type="button"
+                className="dash-modal-close"
+                onClick={() => setExtensionPayBooking(null)}
+                aria-label="Close extension payment options"
+              >
+                ×
+              </button>
+            </header>
+            <div className="dash-modal-body">
+              <div className="payment-method-options">
+                <button
+                  type="button"
+                  className="payment-method-option"
+                  disabled={busy === extensionPayBooking.id}
+                  onClick={() => {
+                    const booking = extensionPayBooking;
+                    setExtensionPayBooking(null);
+                    payExtension(booking, "xendit");
+                  }}
+                >
+                  <span className="payment-method-option-label">Pay online</span>
+                  <span className="payment-method-option-note">
+                    Secure Xendit checkout · due by{" "}
+                    {formatDate(extensionPayBooking.extension?.previous_rental_end)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="payment-method-option"
+                  disabled={busy === extensionPayBooking.id}
+                  onClick={() => {
+                    const booking = extensionPayBooking;
+                    setExtensionPayBooking(null);
+                    payExtension(booking, "cash");
+                  }}
+                >
+                  <span className="payment-method-option-label">Pay cash</span>
+                  <span className="payment-method-option-note">
+                    Pay the property owner or authorized staff in person.
+                  </span>
+                </button>
+              </div>
+              <p className="payment-method-available">
+                The extension rent is due by the current rental end date. Paying it is required to
+                keep the space for the new period.
+              </p>
+              <div className="dash-modal-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setExtensionPayBooking(null)}
+                >
                   Cancel
                 </button>
               </div>
@@ -990,13 +1149,25 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                 <div><dt>Property</dt><dd>{detailBooking.property || "Accommodation"}</dd></div>
                 <div><dt>Room</dt><dd>{detailBooking.room || "Property rental"}</dd></div>
                 <div><dt>Booking</dt><dd>#{detailBooking.id}</dd></div>
-                <div><dt>Payment</dt><dd>Full rent before move-in</dd></div>
                 <div><dt>Move-in date</dt><dd>{formatDate(detailBooking.move_in)}</dd></div>
+                <div><dt>Rental ends</dt><dd>{formatDate(detailBooking.rental_end)}</dd></div>
                 <div><dt>Total rent</dt><dd>{money(detailBooking.rental_total)}</dd></div>
                 <div><dt>Amount due</dt><dd>{money(detailBooking.amount_due)}</dd></div>
-                <div><dt>Payment due</dt><dd>{formatDate(detailBooking.due_date)} · before move-in</dd></div>
+                <div>
+                  <dt>Payment deadline</dt>
+                  <dd>{formatDate(detailBooking.payment_deadline || detailBooking.due_date)}</dd>
+                </div>
                 <div><dt>Payment status</dt><dd>{statusLabel(detailBooking.payment_status)}</dd></div>
-                <div><dt>Payment availability</dt><dd>{detailBooking.can_pay ? "Available" : unavailableMessage(detailBooking)}</dd></div>
+                {detailBooking.extension && (
+                  <div>
+                    <dt>Extension</dt>
+                    <dd>
+                      {detailBooking.extension.requested_months} month(s) ·{" "}
+                      {detailBooking.extension.status}
+                    </dd>
+                  </div>
+                )}
+                <div><dt>Payment availability</dt><dd>{unavailableMessage(detailBooking)}</dd></div>
               </dl>
               <div className="dash-modal-actions">
                 <button type="button" className="btn btn-line btn-sm" onClick={() => setDetailBooking(null)}>
@@ -1045,7 +1216,14 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                 {receiptState.payment.due_status === "overdue" && receiptState.payment.status !== "paid" && (
                   <StatusBadge status="overdue" />
                 )}
-                <small>Full rent · before move-in</small>
+                {receiptState.payment.is_extension && (
+                  <StatusBadge status="extension" />
+                )}
+                <small>
+                  {receiptState.payment.is_extension
+                    ? "Extension rent"
+                    : "Full move-in rent"}
+                </small>
               </div>
               {receiptState.error ? (
                 <p className="payment-feedback payment-feedback--error" role="alert">{receiptState.error}</p>
@@ -1059,7 +1237,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                     <div><dt>Property</dt><dd>{receiptState.details.accommodation || receiptState.payment.property || "Accommodation"}</dd></div>
                     <div><dt>Room</dt><dd>{receiptState.payment.room || "Property rental"}</dd></div>
                     <div><dt>Booking</dt><dd>#{receiptState.payment.booking_id}</dd></div>
-                    <div><dt>Payment</dt><dd>Full rent before move-in</dd></div>
+                    <div><dt>Payment</dt><dd>{receiptState.payment.is_extension ? "Extension rent" : "Full move-in rent"}</dd></div>
                     <div><dt>Amount due</dt><dd>{money(receiptState.payment.amount_due)}</dd></div>
                     <div><dt>Amount paid</dt><dd>{money(receiptState.payment.amount_paid || receiptState.payment.amount)}</dd></div>
                     <div><dt>Remaining balance</dt><dd>{money(receiptState.payment.balance)}</dd></div>

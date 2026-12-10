@@ -181,11 +181,37 @@ function DashboardPage({ user, onLogout }) {
         }),
       kind === "inquiry"
         ? "Inquiry marked answered."
-        : status === "approved"
-          ? "Booking approved and the space capacity was updated."
+        : status === "awaiting_payment" || status === "approved"
+          ? "Booking approved. The seeker is notified and can now pay; capacity is reserved."
           : status === "declined"
-            ? "Request rejected."
-            : "Request cancelled.",
+            ? "Request declined. The seeker was notified."
+            : status === "completed"
+              ? "Checkout confirmed and the space was released."
+              : status === "terminated"
+                ? "Booking terminated and the space was released."
+                : "Booking cancelled.",
+    );
+
+  const reviewExtension = (extensionId, status) =>
+    run(
+      () =>
+        api("/api/dashboard/extensions/", {
+          method: "POST",
+          body: { id: extensionId, status },
+        }),
+      status === "approved"
+        ? "Extension approved. The rental end was updated and a payment was created."
+        : "Extension declined. The rental end is unchanged.",
+    );
+
+  const confirmCheckout = (bookingId) =>
+    run(
+      () =>
+        api(`/api/dashboard/bookings/${bookingId}/checkout/`, {
+          method: "POST",
+          body: {},
+        }),
+      "Checkout confirmed and the space was released.",
     );
 
   const updateRoom = (aid, roomId, updates) =>
@@ -298,6 +324,8 @@ function DashboardPage({ user, onLogout }) {
     onAddRoom: addRoom,
     onDeleteRoom: deleteRoom,
     onChangeRequest: changeRequest,
+    onReviewExtension: reviewExtension,
+    onConfirmCheckout: confirmCheckout,
     onRefresh: refreshData,
     onConfirmCash: confirmCash,
   };

@@ -239,6 +239,29 @@ const preferenceFormFrom = (preferences) => ({
   custom_tags: (preferences?.custom_tags || []).join(", "),
 });
 
+const formatDay = (value) => {
+  if (!value) return "—";
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00+08:00` : value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("en-PH", {
+    timeZone: "Asia/Manila",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
+};
+
+const BOOKING_FILTERS = [
+  ["all", "All"],
+  ["pending", "Pending"],
+  ["awaiting_payment", "Awaiting payment"],
+  ["confirmed", "Confirmed"],
+  ["active", "Active"],
+  ["expired", "Expired"],
+  ["declined", "Declined"],
+  ["completed", "Completed"],
+];
+
 const PREFERENCE_WEIGHTS = [
   ["Budget", "32%", "Monthly rent against your From/Up to range, with partial credit when close."],
   ["Location & proximity", "24%", "Preferred barangay plus distance to your important destination."],
@@ -273,6 +296,12 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [passwords, setPasswords] = useState(emptyPassword);
   const [reviewBooking, setReviewBooking] = useState(null);
   const [compareProperty, setCompareProperty] = useState(null);
+  const [bookingFilter, setBookingFilter] = useState("all");
+  const [extensionBooking, setExtensionBooking] = useState(null);
+  const [extensionMonths, setExtensionMonths] = useState(1);
+  const [extensionNote, setExtensionNote] = useState("");
+  const [extensionBusy, setExtensionBusy] = useState(false);
+  const [extensionError, setExtensionError] = useState("");
   const [preferenceForm, setPreferenceForm] = useState(() => preferenceFormFrom(null));
   const [preferenceOptions, setPreferenceOptions] = useState({
     barangays: [],
@@ -359,11 +388,57 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
     .filter(Boolean);
   const notifications = data?.notifications || [];
   const unreadCount = notifications.filter((item) => !readIds.includes(item.id)).length;
+  const bookingRows = data?.bookings || [];
+  const bookingToday = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+  const bookingMatches = (booking, filter) => {
+    if (filter === "all") return true;
+    if (filter === "confirmed") return ["confirmed", "approved"].includes(booking.status);
+    return booking.status === filter;
+  };
+  const bookingCounts = BOOKING_FILTERS.reduce((counts, [key]) => {
+    counts[key] = bookingRows.filter((booking) => bookingMatches(booking, key)).length;
+    return counts;
+  }, {});
+  const filteredBookings = bookingRows.filter((booking) =>
+    bookingMatches(booking, bookingFilter),
+  );
 
   const setTab = (nextTab) => {
     setError("");
     setNotice("");
     setSearchParams({ tab: nextTab });
+  };
+
+  const openExtension = (booking) => {
+    setExtensionBooking(booking);
+    setExtensionMonths(1);
+    setExtensionNote("");
+    setExtensionError("");
+  };
+
+  const submitExtension = async (event) => {
+    event.preventDefault();
+    if (!extensionBooking) return;
+    const months = Number(extensionMonths);
+    if (!Number.isInteger(months) || months < 1) {
+      setExtensionError("Choose a whole number of months (1 or more).");
+      return;
+    }
+    setExtensionBusy(true);
+    setExtensionError("");
+    try {
+      await api(`/api/bookings/${extensionBooking.id}/extensions/`, {
+        method: "POST",
+        body: { months, note: extensionNote.trim() },
+      });
+      await load();
+      setExtensionBooking(null);
+      setNotice("Extension requested. The property team will review it.");
+    } catch (requestError) {
+      setExtensionError(requestError.message);
+    } finally {
+      setExtensionBusy(false);
+    }
   };
 
   const removeFavorite = (id) => {
@@ -1261,7 +1336,21 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
               title="Bookings"
               subtitle="Your booking requests, active rentals, and reviews."
             />
-            {data.bookings.length ? (
+            <nav className="seeker-booking-filters" aria-label="Filter bookings by status">
+              {BOOKING_FILTERS.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`seeker-booking-filter${bookingFilter === key ? " is-active" : ""}`}
+                  aria-pressed={bookingFilter === key}
+                  onClick={() => setBookingFilter(key)}
+                >
+                  {label}
+                  <em>{bookingCounts[key] || 0}</em>
+                </button>
+              ))}
+            </nav>
+            {filteredBookings.length ? (
               <div className="seeker-table-wrap">
                 <table className="seeker-table">
                   <thead>
@@ -1270,69 +1359,150 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                       <th>Space</th>
                       <th>Monthly rate</th>
                       <th>Move-in</th>
+                      <th>Rental end</th>
+                      <th>Payment</th>
                       <th>Status</th>
                       <th aria-label="Actions" />
                     </tr>
                   </thead>
                   <tbody>
-                    {data.bookings.map((booking) => (
-                      <tr key={booking.id}>
-                        <td>
-                          <strong>{booking.property}</strong>
-                          <small>{locationOf(booking)}</small>
-                        </td>
-                        <td>{booking.space}</td>
-                        <td>{formatPrice(booking.monthly_rate)}</td>
-                        <td>{booking.move_in}</td>
-                        <td>
-                          <StatusBadge
-                            status={booking.status}
-                            label={booking.status === "declined" ? "Declined" : undefined}
-                          />
-                        </td>
-                        <td>
-                          <div className="seeker-row-actions">
-                            <Link
-                              className="btn btn-line btn-sm"
-                              to={propertyDetailLink(booking.property_id, "bookings")}
-                            >
-                              View property
-                            </Link>
-                            {booking.review ? (
-                              <span className="seeker-review-badge">
-                                <span className="seeker-review-stars" aria-hidden="true">
-                                  {"★".repeat(Math.round(booking.review.overall_rating || 0))}
-                                  {"☆".repeat(5 - Math.round(booking.review.overall_rating || 0))}
-                                </span>
-                                <strong>{Number(booking.review.overall_rating || 0).toFixed(1)}</strong>
+                    {filteredBookings.map((booking) => {
+                      const paymentRelevant = [
+                        "awaiting_payment",
+                        "confirmed",
+                        "active",
+                        "expired",
+                        "approved",
+                      ].includes(booking.status);
+                      const extension = booking.extension;
+                      const extensionDue = extension && extension.status === "approved";
+                      const extensionOverdue =
+                        extensionDue && extension.previous_rental_end < bookingToday;
+                      return (
+                        <tr key={booking.id}>
+                          <td>
+                            <strong>{booking.property}</strong>
+                            <small>{locationOf(booking)}</small>
+                          </td>
+                          <td>{booking.space}</td>
+                          <td>{formatPrice(booking.monthly_rate)}</td>
+                          <td>{formatDay(booking.move_in)}</td>
+                          <td>{formatDay(booking.rental_end)}</td>
+                          <td>
+                            {extensionDue ? (
+                              <>
+                                <StatusBadge status={extensionOverdue ? "overdue" : "due"} />
+                                <small>
+                                  Extension deadline {formatDay(extension.previous_rental_end)}
+                                </small>
+                              </>
+                            ) : paymentRelevant ? (
+                              <>
+                                <StatusBadge
+                                  status={
+                                    booking.status === "expired"
+                                      ? "expired_unpaid"
+                                      : booking.payment_state
+                                  }
+                                />
+                                <small>
+                                  {booking.status === "expired"
+                                    ? `Deadline passed ${formatDay(booking.payment_deadline)}`
+                                    : booking.payment_state === "paid"
+                                      ? "Fully paid"
+                                      : `Deadline ${formatDay(booking.payment_deadline)}`}
+                                </small>
+                              </>
+                            ) : (
+                              <small>Not required yet</small>
+                            )}
+                          </td>
+                          <td>
+                            <StatusBadge status={booking.status} />
+                            {booking.awaiting_checkout && (
+                              <small>Awaiting checkout</small>
+                            )}
+                            {extension && extension.status === "pending" && (
+                              <small>Extension pending</small>
+                            )}
+                            {extension && extension.status === "approved" && (
+                              <small>
+                                {extensionOverdue ? "Extension overdue" : "Extension payment due"}
+                              </small>
+                            )}
+                            {extension && extension.status === "paid" && (
+                              <small>Extension paid</small>
+                            )}
+                            {extension && extension.status === "declined" && (
+                              <small>Extension declined</small>
+                            )}
+                          </td>
+                          <td>
+                            <div className="seeker-row-actions">
+                              <Link
+                                className="btn btn-line btn-sm"
+                                to={propertyDetailLink(booking.property_id, "bookings")}
+                              >
+                                View property
+                              </Link>
+                              {booking.can_pay && (
                                 <button
                                   type="button"
-                                  className="seeker-review-edit"
+                                  className="btn btn-dark btn-sm"
+                                  onClick={() => setTab("payments")}
+                                >
+                                  Pay now
+                                </button>
+                              )}
+                              {booking.can_request_extension && (
+                                <button
+                                  type="button"
+                                  className="btn btn-line btn-sm"
+                                  onClick={() => openExtension(booking)}
+                                >
+                                  Request extension
+                                </button>
+                              )}
+                              {booking.review ? (
+                                <span className="seeker-review-badge">
+                                  <span className="seeker-review-stars" aria-hidden="true">
+                                    {"★".repeat(Math.round(booking.review.overall_rating || 0))}
+                                    {"☆".repeat(5 - Math.round(booking.review.overall_rating || 0))}
+                                  </span>
+                                  <strong>{Number(booking.review.overall_rating || 0).toFixed(1)}</strong>
+                                  <button
+                                    type="button"
+                                    className="seeker-review-edit"
+                                    onClick={() => setReviewBooking(booking)}
+                                  >
+                                    Edit
+                                  </button>
+                                </span>
+                              ) : booking.can_review ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-accent btn-sm seeker-rate-btn"
                                   onClick={() => setReviewBooking(booking)}
                                 >
-                                  Edit
+                                  ★ Rate stay
                                 </button>
-                              </span>
-                            ) : booking.can_review ? (
-                              <button
-                                type="button"
-                                className="btn btn-accent btn-sm seeker-rate-btn"
-                                onClick={() => setReviewBooking(booking)}
-                              >
-                                ★ Rate stay
-                              </button>
-                            ) : null}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             ) : (
               <EmptyState
-                title="No bookings yet"
-                body="When you request a booking, its status will appear here."
+                title={bookingRows.length ? "No bookings match this filter" : "No bookings yet"}
+                body={
+                  bookingRows.length
+                    ? "Choose another status to see your other bookings."
+                    : "When you request a booking, its status will appear here."
+                }
               />
             )}
           </section>
@@ -1343,7 +1513,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
             <ViewHead
               eyebrow="Payments"
               title="Rental payments"
-              subtitle="Pay your full rent online before move-in. After move-in, settle overdue balances with the property owner."
+              subtitle="Pay your full rent online or in cash by the payment deadline. A reservation expires the day after an unpaid deadline."
             />
             <ErrorBoundary>
               <PaymentDashboardPage user={user} embedded />
@@ -1404,6 +1574,81 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
           </section>
         )}
       </main>
+      {extensionBooking && (
+        <div
+          className="dash-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="seeker-extension-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setExtensionBooking(null);
+          }}
+        >
+          <article className="dash-modal-card">
+            <header className="dash-modal-head">
+              <div>
+                <span className="eyebrow">Rental extension</span>
+                <h2 id="seeker-extension-title">{extensionBooking.property}</h2>
+                <p className="muted">
+                  Current rental ends {formatDay(extensionBooking.rental_end)}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="dash-modal-close"
+                onClick={() => setExtensionBooking(null)}
+                aria-label="Close extension request"
+              >
+                ×
+              </button>
+            </header>
+            <form className="dash-modal-body" onSubmit={submitExtension}>
+              {extensionError && (
+                <p className="payment-feedback payment-feedback--error" role="alert">
+                  {extensionError}
+                </p>
+              )}
+              <p className="payment-method-available">
+                Extension is subject to the property team's approval. Once approved, pay the
+                extension rent before the new period begins to keep your space.
+              </p>
+              <label className="field">
+                <span>Additional months</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="24"
+                  step="1"
+                  value={extensionMonths}
+                  onChange={(event) => setExtensionMonths(event.target.value)}
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>Note to the property team (optional)</span>
+                <textarea
+                  rows={3}
+                  maxLength={500}
+                  value={extensionNote}
+                  onChange={(event) => setExtensionNote(event.target.value)}
+                />
+              </label>
+              <div className="dash-modal-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setExtensionBooking(null)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-dark btn-sm" disabled={extensionBusy}>
+                  {extensionBusy ? "Requesting…" : "Request extension"}
+                </button>
+              </div>
+            </form>
+          </article>
+        </div>
+      )}
       {reviewBooking && (
         <BookingReviewModal
           booking={reviewBooking}

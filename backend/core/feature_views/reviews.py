@@ -129,7 +129,7 @@ def _reviewable_booking(user, booking_id):
     except (TypeError, ValueError):
         return None
     return Booking.objects.select_related("accommodation", "room").filter(
-        pk=booking_id, seeker=user, status__in=("approved", "completed")
+        pk=booking_id, seeker=user, status__in=("approved", "completed", "active")
     ).first()
 
 
@@ -257,9 +257,9 @@ def create_review(request, aid):
     if not _property(aid, request.user):
         return Response({"error": "Property not found."}, status=404)
     booking = Booking.objects.filter(pk=request.data.get("booking_id"), accommodation_id=aid,
-        seeker=request.user, status="approved", rental_end__lte=timezone.localdate()).first()
+        seeker=request.user, status__in=("approved", "completed", "active"), rental_end__lte=timezone.localdate()).first()
     if not booking:
-        return Response({"error": "A completed approved booking is required."}, status=403)
+        return Response({"error": "A completed booking is required."}, status=403)
     data = request.data.copy()
     allowed = ("rating", "review_text", "language", "display_name", "facilities_rating", "room_comfort_rating",
                "cleanliness_rating", "food_drinks_rating", "staff_service_rating", "location_rating")
@@ -284,7 +284,7 @@ def eligible_reviews(request, aid):
         return Response({"bookings": []})
     if not _property(aid, request.user):
         return Response({"error": "Property not found."}, status=404)
-    rows = Booking.objects.filter(accommodation_id=aid, seeker=request.user, status="approved",
+    rows = Booking.objects.filter(accommodation_id=aid, seeker=request.user, status__in=("approved", "completed", "active"),
         rental_end__lte=timezone.localdate()).exclude(review__isnull=False).order_by("-rental_end")
     return Response({"bookings": [{"id": row.id, "move_in": row.move_in, "rental_end": row.rental_end} for row in rows]})
 

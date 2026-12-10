@@ -5,12 +5,15 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Booking, PaymentReceipt, PaymentSchedule
+from .models import Booking, Payment, PaymentReceipt, PaymentSchedule
 
-UNPAID_POST_MOVE_IN_GRACE_DAYS = 1
+# Legacy constant kept for import compatibility. The payment deadline is now
+# the move-in date itself; bookings expire on the first day after it.
+UNPAID_POST_MOVE_IN_GRACE_DAYS = 0
 
 
 def add_months(day, months):
+    """Add calendar months, clamping to the last valid day of the target month."""
     month_index = day.month - 1 + months
     year = day.year + month_index // 12
     month = month_index % 12 + 1
@@ -27,9 +30,17 @@ def rental_end_date(start, period, duration):
 
 @transaction.atomic
 def create_move_in_payment(booking):
-    """Return the booking's single full-rent payment, due before move-in."""
-    due = booking.move_in - timedelta(days=1)
-    schedule = booking.payment_schedules.order_by("due_date", "id").first()
+    """Return the booking's single full-rent move-in payment.
+
+    The full amount is due through the end of the move-in date. Extension
+    schedules are never touched here.
+    """
+    due = booking.move_in
+    schedule = (
+        booking.payment_schedules.filter(extension__isnull=True)
+        .order_by("due_date", "id")
+        .first()
+    )
     if schedule:
         updates = []
         if booking.rental_total_amount and schedule.amount_due != booking.rental_total_amount:
@@ -49,6 +60,53 @@ def create_move_in_payment(booking):
 
 
 @transaction.atomic
+def create_extension_payment(extension):
+    """Create/reuse the single full payment for an approved extension."""
+    booking = extension.booking
+    schedule = extension.schedules.order_by("due_date", "id").first()
+    if schedule:
+        return schedule
+    return PaymentSchedule.objects.create(
+        booking=booking,
+        extension=extension,
+        amount_due=extension.amount_due,
+        # The extension period starts when the current period ends, so the
+        # full extension rent is due by that date.
+        due_date=extension.previous_rental_end,
+    )
+
+
+def _notify_after_payment(payment, booking):
+    from .lifecycle import notify_seeker, notify_team
+
+    if payment.method == "cash":
+        notify_seeker(
+            booking,
+            f"cash-confirmed:{payment.pk}",
+            "Cash payment confirmed",
+            f"The property team confirmed receipt of your full cash payment for "
+            f"{booking.accommodation.name}.",
+            kind="payment",
+        )
+        return
+    notify_seeker(
+        booking,
+        f"online-verified:{payment.pk}",
+        "Online payment verified",
+        f"Your online payment for {booking.accommodation.name} was verified.",
+        kind="payment",
+    )
+    notify_team(
+        booking,
+        f"online-verified:{payment.pk}",
+        "Online payment verified",
+        f"{booking.seeker.name}'s online payment for {booking.accommodation.name} "
+        "was verified by the provider.",
+        kind="payment",
+    )
+
+
+@transaction.atomic
 def mark_payment_paid(
     payment,
     verified_by=None,
@@ -56,29 +114,103 @@ def mark_payment_paid(
     paid_at=None,
     amount_received=None,
 ):
-    from .models import Payment
+    """Mark a pending payment paid after verification.
 
-    payment = Payment.objects.select_for_update().select_related("schedule").get(pk=payment.pk)
+    Handles both the move-in schedule and extension schedules. A payment that
+    is confirmed by the provider after the booking expired is recorded with
+    ``needs_reconciliation`` instead of re-reserving capacity.
+    """
+    payment = (
+        Payment.objects.select_for_update()
+        .select_related("schedule", "booking__accommodation")
+        .get(pk=payment.pk)
+    )
     if payment.status == "paid":
         return payment
-    if payment.status != "pending":
+    if payment.status not in ("pending", "expired"):
         raise ValueError("Only pending payments can be marked paid.")
+    if payment.status == "expired" and not provider_payment_id:
+        # Cash reported after the deadline is never accepted; only a verified
+        # online provider confirmation can settle an expired online attempt.
+        raise ValueError("This payment has expired and can no longer be confirmed.")
     schedule = PaymentSchedule.objects.select_for_update().get(pk=payment.schedule_id)
     booking = Booking.objects.select_for_update().get(pk=payment.booking_id)
-    if booking.status != "approved":
-        raise ValueError("This booking is no longer active and cannot be settled.")
-    if schedule.status == "paid":
-        raise ValueError("This move-in payment has already been settled.")
-    if Payment.objects.filter(schedule=schedule, status="paid").exclude(pk=payment.pk).exists():
-        raise ValueError("This move-in payment has already been settled.")
+    is_extension = schedule.extension_id is not None
+    extension = None
+
+    if is_extension:
+        from .models import BookingExtension
+
+        extension = BookingExtension.objects.select_for_update().get(
+            pk=schedule.extension_id
+        )
+        if extension.booking_id != booking.pk:
+            raise ValueError("This extension payment does not belong to the booking.")
+        if extension.status not in ("approved", "paid"):
+            raise ValueError("This extension is no longer payable.")
+        if booking.status not in ("approved", "confirmed", "active"):
+            raise ValueError("This rental is no longer active.")
+    else:
+        if booking.status == "expired":
+            # Safe reconciliation path: record the money but never resurrect
+            # the released reservation automatically.
+            now = paid_at or timezone.now()
+            payment.status = "paid"
+            payment.paid_at = now
+            payment.verified_by = verified_by
+            payment.needs_reconciliation = True
+            if provider_payment_id and payment.method == "maya":
+                payment.maya_payment_id = provider_payment_id
+            if provider_payment_id and payment.method == "xendit":
+                payment.xendit_payment_id = provider_payment_id
+            payment.save(
+                update_fields=(
+                    "status",
+                    "paid_at",
+                    "verified_by",
+                    "needs_reconciliation",
+                    "maya_payment_id",
+                    "xendit_payment_id",
+                    "updated_at",
+                )
+            )
+            from .lifecycle import notify_seeker, notify_team
+
+            notify_seeker(
+                booking,
+                f"late-payment:{payment.pk}",
+                "Payment received after expiry",
+                f"A payment for {booking.accommodation.name} arrived after the "
+                "booking expired. The property team will contact you to reconcile "
+                "or refund it; the reservation is not automatically restored.",
+                kind="payment",
+            )
+            notify_team(
+                booking,
+                f"late-payment:{payment.pk}",
+                "Late payment needs reconciliation",
+                f"{booking.seeker.name}'s payment for {booking.accommodation.name} "
+                "was confirmed after the booking expired. Review it and refund or "
+                "arrange a new booking.",
+                kind="payment",
+            )
+            return payment
+        if booking.status not in ("approved", "awaiting_payment", "confirmed", "active"):
+            raise ValueError("This booking is no longer active and cannot be settled.")
+        if schedule.status == "paid":
+            raise ValueError("This move-in payment has already been settled.")
+        if Payment.objects.filter(schedule=schedule, status="paid").exclude(pk=payment.pk).exists():
+            raise ValueError("This move-in payment has already been settled.")
+
     if payment.method == "cash":
         if amount_received is None or paid_at is None:
             raise ValueError("Cash confirmation requires the amount received and payment date.")
         if amount_received != schedule.amount_due:
             raise ValueError("The amount received must equal the full outstanding balance.")
         payment.amount = amount_received
-    elif payment.amount < schedule.amount_due:
-        raise ValueError("Payment does not cover the full move-in payment.")
+    elif payment.amount != schedule.amount_due:
+        raise ValueError("Payment does not cover the full amount due.")
+
     payment.status = "paid"
     payment.paid_at = paid_at or timezone.now()
     payment.verified_by = verified_by
@@ -86,12 +218,44 @@ def mark_payment_paid(
         payment.maya_payment_id = provider_payment_id
     if provider_payment_id and payment.method == "xendit":
         payment.xendit_payment_id = provider_payment_id
-    payment.save(update_fields=("amount", "status", "paid_at", "verified_by", "maya_payment_id", "xendit_payment_id", "updated_at"))
+    payment.save(
+        update_fields=(
+            "amount",
+            "status",
+            "paid_at",
+            "verified_by",
+            "maya_payment_id",
+            "xendit_payment_id",
+            "updated_at",
+        )
+    )
     if schedule.status != "paid":
         schedule.status = "paid"
         schedule.paid_at = payment.paid_at
         schedule.save(update_fields=("status", "paid_at"))
-    PaymentReceipt.objects.get_or_create(payment=payment, defaults={"receipt_number": f"STB-{payment.reference_number}"})
+
+    if is_extension:
+        extension.status = "paid"
+        extension.save(update_fields=("status",))
+    else:
+        booking.confirmed_at = booking.confirmed_at or payment.paid_at
+        update_fields = ["confirmed_at"]
+        # Legacy `approved` rows keep their status so old records/tests remain
+        # stable. New bookings advance to Confirmed/Active explicitly.
+        if booking.status == "awaiting_payment":
+            if booking.move_in <= timezone.localdate():
+                booking.status = "active"
+                booking.activated_at = payment.paid_at
+                update_fields.extend(["status", "activated_at"])
+            else:
+                booking.status = "confirmed"
+                update_fields.append("status")
+        booking.save(update_fields=update_fields)
+
+    PaymentReceipt.objects.get_or_create(
+        payment=payment, defaults={"receipt_number": f"STB-{payment.reference_number}"}
+    )
+    _notify_after_payment(payment, booking)
     return payment
 
 
@@ -115,7 +279,12 @@ def payment_due_status(schedule, today=None, paid=False):
 
 
 def booking_payment_status(booking, schedules=None):
-    schedules = list(schedules if schedules is not None else booking.payment_schedules.all())
+    """Legacy move-in payment status used by the existing UI/tests."""
+    schedules = list(
+        schedules
+        if schedules is not None
+        else booking.payment_schedules.filter(extension__isnull=True)
+    )
     if not schedules:
         return "unpaid"
     paid_schedule_ids = {row.id for row in schedules if row.status == "paid"}
@@ -140,42 +309,7 @@ def booking_payment_status(booking, schedules=None):
 
 
 def cancel_unpaid_post_move_in_bookings(today=None, queryset=None):
-    """Cancel approved bookings after the move-in grace deadline and free room capacity."""
-    from .models import Booking, Payment
+    """Backwards-compatible wrapper for the server-side expiration job."""
+    from .lifecycle import expire_unpaid_bookings
 
-    today = today or timezone.localdate()
-    bookings = queryset if queryset is not None else Booking.objects.filter(status="approved", move_in__lt=today)
-    cancelled = 0
-    for booking in bookings.select_related("room", "accommodation"):
-        deadline = booking.move_in + timedelta(days=UNPAID_POST_MOVE_IN_GRACE_DAYS)
-        if today <= deadline or booking.rental_total_amount <= 0:
-            continue
-        if booking.payment_schedules.filter(status="paid").exists() or Payment.objects.filter(
-            booking=booking, status="paid"
-        ).exists():
-            continue
-        with transaction.atomic():
-            locked = Booking.objects.select_for_update().filter(
-                pk=booking.pk, status="approved"
-            ).first()
-            if not locked or today <= locked.move_in + timedelta(days=UNPAID_POST_MOVE_IN_GRACE_DAYS):
-                continue
-            if locked.payment_schedules.filter(status="paid").exists() or Payment.objects.filter(
-                booking=locked, status="paid"
-            ).exists():
-                continue
-            locked.status = "cancelled"
-            locked.cancellation_reason = "unpaid_post_move_in"
-            locked.save(update_fields=("status", "cancellation_reason"))
-            if locked.room_id:
-                from .models import Room
-                room = Room.objects.select_for_update().select_related("accommodation").get(pk=locked.room_id)
-                active_bookings = Booking.objects.filter(room=room, status="approved")
-                occupied_slots = sum(active_bookings.values_list("guest_count", flat=True))
-                if room.accommodation.type in ("Boarding house", "Dormitory"):
-                    room.status = "occupied" if occupied_slots >= room.max_occupants else "available"
-                else:
-                    room.status = "occupied" if occupied_slots else "available"
-                room.save(update_fields=("status",))
-            cancelled += 1
-    return cancelled
+    return expire_unpaid_bookings(today=today, queryset=queryset)
