@@ -39,6 +39,8 @@ class LifecycleTestBase(TestCase):  # noqa: F405 - imported from .common
         self.seeker = User.objects.create_user(  # noqa: F405
             "lifecycle-seeker@example.test", "Seeker Ana", "password-123", role="seeker"
         )
+        self.seeker.identity_verification_status = "approved"
+        self.seeker.save(update_fields=["identity_verification_status"])
         self.other_seeker = User.objects.create_user(  # noqa: F405
             "lifecycle-other@example.test", "Other Seeker", "password-123", role="seeker"
         )

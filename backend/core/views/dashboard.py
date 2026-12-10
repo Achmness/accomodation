@@ -8,7 +8,40 @@ from ..lifecycle import (
     release_capacity,
     room_occupancy,
 )
-from ..models import BookingExtension, Notification, Payment
+from ..models import (
+    Accommodation,
+    AdminDecisionLog,
+    BookingExtension,
+    DocumentAccessLog,
+    IdentityVerification,
+    Notification,
+    OwnerApplication,
+    Payment,
+    PropertyReactivationRequest,
+    PropertyRemovalRequest,
+    User,
+)
+from ..verification import (
+    WorkflowError,
+    document_response,
+    identity_data,
+    log_decision,
+    log_document_access,
+    owner_application_data,
+    reactivation_data,
+    removal_blockers,
+    removal_data,
+    review_identity,
+    review_owner_application,
+    review_reactivation,
+    review_removal,
+    submit_reactivation,
+    submit_removal,
+)
+
+
+def workflow_error_response(exc):
+    return JsonResponse({"error": exc.message, **exc.details}, status=exc.status)
 
 def dashboard_home(request):
     if not can_manage_dashboard(request.user):
@@ -34,6 +67,23 @@ def dashboard_home(request):
             role: User.objects.filter(role=role).count()
             for role in ("admin", "owner", "staff", "seeker")
         }
+        data["review_counts"] = {
+            "pending_seeker_verifications": User.objects.filter(
+                identity_verification_status="pending"
+            ).count(),
+            "pending_owner_applications": OwnerApplication.objects.filter(
+                status="pending"
+            ).count(),
+            "pending_property_approvals": Accommodation.objects.filter(
+                approval_status="pending", listing_state="listed"
+            ).count(),
+            "pending_removal_requests": PropertyRemovalRequest.objects.filter(
+                status="pending"
+            ).count(),
+            "pending_reactivation_requests": PropertyReactivationRequest.objects.filter(
+                status="pending"
+            ).count(),
+        }
         data["recent_users"] = [
             {"id": user.id, "name": user.name, "email": user.email, "role": user.role}
             for user in User.objects.order_by("-id")[:6]
@@ -45,6 +95,16 @@ def dashboard_home(request):
         extensions = BookingExtension.objects.filter(
             booking__accommodation_id__in=ids
         ).select_related("booking__seeker", "booking__accommodation", "booking__room")
+        removal_rows = (
+            PropertyRemovalRequest.objects.filter(accommodation_id__in=ids)
+            .select_related("accommodation", "accommodation__owner", "reviewed_by")
+            .order_by("-id")[:50]
+        )
+        reactivation_rows = (
+            PropertyReactivationRequest.objects.filter(accommodation_id__in=ids)
+            .select_related("accommodation", "accommodation__owner", "reviewed_by")
+            .order_by("-id")[:50]
+        )
         data.update({
             "pending_bookings": bookings.filter(status="pending").count(),
             "pending_extensions": extensions.filter(status="pending").count(),
@@ -74,6 +134,8 @@ def dashboard_home(request):
                 inquiry_data(item)
                 for item in inquiries.select_related("accommodation")
             ],
+            "property_removal_requests": [removal_data(row) for row in removal_rows],
+            "property_reactivation_requests": [reactivation_data(row) for row in reactivation_rows],
             "notifications": [
                 {
                     "id": row.id,
@@ -143,22 +205,11 @@ def manage_accommodation(request, aid):
         data["permissions"]["admin"] = request.user.role == "admin"
         return JsonResponse({"property": data})
     if request.method == "DELETE":
-        if not perms["manage"]:
-            return error("You do not have permission to delete this accommodation.", 403)
-        active_occupants = Booking.objects.filter(
-            accommodation=accommodation, status__in=Booking.RESERVED_STATUSES
-        ).exists()
-        if active_occupants:
-            return error(
-                "This property still has active or approved occupants and cannot be removed. "
-                "Complete or resolve their bookings first.",
-                409,
-            )
-        image_paths = list(accommodation.images.values_list("image", flat=True))
-        accommodation.delete()
-        for image_path in image_paths:
-            default_storage.delete(image_path)
-        return JsonResponse({"ok": True})
+        return error(
+            "Properties cannot be permanently deleted. Submit a property removal request "
+            "for Admin review instead.",
+            405,
+        )
     if request.user.role == "admin":
         return error("Administrators can only review and moderate accommodations.", 403)
     body = request_data(request)
@@ -220,6 +271,7 @@ def moderate_accommodation(request, aid):
     try:
         with transaction.atomic():
             accommodation = Accommodation.objects.select_for_update().get(pk=aid)
+            previous_status = accommodation.approval_status
             accommodation.approval_status = approval_status
             accommodation.rejection_reason = (
                 reason.strip()[:500] if approval_status == "rejected" else ""
@@ -228,6 +280,15 @@ def moderate_accommodation(request, aid):
                 accommodation.featured = False
             accommodation.save(
                 update_fields=("approval_status", "rejection_reason", "featured")
+            )
+            log_decision(
+                request.user,
+                f"property_moderate_{approval_status}",
+                "accommodation",
+                accommodation.pk,
+                reason.strip(),
+                previous_status,
+                approval_status,
             )
     except Accommodation.DoesNotExist:
         return error("Accommodation not found.", 404)
@@ -900,6 +961,8 @@ def manage_users(request):
              "status_reason": item.status_reason,
              "owner_application_status": item.owner_application_status,
              "owner_rejection_reason": item.owner_rejection_reason,
+             "identity_verification_status": item.identity_verification_status,
+             "identity_rejection_reason": item.identity_rejection_reason,
              "created_at": item.created_at.isoformat()}
             for item in User.objects.order_by("-id")
         ]})
@@ -975,10 +1038,11 @@ def manage_users(request):
             return error("Choose a valid account role.")
         next_role = body["role"]
         if next_role == "owner" and user.role != "owner":
-            user.owner_application_status = "pending"
+            # An explicit Admin role assignment is an approved Owner account.
+            user.owner_application_status = "approved"
             user.owner_rejection_reason = ""
         elif next_role != "owner":
-            user.owner_application_status = "approved"
+            user.owner_application_status = "not_applied"
             user.owner_rejection_reason = ""
         user.role = next_role
     user.save(update_fields=[
@@ -1003,4 +1067,212 @@ def system_data(request):
         },
         "database": str(__import__("django.conf", fromlist=["settings"]).settings.DATABASES["default"]["NAME"]),
     })
+
+
+# ---------------------------------------------------------------------------
+# Admin review: Seeker identity verification
+# ---------------------------------------------------------------------------
+@require_http_methods(["GET", "POST"])
+def identity_verifications(request):
+    if not request.user.is_authenticated or request.user.role != "admin":
+        return error("Administrator access is required.", 403)
+    if request.method == "GET":
+        rows = IdentityVerification.objects.select_related("user", "reviewed_by")
+        status_filter = request.GET.get("status", "")
+        if status_filter in ("pending", "approved", "rejected"):
+            rows = rows.filter(status=status_filter)
+        return JsonResponse({"verifications": [
+            {
+                **identity_data(row),
+                "user_id": row.user_id,
+                "name": row.user.name,
+                "email": row.user.email,
+                "account_status": account_status_for_user(row.user),
+            }
+            for row in rows.order_by("-id")[:200]
+        ]})
+    body = json_body(request)
+    if body is None:
+        return error("Invalid JSON request.")
+    try:
+        row = review_identity(
+            request.user,
+            body.get("id"),
+            body.get("action"),
+            body.get("rejection_reason", ""),
+        )
+    except WorkflowError as exc:
+        return workflow_error_response(exc)
+    return JsonResponse({"ok": True, "verification": identity_data(row)})
+
+
+@require_http_methods(["GET"])
+def identity_document(request, verification_id):
+    if not request.user.is_authenticated or request.user.role != "admin":
+        return error("Only administrators can view Seeker identity documents.", 403)
+    row = IdentityVerification.objects.filter(pk=verification_id).first()
+    if not row or row.purged_at or not row.document:
+        return error("Document not found.", 404)
+    response = document_response(row.document, row.original_filename)
+    if response is None:
+        return error("Document not found.", 404)
+    log_document_access(request.user, "seeker_identity", row.pk, request)
+    return response
+
+
+# ---------------------------------------------------------------------------
+# Admin review: Owner applications
+# ---------------------------------------------------------------------------
+def _owner_application_row(row):
+    return {
+        **owner_application_data(row),
+        "user_id": row.user_id,
+        "name": row.user.name,
+        "email": row.user.email,
+        "account_status": account_status_for_user(row.user),
+        "identity_verified": row.user.identity_verification_status == "approved",
+    }
+
+
+@require_http_methods(["GET", "POST"])
+def owner_applications(request):
+    if not request.user.is_authenticated or request.user.role != "admin":
+        return error("Administrator access is required.", 403)
+    if request.method == "GET":
+        rows = OwnerApplication.objects.select_related("user", "reviewed_by")
+        status_filter = request.GET.get("status", "")
+        if status_filter in ("pending", "approved", "rejected"):
+            rows = rows.filter(status=status_filter)
+        return JsonResponse({"applications": [
+            _owner_application_row(row) for row in rows.order_by("-id")[:200]
+        ]})
+    body = json_body(request)
+    if body is None:
+        return error("Invalid JSON request.")
+    try:
+        row = review_owner_application(
+            request.user,
+            body.get("id"),
+            body.get("action"),
+            body.get("rejection_reason", ""),
+        )
+    except WorkflowError as exc:
+        return workflow_error_response(exc)
+    return JsonResponse({"ok": True, "application": _owner_application_row(row)})
+
+
+@require_http_methods(["GET"])
+def owner_application_document(request, application_id, kind):
+    if not request.user.is_authenticated:
+        return error("Sign in to continue.", 401)
+    row = OwnerApplication.objects.select_related("user").filter(pk=application_id).first()
+    if not row:
+        return error("Application not found.", 404)
+    if kind == "id" and request.user.role != "admin":
+        return error("Only administrators can view government-issued ID documents.", 403)
+    if request.user.role != "admin" and request.user.id != row.user_id:
+        return error("You do not have permission to view this document.", 403)
+    if kind == "proof":
+        path, filename = row.proof_document, row.proof_original_filename
+    elif kind == "id":
+        if row.id_reused_verified_identity:
+            verification = (
+                IdentityVerification.objects.filter(
+                    user=row.user, status="approved", purged_at__isnull=True
+                ).order_by("-id").first()
+            )
+            path = verification.document if verification else ""
+            filename = verification.original_filename if verification else ""
+        else:
+            path, filename = row.id_document, row.id_original_filename
+    else:
+        return error("Choose id or proof.", 400)
+    if not path or row.purged_at:
+        return error("Document not found.", 404)
+    response = document_response(path, filename)
+    if response is None:
+        return error("Document not found.", 404)
+    log_document_access(request.user, "owner_application", row.pk, request)
+    return response
+
+
+# ---------------------------------------------------------------------------
+# Property removal / reactivation requests
+# ---------------------------------------------------------------------------
+@require_http_methods(["GET", "POST"])
+def property_requests(request):
+    if not request.user.is_authenticated:
+        return error("Sign in to continue.", 401)
+    if request.method == "GET":
+        if request.user.role == "admin":
+            removals = PropertyRemovalRequest.objects.select_related(
+                "accommodation", "accommodation__owner", "reviewed_by"
+            )
+            reactivations = PropertyReactivationRequest.objects.select_related(
+                "accommodation", "accommodation__owner", "reviewed_by"
+            )
+        elif request.user.role in ("owner", "staff"):
+            ids = scoped_accommodations(request.user).values_list("id", flat=True)
+            removals = PropertyRemovalRequest.objects.filter(
+                accommodation_id__in=ids
+            ).select_related("accommodation", "accommodation__owner", "reviewed_by")
+            reactivations = PropertyReactivationRequest.objects.filter(
+                accommodation_id__in=ids
+            ).select_related("accommodation", "accommodation__owner", "reviewed_by")
+        else:
+            return error("Only property teams can view property requests.", 403)
+        status_filter = request.GET.get("status", "")
+        if status_filter in ("pending", "approved", "rejected"):
+            removals = removals.filter(status=status_filter)
+            reactivations = reactivations.filter(status=status_filter)
+        return JsonResponse({
+            "removals": [removal_data(row) for row in removals.order_by("-id")[:200]],
+            "reactivations": [reactivation_data(row) for row in reactivations.order_by("-id")[:200]],
+        })
+
+    body = json_body(request)
+    if body is None:
+        return error("Invalid JSON request.")
+    kind = body.get("kind")
+    action = body.get("action")
+    if request.user.role == "admin" and action in ("approve", "reject"):
+        try:
+            if kind == "removal":
+                row = review_removal(
+                    request.user, body.get("id"), action, body.get("rejection_reason", "")
+                )
+                return JsonResponse({"ok": True, "request": removal_data(row)})
+            if kind == "reactivation":
+                row = review_reactivation(
+                    request.user, body.get("id"), action, body.get("rejection_reason", "")
+                )
+                return JsonResponse({"ok": True, "request": reactivation_data(row)})
+        except WorkflowError as exc:
+            return workflow_error_response(exc)
+        return error("Choose removal or reactivation.")
+
+    if request.user.role != "owner":
+        return error("Only property owners can submit property requests.", 403)
+    try:
+        accommodation_id = int(body.get("accommodation_id"))
+    except (TypeError, ValueError):
+        return error("Choose a property.")
+    accommodation = Accommodation.objects.filter(pk=accommodation_id).first()
+    if not accommodation:
+        return error("Property not found.", 404)
+    try:
+        if kind == "removal":
+            row = submit_removal(
+                request.user,
+                accommodation,
+                body.get("reason"),
+                body.get("explanation", ""),
+            )
+            return JsonResponse({"ok": True, "request": removal_data(row)}, status=201)
+        if kind == "reactivation":
+            row = submit_reactivation(request.user, accommodation, body.get("note", ""))
+            return JsonResponse({"ok": True, "request": reactivation_data(row)}, status=201)
+    except WorkflowError as exc:
+        return workflow_error_response(exc)
+    return error("Choose removal or reactivation.")
 

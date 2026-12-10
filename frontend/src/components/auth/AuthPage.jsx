@@ -22,12 +22,6 @@ function AuthPage({ mode, onAuthenticated }) {
   const [emailError, setEmailError] = useState("");
   const [password, setPassword] = useState("");
   const [demoAccounts, setDemoAccounts] = useState([]);
-  const [ownerApplication, setOwnerApplication] = useState(null);
-  const [reapplyName, setReapplyName] = useState("");
-  const [reapplyPassword, setReapplyPassword] = useState("");
-  const [reapplyConfirm, setReapplyConfirm] = useState("");
-  const [reapplyBusy, setReapplyBusy] = useState(false);
-  const [reapplyMessage, setReapplyMessage] = useState("");
 
   useEffect(() => {
     if (mode !== "login") return;
@@ -40,24 +34,12 @@ function AuthPage({ mode, onAuthenticated }) {
     setBusy(true);
     setError("");
     setEmailError("");
-    setOwnerApplication(null);
-    setReapplyMessage("");
     try {
       const result = await api(`/api/auth/${mode}/`, {
         method: "POST",
         body: values,
       });
       await refreshCsrf();
-      const application =
-        result.user?.role === "owner" &&
-        result.user.owner_application_status !== "approved"
-          ? result.user
-          : null;
-      if (application) {
-        setOwnerApplication(application);
-        setReapplyName(application.name || "");
-        return;
-      }
       onAuthenticated(result.user);
       const next = searchParams.get("next");
       const returnPath =
@@ -77,13 +59,7 @@ function AuthPage({ mode, onAuthenticated }) {
     } catch (requestError) {
       const requestMessage =
         requestError.message || "Could not complete the request.";
-      const application = requestError.data?.owner_application_status
-        ? requestError.data
-        : null;
-      if (application) {
-        setOwnerApplication(application);
-        setReapplyName(application.user?.name || "");
-      } else if (mode === "register" && /gmail|email domain/i.test(requestMessage)) {
+      if (mode === "register" && /gmail|email domain/i.test(requestMessage)) {
         setEmailError(GMAIL_DOMAIN_ERROR);
       } else if (mode === "register" && /valid email/i.test(requestMessage)) {
         setEmailError(EMAIL_FORMAT_ERROR);
@@ -92,32 +68,6 @@ function AuthPage({ mode, onAuthenticated }) {
       }
     } finally {
       setBusy(false);
-    }
-  };
-
-  const reapply = async (event) => {
-    event.preventDefault();
-    setReapplyBusy(true);
-    setReapplyMessage("");
-    setError("");
-    try {
-      const result = await api("/api/auth/owner/reapply/", {
-        method: "POST",
-        body: {
-          name: reapplyName,
-          email,
-          password: reapplyPassword,
-          confirm: reapplyConfirm,
-        },
-      });
-      setOwnerApplication(result.user);
-      setReapplyPassword("");
-      setReapplyConfirm("");
-      setReapplyMessage("Your application has been resubmitted for review.");
-    } catch (requestError) {
-      setError(requestError.message || "Could not resubmit your application.");
-    } finally {
-      setReapplyBusy(false);
     }
   };
 
@@ -152,81 +102,26 @@ function AuthPage({ mode, onAuthenticated }) {
         </Link>
         <div>
           <h2>
-            {mode === "login"
-              ? "Welcome back."
-              : (
-                <>
+            {mode === "login" ? (
+              "Welcome back."
+            ) : (
+              <>
                 Find your place.
                 <br />
-                Or list and manage.
-                </>
-                )
-            }
+                Book with confidence.
+              </>
+            )}
           </h2>
           <p>
             {mode === "login"
               ? "Log in to manage properties, rooms and requests, or to book your next stay."
-              : "One account to find a place, or to put your property on the map."}
+              : "Create a Seeker account to book a stay. You can apply to become a Property Owner anytime from your dashboard."}
           </p>
         </div>
       </aside>
       <section className="auth-main">
         <div className="auth-card">
           <Notice error>{error}</Notice>
-          {ownerApplication && (
-            <section className="owner-application-notice" aria-live="polite">
-              <Notice error={ownerApplication.owner_application_status === "rejected"}>
-                {ownerApplication.owner_application_status === "pending"
-                  ? "Your property owner account is currently under review. You will be able to access your Owner Dashboard once an administrator approves your account."
-                  : "Your property owner application was not approved. Please review the reason below, update your information, and resubmit your application for review."}
-              </Notice>
-              {ownerApplication.owner_application_status === "rejected" && (
-                <>
-                  {ownerApplication.owner_rejection_reason && (
-                    <p className="owner-application-reason">
-                      <strong>Admin reason:</strong> {ownerApplication.owner_rejection_reason}
-                    </p>
-                  )}
-                  <form className="owner-reapply-form" onSubmit={reapply}>
-                    <h2>Resubmit your application</h2>
-                    <label className="field">
-                      <span>Full name</span>
-                      <input
-                        value={reapplyName}
-                        onChange={(event) => setReapplyName(event.target.value)}
-                        required
-                        maxLength="80"
-                      />
-                    </label>
-                    <label className="field">
-                      <span>Confirm password</span>
-                      <input
-                        type="password"
-                        value={reapplyPassword}
-                        onChange={(event) => setReapplyPassword(event.target.value)}
-                        minLength={MIN_PASSWORD_LENGTH}
-                        required
-                      />
-                    </label>
-                    <label className="field">
-                      <span>Repeat password</span>
-                      <input
-                        type="password"
-                        value={reapplyConfirm}
-                        onChange={(event) => setReapplyConfirm(event.target.value)}
-                        minLength={MIN_PASSWORD_LENGTH}
-                        required
-                      />
-                    </label>
-                    {reapplyMessage && <p role="status">{reapplyMessage}</p>}
-                    <button className="btn btn-accent" disabled={reapplyBusy}>
-                      {reapplyBusy ? "Resubmitting…" : "Resubmit application"}
-                    </button>
-                  </form>
-                </>
-              )}
-            </section>
-          )}
           <h1>{mode === "login" ? "Log in" : "Create your account"}</h1>
           <p className="sub">
             {mode === "login"
@@ -234,24 +129,6 @@ function AuthPage({ mode, onAuthenticated }) {
               : "It takes less than a minute."}
           </p>
           <form className="auth-form" onSubmit={submit}>
-            {mode === "register" && (
-              <fieldset className="choice">
-                <legend>I am a</legend>
-                <label>
-                  <input
-                    type="radio"
-                    name="role"
-                    value="seeker"
-                    defaultChecked
-                  />{" "}
-                  Seeker<small>Looking for a place</small>
-                </label>
-                <label>
-                  <input type="radio" name="role" value="owner" /> Property
-                  owner<small>I want to list</small>
-                </label>
-              </fieldset>
-            )}
             {mode === "register" && (
               <div className="field">
                 <label htmlFor="name">Full name</label>

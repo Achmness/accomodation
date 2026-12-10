@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import LocationMap from "../../components/maps/LocationMap.jsx";
 import Users from "../../components/dashboard/Users.jsx";
 import System from "../../components/dashboard/System.jsx";
+import AdminReviewPanel from "../../components/dashboard/AdminReviewPanel.jsx";
 import DashboardContent from "./DashboardContent.jsx";
 import DashboardLayout from "./DashboardLayout.jsx";
 import { DASHBOARD_TABS } from "../../utils/dashboardNavigation.js";
@@ -100,6 +101,9 @@ export default function AdminDashboardPage({
   tab,
   dashboard,
   users,
+  verifications,
+  ownerApplications,
+  propertyRequests,
   system,
   layoutProps,
   contentProps,
@@ -300,16 +304,32 @@ export default function AdminDashboardPage({
       )}
 
       {tab === "Users & Accounts" && (
-        <Users
-          users={users}
-          onChange={onChangeUser}
-          currentUser={currentUser}
-          createOpen={createOpen}
-          onCloseCreate={() => setCreateOpen(false)}
-        />
+        <>
+          <Users
+            users={users}
+            onChange={onChangeUser}
+            currentUser={currentUser}
+            createOpen={createOpen}
+            onCloseCreate={() => setCreateOpen(false)}
+          />
+          <AdminReviewPanel
+            verifications={verifications}
+            ownerApplications={ownerApplications}
+            propertyRequests={propertyRequests}
+            onReviewIdentity={contentProps.onReviewIdentity}
+            onReviewOwnerApplication={contentProps.onReviewOwnerApplication}
+            onReviewPropertyRequest={contentProps.onReviewPropertyRequest}
+          />
+        </>
       )}
 
       {tab === "System" && <System system={system} onLoad={onLoadSystem} />}
+      {tab === "Accommodations" && (
+        <AdminReviewPanel
+          propertyRequests={propertyRequests}
+          onReviewPropertyRequest={contentProps.onReviewPropertyRequest}
+        />
+      )}
     </DashboardLayout>
   );
 }

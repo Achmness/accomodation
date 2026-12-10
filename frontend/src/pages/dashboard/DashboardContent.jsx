@@ -10,6 +10,7 @@ export default function DashboardContent({
   dashboard,
   payments,
   users,
+  ownerApplications,
   owners,
   busy,
   addSignal,
@@ -20,6 +21,8 @@ export default function DashboardContent({
   onAddProperty,
   onSaveProperty,
   onDeleteProperty,
+  onSubmitPropertyRequest,
+  propertyRequests,
   onToggleFeatured,
   onModerateProperty,
   onPhotoUpdate,
@@ -41,6 +44,7 @@ export default function DashboardContent({
           dashboard={dashboard}
           payments={payments}
           users={users}
+          ownerApplications={ownerApplications}
           filter={filter}
           setTab={onTabChange}
           onAddProperty={onAddProperty}
@@ -59,6 +63,8 @@ export default function DashboardContent({
           run={run}
           onSaveProperty={onSaveProperty}
           onDeleteProperty={onDeleteProperty}
+          onSubmitPropertyRequest={onSubmitPropertyRequest}
+          propertyRequests={propertyRequests}
           onToggleFeatured={onToggleFeatured}
           onModerateProperty={onModerateProperty}
           onPhotoUpdate={onPhotoUpdate}

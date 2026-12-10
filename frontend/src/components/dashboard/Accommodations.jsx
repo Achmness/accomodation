@@ -908,6 +908,8 @@ function Accommodations({
   run,
   onSaveProperty,
   onDeleteProperty,
+  onSubmitPropertyRequest,
+  propertyRequests = { removals: [], reactivations: [] },
   onToggleFeatured,
   onModerateProperty,
   onPhotoUpdate,
@@ -927,21 +929,10 @@ function Accommodations({
   const [panelTab, setPanelTab] = useState("rooms");
   const [editor, setEditor] = useState(null);
   const [roomEdit, setRoomEdit] = useState(null);
-  const [removeTarget, setRemoveTarget] = useState(null);
-  const [removeError, setRemoveError] = useState("");
 
   useEffect(() => {
     setStatusFilter(filter === "pending" ? "pending" : "");
   }, [filter]);
-
-  useEffect(() => {
-    if (!removeTarget) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape") setRemoveTarget(null);
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [removeTarget]);
 
   useEffect(() => {
     if (addSignal && user.role === "owner") {
@@ -1050,28 +1041,35 @@ function Accommodations({
     onModerateProperty(property.id, approvalStatus, rejectionReason);
   };
 
-  const requestRemoval = (property) => {
+  const requestPropertyChange = async (property, kind) => {
     setOpenActionMenuId(null);
-    setRemoveError("");
-    setRemoveTarget(property);
-  };
-
-  const confirmRemoval = async () => {
-    if (!removeTarget) return;
-    setRemoveError("");
-    let failureMessage = "";
-    const ok = await onDeleteProperty(removeTarget.id, (message) => {
-      failureMessage = message;
-    });
-    if (ok === false) {
-      setRemoveError(
-        failureMessage ||
-          "The listing could not be removed. It may still have active or approved occupants.",
+    if (!onSubmitPropertyRequest) return;
+    if (kind === "removal") {
+      const explanation = window.prompt(
+        `Why should ${property.name} be temporarily unlisted?`,
+        "",
       );
+      if (explanation === null) return;
+      await onSubmitPropertyRequest("removal", property.id, {
+        reason: "other",
+        explanation: explanation.trim() || "Owner requested temporary unlisting.",
+      });
       return;
     }
-    setRemoveTarget(null);
+    const note = window.prompt(
+      `Add a note for reactivating ${property.name}:`,
+      "",
+    );
+    if (note === null) return;
+    await onSubmitPropertyRequest("reactivation", property.id, {
+      note: note.trim() || "Please review this listing for reactivation.",
+    });
   };
+
+  const requestFor = (property, kind) =>
+    (propertyRequests?.[kind === "removal" ? "removals" : "reactivations"] || []).find(
+      (item) => item.accommodation_id === property.id && item.status === "pending",
+    );
 
   return (
     <div className="dashboard-content acc">
@@ -1192,8 +1190,9 @@ function Accommodations({
             const canEdit = user.role !== "admin" && (
               property.permissions?.details || property.permissions?.location
             );
-            const canDelete = user.role !== "admin" && property.permissions?.manage;
             const canRooms = property.permissions?.details || property.permissions?.manage;
+            const pendingRemoval = requestFor(property, "removal");
+            const pendingReactivation = requestFor(property, "reactivation");
             return (
               <article
                 className={`acc-card${selectedId === property.id ? " is-selected" : ""}`}
@@ -1224,7 +1223,7 @@ function Accommodations({
                     />
                     {property.featured && <span className="status-badge status-featured">Featured</span>}
                   </div>
-                  {(canEdit || canDelete || user.role === "admin") && (
+                  {(canEdit || user.role === "owner" || user.role === "admin") && (
                     <div className="acc-card-menu">
                       <button
                         type="button"
@@ -1248,14 +1247,24 @@ function Accommodations({
                               {property.featured ? "Remove from featured" : "Feature property"}
                             </button>
                           )}
-                          {user.role === "admin" && (
+                          {user.role === "owner" && property.listing_state === "listed" && (
                             <button
                               type="button"
                               role="menuitem"
-                              className="is-danger"
-                              onClick={() => requestRemoval(property)}
+                              disabled={Boolean(pendingRemoval)}
+                              onClick={() => requestPropertyChange(property, "removal")}
                             >
-                              Remove listing
+                              {pendingRemoval ? "Removal request pending" : "Request property removal"}
+                            </button>
+                          )}
+                          {user.role === "owner" && property.listing_state === "temporarily_unlisted" && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={Boolean(pendingReactivation)}
+                              onClick={() => requestPropertyChange(property, "reactivation")}
+                            >
+                              {pendingReactivation ? "Reactivation pending" : "Request reactivation"}
                             </button>
                           )}
                           {canEdit && (
@@ -1270,21 +1279,6 @@ function Accommodations({
                               Edit property
                             </button>
                           )}
-                          {canDelete && (
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="is-danger"
-                              onClick={() => {
-                                setOpenActionMenuId(null);
-                                if (window.confirm(
-                                  `Delete ${property.name}? This also removes its rooms and photos.`,
-                                )) onDeleteProperty(property.id);
-                              }}
-                            >
-                              Delete property
-                            </button>
-                          )}
                         </div>
                       )}
                     </div>
@@ -1297,6 +1291,9 @@ function Accommodations({
                     {property.address ? `${property.address}, ` : ""}
                     {property.city}
                   </p>
+                  {user.role === "owner" && property.listing_state === "temporarily_unlisted" && (
+                    <p className="muted">Temporarily unlisted — request Admin reactivation when ready.</p>
+                  )}
                   {user.role === "owner" &&
                     property.approval_status === "rejected" &&
                     property.rejection_reason && (
@@ -1470,66 +1467,6 @@ function Accommodations({
         </div>
       )}
 
-      {removeTarget && (
-        <div
-          className="dash-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="acc-remove-title"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setRemoveTarget(null);
-          }}
-        >
-          <article className="dash-modal-card acc-remove-modal">
-            <header className="dash-modal-head">
-              <div>
-                <span className="eyebrow">Remove listing</span>
-                <h2 id="acc-remove-title">Remove {removeTarget.name}?</h2>
-                <p className="muted">
-                  This permanently removes the property, its rooms, photos and pricing from
-                  Staybnb.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="dash-modal-close"
-                onClick={() => setRemoveTarget(null)}
-                aria-label="Close remove listing"
-              >
-                <span aria-hidden="true">×</span>
-              </button>
-            </header>
-            <div className="dash-modal-body">
-              <p className="acc-remove-warning">
-                <strong>This cannot be undone.</strong> Listings with active or approved
-                occupants cannot be removed until their bookings are completed or resolved.
-              </p>
-              {removeError && (
-                <p className="acc-remove-error" role="alert">
-                  {removeError}
-                </p>
-              )}
-              <div className="dash-modal-actions">
-                <button
-                  type="button"
-                  className="btn btn-line"
-                  onClick={() => setRemoveTarget(null)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn acc-remove-confirm"
-                  disabled={busy}
-                  onClick={confirmRemoval}
-                >
-                  {busy ? "Removing…" : "Remove listing"}
-                </button>
-              </div>
-            </div>
-          </article>
-        </div>
-      )}
     </div>
   );
 }

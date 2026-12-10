@@ -123,6 +123,14 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "static-collected"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "instance" / "media"
+# Identity and owner-application documents are NEVER served from MEDIA_URL.
+# They live outside the public media tree and are streamed only by authorized
+# API views (Admin for Seeker IDs; Admin or the applicant for their own file).
+PRIVATE_DOCUMENT_ROOT = BASE_DIR / "instance" / "private_documents"
+IDENTITY_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024
+# Retention: rejected/closed verification and application documents are purged
+# by the purge_expired_documents management command after this many days.
+DOCUMENT_RETENTION_DAYS = 90
 # Per-image limits live in core/uploads.py (2 MB each). Keep Django's request
 # parsing limits generous so multi-file batches reach the per-file check
 # instead of being truncated while the request is read.

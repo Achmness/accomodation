@@ -83,7 +83,41 @@ const ICONS = {
       <path d="M10 19a2 2 0 0 0 4 0" />
     </>
   ),
+  id: (
+    <>
+      <rect x="3" y="5.5" width="18" height="13" rx="2.5" />
+      <circle cx="8.5" cy="11" r="2" />
+      <path d="M5.5 16c.4-1.4 1.5-2.2 3-2.2s2.6.8 3 2.2M14 10h4M14 13h3" />
+    </>
+  ),
+  home: (
+    <>
+      <path d="M4 10.5 12 4l8 6.5" />
+      <path d="M6 9.5V20h12V9.5" />
+      <path d="M10 20v-5h4v5" />
+    </>
+  ),
 };
+
+const ID_TYPE_OPTIONS = [
+  ["philippine_passport", "Philippine passport"],
+  ["drivers_license", "Driver's license"],
+  ["umid", "UMID"],
+  ["sss", "SSS ID"],
+  ["philhealth", "PhilHealth ID"],
+  ["prc", "PRC ID"],
+  ["postal", "Postal ID"],
+  ["voter", "Voter's ID"],
+  ["national_id", "Philippine national ID (PhilSys)"],
+  ["other", "Other government-issued ID"],
+];
+
+const ACCOMMODATION_TYPE_OPTIONS = [
+  "Boarding house",
+  "Dormitory",
+  "Apartment",
+  "House",
+];
 
 function NavIcon({ name }) {
   return (
@@ -313,6 +347,25 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [preferenceBusy, setPreferenceBusy] = useState(false);
   const [preferenceError, setPreferenceError] = useState("");
   const [preferenceNotice, setPreferenceNotice] = useState("");
+  const [identityType, setIdentityType] = useState("national_id");
+  const [identityFile, setIdentityFile] = useState(null);
+  const [identityConsent, setIdentityConsent] = useState(false);
+  const [identityBusy, setIdentityBusy] = useState(false);
+  const [identityError, setIdentityError] = useState("");
+  const [ownerForm, setOwnerForm] = useState({
+    full_name: "",
+    contact_number: "",
+    property_name: "",
+    property_address: "",
+    property_type: "Boarding house",
+    proof_type: "ownership",
+    note: "",
+  });
+  const [ownerProofFile, setOwnerProofFile] = useState(null);
+  const [ownerIdType, setOwnerIdType] = useState("national_id");
+  const [ownerIdFile, setOwnerIdFile] = useState(null);
+  const [ownerBusy, setOwnerBusy] = useState(false);
+  const [ownerError, setOwnerError] = useState("");
   const fileInputRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -444,6 +497,80 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const removeFavorite = (id) => {
     setFavorite(id, false);
     setFavorites(favoriteIds());
+  };
+
+  const submitIdentity = async (event) => {
+    event.preventDefault();
+    setIdentityError("");
+    if (!identityFile) {
+      setIdentityError("Choose a clear photo or PDF of your government-issued ID.");
+      return;
+    }
+    if (!identityConsent) {
+      setIdentityError("Please confirm that you consent to identity verification.");
+      return;
+    }
+    setIdentityBusy(true);
+    try {
+      const form = new FormData();
+      form.append("id_type", identityType);
+      form.append("consent", "1");
+      form.append("document", identityFile);
+      await api("/api/seeker/identity-verification/", {
+        method: "POST",
+        body: form,
+      });
+      setIdentityFile(null);
+      setIdentityConsent(false);
+      event.currentTarget.reset();
+      await load();
+      setNotice("Identity verification submitted. An Admin will review it.");
+    } catch (requestError) {
+      setIdentityError(requestError.message);
+    } finally {
+      setIdentityBusy(false);
+    }
+  };
+
+  const submitOwnerApplication = async (event) => {
+    event.preventDefault();
+    setOwnerError("");
+    if (!ownerProofFile) {
+      setOwnerError("Upload proof of ownership or authorization to rent or manage.");
+      return;
+    }
+    const identityApproved = data?.identity_verification?.status === "approved";
+    if (!identityApproved && !ownerIdFile) {
+      setOwnerError(
+        "Upload a government-issued ID, or complete Identity Verification first.",
+      );
+      return;
+    }
+    setOwnerBusy(true);
+    try {
+      const form = new FormData();
+      Object.entries(ownerForm).forEach(([key, value]) => {
+        if (value !== "" && value !== null) form.append(key, value);
+      });
+      form.append("proof_document", ownerProofFile);
+      if (!identityApproved && ownerIdFile) {
+        form.append("id_type", ownerIdType);
+        form.append("id_document", ownerIdFile);
+      }
+      await api("/api/seeker/owner-application/", {
+        method: "POST",
+        body: form,
+      });
+      setOwnerProofFile(null);
+      setOwnerIdFile(null);
+      event.currentTarget.reset();
+      await load();
+      setNotice("Owner application submitted. An Admin will review it.");
+    } catch (requestError) {
+      setOwnerError(requestError.message);
+    } finally {
+      setOwnerBusy(false);
+    }
   };
 
   const openComparePicker = async (property) => {
@@ -929,6 +1056,347 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                 </button>
               </div>
             </form>
+          </section>
+        )}
+
+        {tab === "verification" && (
+          <section className="seeker-view">
+            <ViewHead
+              eyebrow="Trust & safety"
+              title="Identity verification"
+              subtitle="Verify your identity once to unlock booking requests. Only Staybnb Admins can review your document."
+            />
+            {(() => {
+              const identity = data.identity_verification || {};
+              const latest = identity.latest;
+              const status = identity.status || "not_submitted";
+              const canSubmit = identity.can_submit !== false && status !== "pending" && status !== "approved";
+              return (
+                <>
+                  <div className={`seeker-status-card is-${status}`}>
+                    <div>
+                      <span className="eyebrow">Current status</span>
+                      <h2>
+                        {status === "approved"
+                          ? "Verified"
+                          : status === "pending"
+                            ? "Pending Admin review"
+                            : status === "rejected"
+                              ? "Needs another submission"
+                              : "Not submitted yet"}
+                      </h2>
+                      <p>
+                        {status === "approved"
+                          ? "Your identity is verified. You can submit booking requests."
+                          : status === "pending"
+                            ? "Your document is waiting for an Admin decision. You will be notified once it is reviewed."
+                            : status === "rejected"
+                              ? "Your previous submission was rejected. Review the reason below and submit a corrected document."
+                              : "Submit a government-issued ID before requesting a booking."}
+                      </p>
+                      {identity.rejection_reason && (
+                        <p className="seeker-status-reason" role="alert">
+                          <strong>Admin reason:</strong> {identity.rejection_reason}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="seeker-panel">
+                    <h2>Privacy notice and consent</h2>
+                    <p className="muted">
+                      Your ID is stored in a private location that is not publicly served.
+                      Only authorized Admins can open it, and every view is access-logged.
+                      Documents are retained while your account is active and purged by our
+                      retention policy after a rejection or account closure.
+                    </p>
+                  </div>
+
+                  {canSubmit && (
+                    <form className="seeker-form seeker-panel" onSubmit={submitIdentity}>
+                      <h2>{status === "rejected" ? "Resubmit your ID" : "Submit your ID"}</h2>
+                      <label className="field">
+                        <span>Government-issued ID type</span>
+                        <select
+                          value={identityType}
+                          onChange={(event) => setIdentityType(event.target.value)}
+                          required
+                        >
+                          {ID_TYPE_OPTIONS.map(([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="field">
+                        <span>ID document (JPG, PNG, WEBP, or PDF)</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,application/pdf"
+                          onChange={(event) => setIdentityFile(event.target.files?.[0] || null)}
+                          required
+                        />
+                        <small className="seeker-field-help">
+                          Make sure the photo is clear, complete, and not expired.
+                        </small>
+                      </label>
+                      <label className="seeker-consent">
+                        <input
+                          type="checkbox"
+                          checked={identityConsent}
+                          onChange={(event) => setIdentityConsent(event.target.checked)}
+                        />
+                        <span>
+                          I consent to Staybnb collecting and reviewing my government-issued ID
+                          for identity verification.
+                        </span>
+                      </label>
+                      {identityError && <Notice error>{identityError}</Notice>}
+                      <div className="seeker-form-actions">
+                        <button className="btn btn-accent" disabled={identityBusy}>
+                          {identityBusy ? "Submitting…" : "Submit for verification"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {latest && (
+                    <div className="seeker-panel">
+                      <h2>Submission history</h2>
+                      <ul className="seeker-history">
+                        {(identity.history || []).map((row) => (
+                          <li key={row.id}>
+                            <div>
+                              <strong>{row.id_type_label || "Government-issued ID"}</strong>
+                              <small>
+                                Submitted {formatDay(row.submitted_at)}
+                                {row.reviewed_by ? ` · Reviewed by ${row.reviewed_by}` : ""}
+                              </small>
+                              {row.rejection_reason && (
+                                <small className="seeker-field-error">{row.rejection_reason}</small>
+                              )}
+                            </div>
+                            <StatusBadge status={row.status} />
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </section>
+        )}
+
+        {tab === "owner" && (
+          <section className="seeker-view">
+            <ViewHead
+              eyebrow="Grow with Staybnb"
+              title="Become a Property Owner"
+              subtitle="Apply to list your property. Once approved, this same account becomes your Owner Dashboard — your email, password, profile, bookings, and payments stay intact."
+            />
+            {(() => {
+              const application = data.owner_application || {};
+              const status = application.status || "not_applied";
+              const latest = application.latest;
+              const canSubmit = status !== "pending" && status !== "approved";
+              return (
+                <>
+                  <div className={`seeker-status-card is-${status}`}>
+                    <div>
+                      <span className="eyebrow">Application status</span>
+                      <h2>
+                        {status === "pending"
+                          ? "Pending Admin review"
+                          : status === "rejected"
+                            ? "Not approved yet"
+                            : status === "approved"
+                              ? "Approved"
+                              : "Not applied yet"}
+                      </h2>
+                      <p>
+                        {status === "pending"
+                          ? "An Admin is reviewing your application. You will be notified once a decision is made."
+                          : status === "rejected"
+                            ? "Your application was rejected. Review the reason below, fix the details, and reapply."
+                            : status === "approved"
+                              ? "Your account is already an Owner account."
+                              : "Submit your details, proof of ownership or authorization, and an ID."}
+                      </p>
+                      {application.rejection_reason && (
+                        <p className="seeker-status-reason" role="alert">
+                          <strong>Admin reason:</strong> {application.rejection_reason}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="seeker-panel">
+                    <h2>Identity check</h2>
+                    <p className="muted">
+                      {application.identity_verified
+                        ? "Your verified ID from Identity Verification will be reused for this application."
+                        : "Upload a government-issued ID with this application, or complete Identity Verification first."}
+                    </p>
+                  </div>
+
+                  {canSubmit && (
+                    <form className="seeker-form seeker-panel" onSubmit={submitOwnerApplication}>
+                      <h2>{status === "rejected" ? "Reapply as an owner" : "Owner application"}</h2>
+                      <div className="seeker-form-grid">
+                        <label className="field">
+                          <span>Full legal name</span>
+                          <input
+                            value={ownerForm.full_name}
+                            onChange={(event) =>
+                              setOwnerForm({ ...ownerForm, full_name: event.target.value })
+                            }
+                            maxLength="80"
+                            required
+                          />
+                        </label>
+                        <label className="field">
+                          <span>Contact number</span>
+                          <input
+                            value={ownerForm.contact_number}
+                            onChange={(event) =>
+                              setOwnerForm({ ...ownerForm, contact_number: event.target.value })
+                            }
+                            maxLength="32"
+                            required
+                          />
+                        </label>
+                        <label className="field">
+                          <span>Property name</span>
+                          <input
+                            value={ownerForm.property_name}
+                            onChange={(event) =>
+                              setOwnerForm({ ...ownerForm, property_name: event.target.value })
+                            }
+                            maxLength="120"
+                            required
+                          />
+                        </label>
+                        <label className="field">
+                          <span>Property type</span>
+                          <select
+                            value={ownerForm.property_type}
+                            onChange={(event) =>
+                              setOwnerForm({ ...ownerForm, property_type: event.target.value })
+                            }
+                          >
+                            {ACCOMMODATION_TYPE_OPTIONS.map((type) => (
+                              <option key={type} value={type}>
+                                {type}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                      <label className="field">
+                        <span>Property address</span>
+                        <input
+                          value={ownerForm.property_address}
+                          onChange={(event) =>
+                            setOwnerForm({ ...ownerForm, property_address: event.target.value })
+                          }
+                          maxLength="240"
+                          required
+                        />
+                      </label>
+                      <label className="field">
+                        <span>Proof type</span>
+                        <select
+                          value={ownerForm.proof_type}
+                          onChange={(event) =>
+                            setOwnerForm({ ...ownerForm, proof_type: event.target.value })
+                          }
+                        >
+                          <option value="ownership">Proof of property ownership</option>
+                          <option value="authorization">Authorization to rent or manage</option>
+                        </select>
+                      </label>
+                      <label className="field">
+                        <span>Upload proof (JPG, PNG, WEBP, or PDF)</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,application/pdf"
+                          onChange={(event) => setOwnerProofFile(event.target.files?.[0] || null)}
+                          required
+                        />
+                      </label>
+                      {!application.identity_verified && (
+                        <>
+                          <label className="field">
+                            <span>Government-issued ID type</span>
+                            <select
+                              value={ownerIdType}
+                              onChange={(event) => setOwnerIdType(event.target.value)}
+                            >
+                              {ID_TYPE_OPTIONS.map(([value, label]) => (
+                                <option key={value} value={value}>
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="field">
+                            <span>Upload your government-issued ID</span>
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,application/pdf"
+                              onChange={(event) => setOwnerIdFile(event.target.files?.[0] || null)}
+                              required
+                            />
+                          </label>
+                        </>
+                      )}
+                      <label className="field">
+                        <span>Note to the review team (optional)</span>
+                        <textarea
+                          rows={3}
+                          maxLength="1000"
+                          value={ownerForm.note}
+                          onChange={(event) =>
+                            setOwnerForm({ ...ownerForm, note: event.target.value })
+                          }
+                        />
+                      </label>
+                      {ownerError && <Notice error>{ownerError}</Notice>}
+                      <div className="seeker-form-actions">
+                        <button className="btn btn-accent" disabled={ownerBusy}>
+                          {ownerBusy ? "Submitting…" : "Submit application"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {latest && (
+                    <div className="seeker-panel">
+                      <h2>Application history</h2>
+                      <ul className="seeker-history">
+                        {(application.history || []).map((row) => (
+                          <li key={row.id}>
+                            <div>
+                              <strong>{row.property_name}</strong>
+                              <small>
+                                {row.proof_type_label || "Proof"} · Submitted {formatDay(row.submitted_at)}
+                                {row.reviewed_by ? ` · Reviewed by ${row.reviewed_by}` : ""}
+                              </small>
+                              {row.rejection_reason && (
+                                <small className="seeker-field-error">{row.rejection_reason}</small>
+                              )}
+                            </div>
+                            <StatusBadge status={row.status} />
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </section>
         )}
 

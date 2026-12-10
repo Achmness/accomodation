@@ -1,0 +1,111 @@
+.admin-review-panel {
+  display: grid;
+  gap: 1.1rem;
+  margin-top: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: var(--shadow-soft);
+}
+
+.admin-review-header h2 {
+  margin: 0.2rem 0 0;
+}
+
+.admin-review-header p {
+  margin: 0.25rem 0 0;
+  font-size: 0.82rem;
+}
+
+.admin-review-empty {
+  margin: 0;
+  padding: 0.8rem;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.admin-review-section {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.admin-review-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-review-section-title span {
+  min-width: 1.55rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.admin-review-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-review-row:last-child {
+  border-bottom: 0;
+}
+
+.admin-review-copy {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.admin-review-copy strong,
+.admin-review-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-review-copy small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.admin-review-warning {
+  color: var(--color-warning) !important;
+  white-space: normal !important;
+}
+
+.admin-review-row-actions,
+.admin-review-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 760px) {
+  .admin-review-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .admin-review-row-actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+}

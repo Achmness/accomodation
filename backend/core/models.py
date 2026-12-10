@@ -8,6 +8,11 @@ class UserManager(BaseUserManager):
     def create_user(self, email, name, password=None, role="seeker", **extra_fields):
         if not email:
             raise ValueError("An email address is required.")
+        # Accounts created directly as owners (Admin-created or demo seeding)
+        # are already approved. Seeker-initiated applications go through
+        # OwnerApplication, which sets the status when it is submitted.
+        if role == "owner":
+            extra_fields.setdefault("owner_application_status", "approved")
         user = self.model(email=self.normalize_email(email).lower(), name=name, role=role, **extra_fields)
         if password:
             user.set_password(password)
@@ -26,8 +31,15 @@ class UserManager(BaseUserManager):
 class User(AbstractBaseUser, PermissionsMixin):
     ROLE_CHOICES = [(role, role.title()) for role in ("admin", "owner", "staff", "seeker")]
     OWNER_APPLICATION_STATUS_CHOICES = [
+        ("not_applied", "Not applied"),
         ("approved", "Approved"),
         ("pending", "Pending"),
+        ("rejected", "Rejected"),
+    ]
+    IDENTITY_VERIFICATION_STATUS_CHOICES = [
+        ("not_submitted", "Not submitted"),
+        ("pending", "Pending verification"),
+        ("approved", "Verified"),
         ("rejected", "Rejected"),
     ]
     ACCOUNT_STATUS_CHOICES = [
@@ -51,9 +63,15 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     status_reason = models.CharField(max_length=500, blank=True, default="")
     owner_application_status = models.CharField(
-        max_length=9, choices=OWNER_APPLICATION_STATUS_CHOICES, default="approved"
+        max_length=12, choices=OWNER_APPLICATION_STATUS_CHOICES, default="not_applied"
     )
     owner_rejection_reason = models.CharField(max_length=500, blank=True, default="")
+    identity_verification_status = models.CharField(
+        max_length=14,
+        choices=IDENTITY_VERIFICATION_STATUS_CHOICES,
+        default="not_submitted",
+    )
+    identity_rejection_reason = models.CharField(max_length=500, blank=True, default="")
     is_staff = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -72,7 +90,7 @@ class User(AbstractBaseUser, PermissionsMixin):
                 name="user_account_status_valid",
             ),
             models.CheckConstraint(
-                condition=Q(owner_application_status__in=("approved", "pending", "rejected")),
+                condition=Q(owner_application_status__in=("not_applied", "approved", "pending", "rejected")),
                 name="user_owner_application_status_valid",
             ),
             models.CheckConstraint(
@@ -87,6 +105,7 @@ class User(AbstractBaseUser, PermissionsMixin):
             models.Index(fields=["role", "is_active"], name="user_role_active_idx"),
             models.Index(fields=["account_status"], name="user_account_status_idx"),
             models.Index(fields=["role", "owner_application_status"], name="user_owner_application_idx"),
+            models.Index(fields=["identity_verification_status"], name="user_identity_status_idx"),
         ]
 
     def __str__(self):
@@ -115,6 +134,10 @@ class EmailChangeRequest(models.Model):
 class Accommodation(models.Model):
     TYPES = ("Boarding house", "Apartment", "House", "Dormitory")
     STATUS_CHOICES = [("active", "Active"), ("inactive", "Inactive")]
+    LISTING_STATE_CHOICES = [
+        ("listed", "Listed"),
+        ("temporarily_unlisted", "Temporarily unlisted"),
+    ]
     APPROVAL_CHOICES = [
         ("pending", "Pending review"),
         ("approved", "Approved"),
@@ -141,6 +164,11 @@ class Accommodation(models.Model):
     lat = models.FloatField(null=True, blank=True)
     lng = models.FloatField(null=True, blank=True)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="active")
+    # Owner-requested removal makes a listing Temporarily Unlisted without
+    # deleting it. This is separate from Admin moderation (approval_status).
+    listing_state = models.CharField(
+        max_length=24, choices=LISTING_STATE_CHOICES, default="listed"
+    )
     approval_status = models.CharField(
         max_length=12, choices=APPROVAL_CHOICES, default="pending"
     )
@@ -155,6 +183,7 @@ class Accommodation(models.Model):
             models.Index(fields=["status", "-featured", "-id"], name="accom_status_featured_idx"),
             models.Index(fields=["status", "-id"], name="accom_status_newest_idx"),
             models.Index(fields=["approval_status", "status"], name="accom_approval_status_idx"),
+            models.Index(fields=["listing_state", "status"], name="accom_listing_state_idx"),
         ]
         constraints = [
             models.CheckConstraint(
@@ -164,6 +193,10 @@ class Accommodation(models.Model):
             models.CheckConstraint(
                 condition=Q(approval_status__in=("pending", "approved", "unpublished", "rejected")),
                 name="accom_approval_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(listing_state__in=("listed", "temporarily_unlisted")),
+                name="accom_listing_state_valid",
             ),
             models.CheckConstraint(
                 condition=Q(type__in=("Boarding house", "Apartment", "House", "Dormitory")),
@@ -591,6 +624,8 @@ class Notification(models.Model):
             ("rental", "Rental"),
             ("extension", "Extension"),
             ("checkout", "Checkout"),
+            ("account", "Account"),
+            ("property", "Property"),
         )
     ]
 
@@ -608,6 +643,259 @@ class Notification(models.Model):
         ordering = ["-created_at", "-id"]
         constraints = [models.UniqueConstraint(fields=("user", "event_key"), name="unique_notification_event")]
         indexes = [models.Index(fields=("user", "-created_at"), name="notification_user_recent_idx")]
+
+
+class IdentityVerification(models.Model):
+    """A Seeker's government-issued ID submission and review history.
+
+    The current status is denormalized on ``User.identity_verification_status``
+    so every booking gate reads one source without joining history rows. Each
+    submission remains here so rejected applicants can resubmit while the old
+    decision is preserved.
+    """
+
+    STATUS_CHOICES = [
+        ("pending", "Pending verification"),
+        ("approved", "Verified"),
+        ("rejected", "Rejected"),
+    ]
+    ID_TYPE_CHOICES = [
+        ("philippine_passport", "Philippine passport"),
+        ("drivers_license", "Driver's license"),
+        ("umid", "UMID"),
+        ("sss", "SSS ID"),
+        ("philhealth", "PhilHealth ID"),
+        ("prc", "PRC ID"),
+        ("postal", "Postal ID"),
+        ("voter", "Voter's ID"),
+        ("national_id", "Philippine national ID (PhilSys)"),
+        ("other", "Other government-issued ID"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="identity_verifications")
+    id_type = models.CharField(max_length=32, choices=ID_TYPE_CHOICES)
+    document = models.CharField(max_length=255)
+    original_filename = models.CharField(max_length=255, blank=True, default="")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
+    consent_accepted_at = models.DateTimeField(null=True, blank=True)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="reviewed_identity_verifications",
+    )
+    purged_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=("pending", "approved", "rejected")),
+                name="identity_status_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["user", "status"], name="identity_user_status_idx"),
+            models.Index(fields=["status", "-submitted_at"], name="identity_status_recent_idx"),
+        ]
+
+
+class OwnerApplication(models.Model):
+    """A Seeker's application to become a Property Owner."""
+
+    STATUS_CHOICES = [
+        ("pending", "Pending review"),
+        ("approved", "Approved"),
+        ("rejected", "Rejected"),
+    ]
+    PROOF_TYPE_CHOICES = [
+        ("ownership", "Proof of property ownership"),
+        ("authorization", "Authorization to rent or manage"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="owner_applications")
+    full_name = models.CharField(max_length=80)
+    contact_number = models.CharField(max_length=32)
+    property_name = models.CharField(max_length=120)
+    property_address = models.CharField(max_length=240)
+    property_type = models.CharField(max_length=40, blank=True, default="")
+    id_type = models.CharField(max_length=32, choices=IdentityVerification.ID_TYPE_CHOICES, blank=True, default="")
+    id_document = models.CharField(max_length=255, blank=True, default="")
+    id_original_filename = models.CharField(max_length=255, blank=True, default="")
+    id_reused_verified_identity = models.BooleanField(default=False)
+    proof_type = models.CharField(max_length=16, choices=PROOF_TYPE_CHOICES)
+    proof_document = models.CharField(max_length=255)
+    proof_original_filename = models.CharField(max_length=255, blank=True, default="")
+    note = models.CharField(max_length=1000, blank=True, default="")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="reviewed_owner_applications",
+    )
+    purged_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=("pending", "approved", "rejected")),
+                name="owner_application_status_valid",
+            ),
+            models.UniqueConstraint(
+                fields=("user",),
+                condition=Q(status="pending"),
+                name="one_pending_owner_application_per_user",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["status", "-submitted_at"], name="owner_app_status_recent_idx"),
+        ]
+
+
+class PropertyRemovalRequest(models.Model):
+    """An Owner's request to temporarily unlist a property (never delete it)."""
+
+    REASON_CHOICES = [
+        ("maintenance", "Needs maintenance"),
+        ("renovation", "Under renovation"),
+        ("unavailable", "Temporarily unavailable"),
+        ("no_longer_renting", "Owner no longer wants to rent the property"),
+        ("ownership_change", "Property ownership or management change"),
+        ("other", "Other"),
+    ]
+    STATUS_CHOICES = [
+        ("pending", "Pending review"),
+        ("approved", "Approved"),
+        ("rejected", "Rejected"),
+    ]
+
+    accommodation = models.ForeignKey(
+        Accommodation, on_delete=models.PROTECT, related_name="removal_requests"
+    )
+    requested_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="property_removal_requests"
+    )
+    reason = models.CharField(max_length=24, choices=REASON_CHOICES)
+    explanation = models.CharField(max_length=1000, blank=True, default="")
+    approval_status_before = models.CharField(max_length=12, blank=True, default="")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="reviewed_removal_requests",
+    )
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=("pending", "approved", "rejected")),
+                name="removal_request_status_valid",
+            ),
+            models.UniqueConstraint(
+                fields=("accommodation",),
+                condition=Q(status="pending"),
+                name="one_pending_removal_per_property",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["status", "-submitted_at"], name="removal_status_recent_idx"),
+        ]
+
+
+class PropertyReactivationRequest(models.Model):
+    """An Owner's request to relist a Temporarily Unlisted property."""
+
+    STATUS_CHOICES = [
+        ("pending", "Pending review"),
+        ("approved", "Approved"),
+        ("rejected", "Rejected"),
+    ]
+
+    accommodation = models.ForeignKey(
+        Accommodation, on_delete=models.PROTECT, related_name="reactivation_requests"
+    )
+    requested_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="property_reactivation_requests"
+    )
+    note = models.CharField(max_length=1000)
+    previous_approval_status = models.CharField(max_length=12, blank=True, default="")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="reviewed_reactivation_requests",
+    )
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=("pending", "approved", "rejected")),
+                name="reactivation_request_status_valid",
+            ),
+            models.UniqueConstraint(
+                fields=("accommodation",),
+                condition=Q(status="pending"),
+                name="one_pending_reactivation_per_property",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["status", "-submitted_at"], name="reactivation_status_recent_idx"),
+        ]
+
+
+class AdminDecisionLog(models.Model):
+    """Audit trail for identity, owner-application, and property decisions."""
+
+    actor = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="admin_decisions"
+    )
+    action = models.CharField(max_length=48)
+    target_type = models.CharField(max_length=32)
+    target_id = models.PositiveBigIntegerField()
+    reason = models.CharField(max_length=500, blank=True, default="")
+    previous_status = models.CharField(max_length=32, blank=True, default="")
+    new_status = models.CharField(max_length=32, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["target_type", "target_id"], name="admin_log_target_idx"),
+        ]
+
+
+class DocumentAccessLog(models.Model):
+    """Audit trail for every private document view."""
+
+    DOCUMENT_TYPE_CHOICES = [
+        ("seeker_identity", "Seeker identity"),
+        ("owner_application", "Owner application"),
+    ]
+
+    actor = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="document_accesses"
+    )
+    document_type = models.CharField(max_length=24, choices=DOCUMENT_TYPE_CHOICES)
+    document_id = models.PositiveBigIntegerField()
+    action = models.CharField(max_length=16, default="view")
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["document_type", "document_id"], name="doc_access_document_idx"),
+        ]
 
 
 class Review(models.Model):

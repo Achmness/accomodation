@@ -14,6 +14,8 @@ class StaybnbApiTests(TestCase):
         self.seeker = User.objects.create_user(
             "seeker@example.test", "Seeker", "password-123", role="seeker"
         )
+        self.seeker.identity_verification_status = "approved"
+        self.seeker.save(update_fields=["identity_verification_status"])
         self.accommodation = Accommodation.objects.create(
             owner=self.owner,
             name="Sample House",
@@ -72,7 +74,8 @@ class StaybnbApiTests(TestCase):
         denied = self.client.delete(
             f"/api/dashboard/accommodations/{self.accommodation.id}/"
         )
-        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.status_code, 405)
+        self.assertIn("cannot be permanently deleted", denied.json()["error"])
 
     def test_property_create_rejects_coordinates_outside_minglanilla(self):
         self.client.force_login(self.owner)

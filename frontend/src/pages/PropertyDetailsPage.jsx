@@ -895,13 +895,20 @@ function DetailPage({ user }) {
                     <strong>{estimatedTotal == null ? "Monthly rate unavailable" : formatPrice(estimatedTotal)}</strong>
                   </div>
                   <p className="booking-request-note">Your request will be sent to the property owner for review.</p>
+                  {user.identity_verification_status !== "approved" && (
+                    <Notice error>
+                      Complete{" "}
+                      <Link to="/my-staybnb?tab=verification">Identity Verification</Link>{" "}
+                      before sending a booking request. Only Admins review your ID.
+                    </Notice>
+                  )}
                   {notice && noticeScope === "bookings" && <Notice error={failed}>{notice}</Notice>}
                   <button
                     className="btn btn-accent"
                     type="submit"
-                    disabled={submitting || (property.type === "House" ? property.available < 1 : !selectedRoomData)}
+                    disabled={submitting || user.identity_verification_status !== "approved" || (property.type === "House" ? property.available < 1 : !selectedRoomData)}
                   >
-                    {submitting ? "Sending…" : property.type === "House" && property.available < 1 ? "House reserved" : "Send booking request"}
+                    {submitting ? "Sending…" : user.identity_verification_status !== "approved" ? "Verify identity to book" : property.type === "House" && property.available < 1 ? "House reserved" : "Send booking request"}
                   </button>
                 </form>
               ) : (

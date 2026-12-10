@@ -82,7 +82,6 @@ def register(request):
     email = normalize_email(body.get("email", ""))
     email_error = email_validation_error(email)
     password = body.get("password", "")
-    role = body.get("role") if body.get("role") in ("seeker", "owner") else "seeker"
     if not name:
         return error("Enter your name and a valid email.")
     if email_error:
@@ -91,15 +90,16 @@ def register(request):
         return error("Password must be at least 8 characters and match the confirmation.")
     if email_is_registered(email):
         return error("That email is already registered.")
+    # Registration always creates a Seeker. Any request-supplied role is
+    # ignored; ownership is granted only through an approved application.
     user = User.objects.create_user(
         email=email,
         name=name,
         password=password,
-        role=role,
-        owner_application_status="pending" if role == "owner" else "approved",
+        role="seeker",
+        owner_application_status="not_applied",
     )
-    if role != "owner":
-        auth_login(request, user)
+    auth_login(request, user)
     return JsonResponse({"user": user_data(user)}, status=201)
 
 

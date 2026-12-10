@@ -3,18 +3,21 @@ from ..lifecycle import notify_team, room_occupancy
 
 def home_data(request):
     active = accommodation_queryset().filter(
-        status="active", approval_status="approved", city__iexact=SERVICE_AREA_CITY
+        status="active", approval_status="approved", listing_state="listed",
+        city__iexact=SERVICE_AREA_CITY
     )
     counts = {
         "listings": active.count(),
         "rooms": Room.objects.filter(
             accommodation__status="active",
             accommodation__approval_status="approved",
+            accommodation__listing_state="listed",
             accommodation__city__iexact=SERVICE_AREA_CITY,
         ).count(),
         "available": Room.objects.filter(
             accommodation__status="active",
             accommodation__approval_status="approved",
+            accommodation__listing_state="listed",
             accommodation__city__iexact=SERVICE_AREA_CITY,
             status="available",
         ).count(),
@@ -42,7 +45,8 @@ def home_data(request):
 @require_http_methods(["GET"])
 def properties(request):
     qs = accommodation_queryset().filter(
-        status="active", approval_status="approved", city__iexact=SERVICE_AREA_CITY
+        status="active", approval_status="approved", listing_state="listed",
+        city__iexact=SERVICE_AREA_CITY
     )
     query = request.GET.get("q", "").strip()[:80]
     property_type = request.GET.get("type", "")
@@ -103,6 +107,7 @@ def property_detail(request, aid):
     if (
         accommodation.status != "active"
         or accommodation.approval_status != "approved"
+        or accommodation.listing_state != "listed"
         or accommodation.city.casefold() != SERVICE_AREA_CITY.casefold()
     ) and not permissions_for(request.user, accommodation):
         return error("Property not found.", 404)
@@ -118,7 +123,8 @@ def property_detail(request, aid):
 @require_http_methods(["POST"])
 def create_inquiry(request, aid):
     if not Accommodation.objects.filter(
-        pk=aid, status="active", approval_status="approved", city__iexact=SERVICE_AREA_CITY
+        pk=aid, status="active", approval_status="approved", listing_state="listed",
+        city__iexact=SERVICE_AREA_CITY
     ).exists():
         return error("Property not found.", 404)
     body = json_body(request)
@@ -145,9 +151,17 @@ def create_booking(request, aid):
         return error("Log in or create an account to request a booking.", 401)
     if request.user.role != "seeker":
         return error("Only accommodation-seeker accounts can request bookings.", 403)
+    if request.user.identity_verification_status != "approved":
+        return JsonResponse(
+            {
+                "error": "Complete Identity Verification before submitting a booking request.",
+                "code": "identity_verification_required",
+            },
+            status=403,
+        )
     try:
         accommodation = Accommodation.objects.get(
-            pk=aid, status="active", approval_status="approved",
+            pk=aid, status="active", approval_status="approved", listing_state="listed",
             city__iexact=SERVICE_AREA_CITY,
         )
     except Accommodation.DoesNotExist:

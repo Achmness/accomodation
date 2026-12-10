@@ -17,6 +17,8 @@ urlpatterns = [
     path("auth/password/", auth.change_password, name="change-password"),
     path("seeker/", seeker.seeker_dashboard, name="seeker-dashboard"),
     path("seeker/preferences/", seeker.seeker_preferences, name="seeker-preferences"),
+    path("seeker/identity-verification/", seeker.seeker_identity, name="seeker-identity"),
+    path("seeker/owner-application/", seeker.seeker_owner_application, name="seeker-owner-application"),
     path("bookings/<int:booking_id>/extensions/", seeker.request_extension, name="request-extension"),
     path("home/", public.home_data, name="home"),
     path("properties/", public.properties, name="properties"),
@@ -58,5 +60,18 @@ urlpatterns = [
     path("dashboard/extensions/", dashboard.manage_booking_extensions, name="manage-extensions"),
     path("dashboard/bookings/<int:booking_id>/checkout/", dashboard.confirm_checkout, name="confirm-checkout"),
     path("dashboard/users/", dashboard.manage_users, name="manage-users"),
+    path("dashboard/verifications/", dashboard.identity_verifications, name="identity-verifications"),
+    path(
+        "dashboard/verifications/<int:verification_id>/document/",
+        dashboard.identity_document,
+        name="identity-document",
+    ),
+    path("dashboard/owner-applications/", dashboard.owner_applications, name="owner-applications"),
+    path(
+        "dashboard/owner-applications/<int:application_id>/documents/<str:kind>/",
+        dashboard.owner_application_document,
+        name="owner-application-document",
+    ),
+    path("dashboard/property-requests/", dashboard.property_requests, name="property-requests"),
     path("dashboard/system/", dashboard.system_data, name="system-data"),
 ]

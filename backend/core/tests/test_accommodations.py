@@ -257,7 +257,9 @@ class AccommodationApprovalTests(TestCase):
             public.get(f"/api/properties/{self.property.id}/").status_code, 200
         )
 
-    def test_remove_listing_is_blocked_while_approved_occupants_exist(self):
+    def test_property_removal_is_requested_and_preserves_records(self):
+        self.property.approval_status = "approved"
+        self.property.save(update_fields=["approval_status"])
         booking = Booking.objects.create(
             accommodation=self.property,
             seeker=self.seeker,
@@ -266,20 +268,78 @@ class AccommodationApprovalTests(TestCase):
             rental_total_amount=Decimal("4500"),
             status="approved",
         )
+        self.client.force_login(self.owner)
+        submitted = self.post_json(
+            "/api/dashboard/property-requests/",
+            {
+                "kind": "removal",
+                "accommodation_id": self.property.id,
+                "reason": "renovation",
+                "explanation": "Repainting the whole unit.",
+            },
+        )
+        self.assertEqual(submitted.status_code, 201, submitted.content)
+        request_id = submitted.json()["request"]["id"]
+        self.assertTrue(
+            PropertyRemovalRequest.objects.filter(pk=request_id, status="pending").exists()
+        )
+
         self.client.force_login(self.admin)
-        blocked = self.client.delete(
-            f"/api/dashboard/accommodations/{self.property.id}/"
+        blocked = self.post_json(
+            "/api/dashboard/property-requests/",
+            {"kind": "removal", "id": request_id, "action": "approve"},
         )
         self.assertEqual(blocked.status_code, 409, blocked.content)
+        self.assertEqual(blocked.json()["eligibility"]["reserved_bookings"], 1)
+        self.property.refresh_from_db()
+        self.assertEqual(self.property.listing_state, "listed")
         self.assertTrue(Accommodation.objects.filter(pk=self.property.pk).exists())
 
         booking.status = "cancelled"
         booking.save(update_fields=["status"])
-        removed = self.client.delete(
-            f"/api/dashboard/accommodations/{self.property.id}/"
+        approved = self.post_json(
+            "/api/dashboard/property-requests/",
+            {"kind": "removal", "id": request_id, "action": "approve"},
         )
-        self.assertEqual(removed.status_code, 200, removed.content)
-        self.assertFalse(Accommodation.objects.filter(pk=self.property.pk).exists())
+        self.assertEqual(approved.status_code, 200, approved.content)
+        self.property.refresh_from_db()
+        self.assertEqual(self.property.listing_state, "temporarily_unlisted")
+        self.assertTrue(Accommodation.objects.filter(pk=self.property.pk).exists())
+        self.assertEqual(
+            Client().get(f"/api/properties/{self.property.id}/").status_code, 404
+        )
+
+        # Reactivation requires an explicit request and Admin approval.
+        self.client.force_login(self.owner)
+        reactivation = self.post_json(
+            "/api/dashboard/property-requests/",
+            {
+                "kind": "reactivation",
+                "accommodation_id": self.property.id,
+                "note": "Renovation complete and ready for tenants.",
+            },
+        )
+        self.assertEqual(reactivation.status_code, 201, reactivation.content)
+        reactivation_id = reactivation.json()["request"]["id"]
+        self.client.force_login(self.owner)
+        self.assertEqual(
+            self.client.delete(
+                f"/api/dashboard/accommodations/{self.property.id}/"
+            ).status_code,
+            405,
+        )
+        self.client.force_login(self.admin)
+        relisted = self.post_json(
+            "/api/dashboard/property-requests/",
+            {"kind": "reactivation", "id": reactivation_id, "action": "approve"},
+        )
+        self.assertEqual(relisted.status_code, 200, relisted.content)
+        self.property.refresh_from_db()
+        self.assertEqual(self.property.listing_state, "listed")
+        self.assertEqual(self.property.approval_status, "approved")
+        self.assertEqual(
+            Client().get(f"/api/properties/{self.property.id}/").status_code, 200
+        )
 
 
 

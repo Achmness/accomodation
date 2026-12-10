@@ -10,6 +10,13 @@ from ..lifecycle import (
     room_occupancy,
 )
 from ..models import Notification, BookingExtension
+from ..verification import (
+    WorkflowError,
+    identity_payload,
+    owner_application_payload,
+    submit_identity,
+    submit_owner_application,
+)
 
 def accommodation_cover_url(accommodation):
     cover = accommodation.images.filter(is_cover=True).first() or accommodation.images.first()
@@ -166,7 +173,64 @@ def seeker_dashboard(request):
         "notifications": seeker_notifications(bookings, inquiries, user=request.user),
         "preferences": preference_data(seeker_preference_for(request.user)),
         "preference_options": preference_options(),
+        "identity_verification": identity_payload(request.user),
+        "owner_application": owner_application_payload(request.user),
+        "can_request_booking": request.user.identity_verification_status == "approved",
     })
+
+
+@require_http_methods(["GET", "POST"])
+def seeker_identity(request):
+    if not request.user.is_authenticated:
+        return error("Sign in to manage your identity verification.", 401)
+    if request.user.role != "seeker":
+        return error("Only a Seeker account can submit identity verification.", 403)
+    if request.method == "GET":
+        return JsonResponse({"identity_verification": identity_payload(request.user)})
+    post, files = multipart_parts(request)
+    try:
+        verification = submit_identity(request.user, post, files, request)
+    except WorkflowError as exc:
+        return JsonResponse({"error": exc.message, **exc.details}, status=exc.status)
+    request.user.refresh_from_db()
+    return JsonResponse(
+        {
+            "ok": True,
+            "user": user_data(request.user),
+            "identity_verification": identity_payload(request.user),
+            "verification": verification.id,
+        },
+        status=201,
+    )
+
+
+@require_http_methods(["GET", "POST"])
+def seeker_owner_application(request):
+    if not request.user.is_authenticated:
+        return error("Sign in to manage your owner application.", 401)
+    if request.user.role != "seeker":
+        return error(
+            "Only a Seeker account can apply to become a Property Owner.", 403
+        )
+    if request.method == "GET":
+        return JsonResponse(
+            {"owner_application": owner_application_payload(request.user)}
+        )
+    post, files = multipart_parts(request)
+    try:
+        application = submit_owner_application(request.user, post, files)
+    except WorkflowError as exc:
+        return JsonResponse({"error": exc.message, **exc.details}, status=exc.status)
+    request.user.refresh_from_db()
+    return JsonResponse(
+        {
+            "ok": True,
+            "user": user_data(request.user),
+            "owner_application": owner_application_payload(request.user),
+            "application": application.id,
+        },
+        status=201,
+    )
 
 
 @require_http_methods(["GET", "POST", "PUT", "PATCH", "DELETE"])

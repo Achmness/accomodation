@@ -37,11 +37,14 @@ function AvailabilityBar({ available, occupied, maintenance, total }) {
   );
 }
 
-function Overview({ user, dashboard, payments, users, setTab, onAddProperty }) {
+function Overview({ user, dashboard, payments, users, ownerApplications = [], setTab, onAddProperty }) {
   if (user.role === "admin") {
     const properties = dashboard.accommodations || [];
     const accounts = users || [];
-    const pendingOwnerApplications = accounts.filter(
+    const pendingOwnerApplications = ownerApplications.filter(
+      (application) => application.status === "pending",
+    );
+    const legacyPendingOwnerApplications = accounts.filter(
       (account) =>
         account.role === "owner" && account.owner_application_status === "pending",
     );
@@ -72,7 +75,7 @@ function Overview({ user, dashboard, payments, users, setTab, onAddProperty }) {
         <div className="ov-summary-grid ov-summary-grid--admin">
           <SummaryCard
             label="Pending owner applications"
-            value={pendingOwnerApplications.length}
+            value={pendingOwnerApplications.length || legacyPendingOwnerApplications.length}
             hint="Owner accounts awaiting review"
             tone="warning"
             onClick={() => setTab("Users & Accounts", "pending-owner")}
@@ -111,20 +114,20 @@ function Overview({ user, dashboard, payments, users, setTab, onAddProperty }) {
               <p className="muted">Owner accounts and property listings are reviewed separately.</p>
             </div>
           </div>
-          {pendingOwnerApplications.length || pendingPropertyApprovals.length ? (
+          {(pendingOwnerApplications.length || legacyPendingOwnerApplications.length || pendingPropertyApprovals.length) ? (
             <div className="ov-attention-grid">
               <div className="ov-attention-column">
                 <div className="ov-attention-heading">
                   <strong>Owner account applications</strong>
-                  <span>{pendingOwnerApplications.length}</span>
+                  <span>{pendingOwnerApplications.length || legacyPendingOwnerApplications.length}</span>
                 </div>
-                {pendingOwnerApplications.slice(0, 4).map((account) => (
+                {(pendingOwnerApplications.length ? pendingOwnerApplications : legacyPendingOwnerApplications).slice(0, 4).map((account) => (
                   <div className="ov-attention-row" key={account.id}>
                     <span>
-                      <strong>{account.name}</strong>
-                      <small>{account.email}</small>
+                      <strong>{account.name || account.full_name}</strong>
+                      <small>{account.email || account.contact_number}</small>
                     </span>
-                    <small>{dateOnly(account.created_at)}</small>
+                    <small>{dateOnly(account.submitted_at || account.created_at)}</small>
                   </div>
                 ))}
                 <button type="button" className="btn btn-line btn-sm" onClick={() => setTab("Users & Accounts", "pending-owner")}>

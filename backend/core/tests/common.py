@@ -18,7 +18,7 @@ from django.test import Client, TestCase, override_settings
 from django.test.client import MULTIPART_CONTENT, encode_multipart
 from django.utils import timezone
 
-from ..models import Accommodation, Booking, BookingExtension, EmailChangeRequest, Inquiry, Notification, Payment, PaymentReceipt, PaymentSchedule, PaymentWebhookEvent, PropertyImage, RentalPricing, Review, Room, SeekerPreference, StaffAssignment, StaffPermission, User
+from ..models import Accommodation, Booking, BookingExtension, EmailChangeRequest, Inquiry, Notification, Payment, PaymentReceipt, PaymentSchedule, PaymentWebhookEvent, PropertyImage, RentalPricing, Review, Room, SeekerPreference, StaffAssignment, StaffPermission, User, IdentityVerification, OwnerApplication, PropertyRemovalRequest, PropertyReactivationRequest, AdminDecisionLog, DocumentAccessLog
 from ..rental import add_months, create_move_in_payment
 from ..views import _distance_to_minglanilla_boundary_meters, point_in_minglanilla, snap_to_minglanilla
 

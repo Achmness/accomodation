@@ -247,6 +247,8 @@ def user_data(user):
         "account_status": account_status_for_user(user),
         "owner_application_status": user.owner_application_status,
         "owner_rejection_reason": user.owner_rejection_reason,
+        "identity_verification_status": user.identity_verification_status,
+        "identity_rejection_reason": user.identity_rejection_reason,
     }
 
 
@@ -441,6 +443,7 @@ def accommodation_data(accommodation, include_rooms=False, preference=None):
         "image": default_storage.url(cover.image) if cover else None,
         "status": accommodation.status,
         "approval_status": accommodation.approval_status,
+        "listing_state": accommodation.listing_state,
         "rejection_reason": accommodation.rejection_reason,
         "featured": accommodation.featured,
         "rooms": 1 if accommodation.type == "House" else len(rooms),

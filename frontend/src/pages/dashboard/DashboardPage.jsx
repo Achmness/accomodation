@@ -18,6 +18,12 @@ function DashboardPage({ user, onLogout }) {
   const [dashboard, setDashboard] = useState(null);
   const [payments, setPayments] = useState(null);
   const [users, setUsers] = useState([]);
+  const [verifications, setVerifications] = useState([]);
+  const [ownerApplications, setOwnerApplications] = useState([]);
+  const [propertyRequests, setPropertyRequests] = useState({
+    removals: [],
+    reactivations: [],
+  });
   const [system, setSystem] = useState(null);
   const [notice, setNotice] = useState("");
   const [failed, setFailed] = useState(false);
@@ -26,19 +32,41 @@ function DashboardPage({ user, onLogout }) {
   const [addSignal, setAddSignal] = useState(0);
 
   const load = useCallback(async () => {
+    if (user.role === "admin") {
+      const [
+        dashboardData,
+        usersData,
+        verificationData,
+        applicationData,
+        requestData,
+      ] = await Promise.all([
+        api("/api/dashboard/"),
+        api("/api/dashboard/users/"),
+        api("/api/dashboard/verifications/"),
+        api("/api/dashboard/owner-applications/"),
+        api("/api/dashboard/property-requests/"),
+      ]);
+      setDashboard(dashboardData);
+      setUsers(usersData.users || []);
+      setVerifications(verificationData.verifications || []);
+      setOwnerApplications(applicationData.applications || []);
+      setPropertyRequests({
+        removals: requestData.removals || [],
+        reactivations: requestData.reactivations || [],
+      });
+      setPayments(null);
+      return;
+    }
     const [dashboardData, roleData] = await Promise.all([
       api("/api/dashboard/"),
-      user.role === "admin"
-        ? api("/api/dashboard/users/")
-        : api("/api/dashboard/payments/"),
+      api("/api/dashboard/payments/"),
     ]);
     setDashboard(dashboardData);
-    if (user.role === "admin") {
-      setUsers(roleData.users || []);
-      setPayments(null);
-    } else {
-      setPayments(roleData);
-    }
+    setPayments(roleData);
+    setPropertyRequests({
+      removals: dashboardData.property_removal_requests || [],
+      reactivations: dashboardData.property_reactivation_requests || [],
+    });
   }, [user.role]);
 
   useEffect(() => {
@@ -96,12 +124,24 @@ function DashboardPage({ user, onLogout }) {
   }
 
   const owners = users.filter((item) => item.role === "owner" && item.active);
-  const pendingOwnerApplications = users.filter(
-    (item) => item.role === "owner" && item.owner_application_status === "pending",
-  ).length;
-  const pendingPropertyApprovals = (dashboard.accommodations || []).filter(
-    (item) => item.approval_status === "pending",
-  ).length;
+  const reviewCounts = dashboard.review_counts || {};
+  const pendingOwnerApplications =
+    reviewCounts.pending_owner_applications ??
+    users.filter(
+      (item) =>
+        item.role === "owner" && item.owner_application_status === "pending",
+    ).length;
+  const pendingPropertyApprovals =
+    reviewCounts.pending_property_approvals ??
+    (dashboard.accommodations || []).filter(
+      (item) => item.approval_status === "pending",
+    ).length;
+  const pendingVerifications =
+    reviewCounts.pending_seeker_verifications ??
+    verifications.filter((item) => item.status === "pending").length;
+  const pendingPropertyRequests =
+    (reviewCounts.pending_removal_requests || 0) +
+    (reviewCounts.pending_reactivation_requests || 0);
 
   const saveProperty = (form, id) =>
     run(
@@ -121,6 +161,68 @@ function DashboardPage({ user, onLogout }) {
       "Property deleted.",
       onError,
     );
+
+  const reviewIdentity = (id, action, rejectionReason = "") =>
+    run(
+      () =>
+        api("/api/dashboard/verifications/", {
+          method: "POST",
+          body: { id, action, rejection_reason: rejectionReason },
+        }),
+      action === "approve"
+        ? "Identity verified. The seeker can now request bookings."
+        : "Identity verification rejected. The seeker was notified.",
+    );
+
+  const reviewOwnerApplication = (id, action, rejectionReason = "") =>
+    run(
+      () =>
+        api("/api/dashboard/owner-applications/", {
+          method: "POST",
+          body: { id, action, rejection_reason: rejectionReason },
+        }),
+      action === "approve"
+        ? "Owner application approved. The account is now an Owner."
+        : "Owner application rejected. The applicant was notified.",
+    );
+
+  const reviewPropertyRequest = (kind, id, action, rejectionReason = "") =>
+    run(
+      () =>
+        api("/api/dashboard/property-requests/", {
+          method: "POST",
+          body: { kind, id, action, rejection_reason: rejectionReason },
+        }),
+      action === "approve"
+        ? kind === "removal"
+          ? "Removal approved. The property is now temporarily unlisted."
+          : "Reactivation approved. The property is listed again."
+        : "Request rejected. The owner was notified.",
+    );
+
+  const submitPropertyRequest = async (kind, accommodationId, payload) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await api("/api/dashboard/property-requests/", {
+        method: "POST",
+        body: { kind, accommodation_id: accommodationId, ...payload },
+      });
+      await refresh();
+      setNotice(
+        kind === "removal"
+          ? "Removal request submitted for Admin review."
+          : "Reactivation request submitted for Admin review.",
+      );
+      return { ok: true, error: "" };
+    } catch (error) {
+      setFailed(true);
+      setNotice(error.message);
+      return { ok: false, error: error.message };
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const toggleFeatured = (propertyId, featured) =>
     run(
@@ -306,6 +408,7 @@ function DashboardPage({ user, onLogout }) {
     dashboard,
     payments,
     users,
+    ownerApplications,
     owners,
     busy,
     addSignal,
@@ -316,6 +419,8 @@ function DashboardPage({ user, onLogout }) {
     onAddProperty: addProperty,
     onSaveProperty: saveProperty,
     onDeleteProperty: deleteProperty,
+    onSubmitPropertyRequest: submitPropertyRequest,
+    propertyRequests,
     onToggleFeatured: toggleFeatured,
     onModerateProperty: moderateProperty,
     onPhotoUpdate: changePropertyImage,
@@ -326,6 +431,9 @@ function DashboardPage({ user, onLogout }) {
     onChangeRequest: changeRequest,
     onReviewExtension: reviewExtension,
     onConfirmCheckout: confirmCheckout,
+    onReviewIdentity: reviewIdentity,
+    onReviewOwnerApplication: reviewOwnerApplication,
+    onReviewPropertyRequest: reviewPropertyRequest,
     onRefresh: refreshData,
     onConfirmCash: confirmCash,
   };
@@ -336,6 +444,9 @@ function DashboardPage({ user, onLogout }) {
         tab={tab}
         dashboard={dashboard}
         users={users}
+        verifications={verifications}
+        ownerApplications={ownerApplications}
+        propertyRequests={propertyRequests}
         system={system}
         layoutProps={layoutProps}
         contentProps={contentProps}
