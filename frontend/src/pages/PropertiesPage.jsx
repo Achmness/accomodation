@@ -10,7 +10,6 @@ import PropertyPreviewCard from "../components/maps/PropertyPreviewCard.jsx";
 import GalleryModal from "../components/property/GalleryModal.jsx";
 import RoomComparisonModal from "../components/comparison/RoomComparisonModal.jsx";
 import { formatPrice } from "../utils/app.js";
-import { recordRecentlyViewed } from "../utils/stays.js";
 import SuitabilityBadge from "../components/property/SuitabilityBadge.jsx";
 import PreferencePanel from "../components/property/PreferencePanel.jsx";
 import useComparison from "../hooks/useComparison.js";
@@ -38,7 +37,6 @@ function BrowsePage({ user }) {
   );
   const openProperty = async (property, tab = "Photos") => {
     const requestId = ++openingRequest.current;
-    recordRecentlyViewed(property.id);
     setOpeningPropertyId(property.id);
     setModalTab(tab);
     setModalError("");
@@ -96,7 +94,6 @@ function BrowsePage({ user }) {
       to={`/properties/${previewProperty.id}`}
       ctaLabel="View property"
       ctaAriaLabel={`View property details for ${previewProperty.name}`}
-      onCta={() => recordRecentlyViewed(previewProperty.id)}
     />
   ) : null;
   if (error)

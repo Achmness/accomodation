@@ -23,12 +23,10 @@ import { SEEKER_TABS } from "../../utils/dashboardNavigation.js";
 import { propertyDetailLink } from "../../utils/propertyNavigation.js";
 import useComparison from "../../hooks/useComparison.js";
 import {
-  clearRecentlyViewed,
   favoriteIds,
   markAllNotificationsRead,
   markNotificationRead,
   readNotificationIds,
-  recentlyViewedIds,
   setFavorite,
 } from "../../utils/stays.js";
 
@@ -318,7 +316,6 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [data, setData] = useState(null);
   const [properties, setProperties] = useState([]);
   const [favorites, setFavorites] = useState([]);
-  const [recent, setRecent] = useState([]);
   const [readIds, setReadIds] = useState([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -419,7 +416,6 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
 
   const syncLocalState = useCallback(() => {
     setFavorites(favoriteIds());
-    setRecent(recentlyViewedIds());
     setReadIds(readNotificationIds());
   }, []);
 
@@ -441,9 +437,6 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
     [properties],
   );
   const favoriteProperties = favorites
-    .map((id) => propertyById.get(id))
-    .filter(Boolean);
-  const recentProperties = recent
     .map((id) => propertyById.get(id))
     .filter(Boolean);
   const notifications = data?.notifications || [];
@@ -601,11 +594,6 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
     } catch (compareError) {
       setError(compareError.message);
     }
-  };
-
-  const clearHistory = () => {
-    clearRecentlyViewed();
-    setRecent([]);
   };
 
   const updatePreference = (field, value) => {
@@ -906,32 +894,6 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
               </div>
               {avatarAction}
             </header>
-
-            <section className="seeker-section">
-              <div className="seeker-section-head">
-                <div>
-                  <h2>Pick up where you left off</h2>
-                  <p>Properties you opened recently, ready when you are.</p>
-                </div>
-                {recentProperties.length > 0 && (
-                  <Link className="text-link" to="/my-staybnb?tab=recent">
-                    See all
-                  </Link>
-                )}
-              </div>
-              {recentProperties.length ? (
-                <div className="seeker-rail">
-                  {recentProperties.slice(0, 4).map((property) => (
-                    <PropertyMiniCard key={property.id} property={property} />
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  title="No recent stays yet"
-                  body="Browse properties and the ones you open will show up here."
-                />
-              )}
-            </section>
 
             <section className="seeker-section">
               <div className="seeker-section-head">
@@ -1846,35 +1808,6 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
               <EmptyState
                 title="Your next stay (0 stays)"
                 body="Save the places you love and they will be waiting here."
-              />
-            )}
-          </section>
-        )}
-
-        {tab === "recent" && (
-          <section className="seeker-view">
-            <ViewHead
-              eyebrow="Stays"
-              title="Recently viewed"
-              subtitle="A short history of the properties you opened."
-              action={
-                recentProperties.length > 0 ? (
-                  <button type="button" className="btn btn-line btn-sm" onClick={clearHistory}>
-                    Clear history
-                  </button>
-                ) : null
-              }
-            />
-            {recentProperties.length ? (
-              <div className="seeker-rail seeker-rail--grid">
-                {recentProperties.map((property) => (
-                  <PropertyMiniCard key={property.id} property={property} backOrigin="recent" />
-                ))}
-              </div>
-            ) : (
-              <EmptyState
-                title="Nothing here yet"
-                body="Open a property to start building your recent history."
               />
             )}
           </section>

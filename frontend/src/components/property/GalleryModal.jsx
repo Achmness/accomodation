@@ -5,7 +5,6 @@ import LocationMap from "../maps/LocationMap.jsx";
 import { formatPrice } from "../../utils/app.js";
 import {
   isFavorite,
-  recordRecentlyViewed,
   setFavorite,
 } from "../../utils/stays.js";
 import CompareToggle from "../comparison/CompareToggle.jsx";
@@ -593,9 +592,6 @@ export default function GalleryModal({
   useEffect(() => {
     if (activeTab === "Map") setPreviewOpen(true);
   }, [activeTab]);
-  useEffect(() => {
-    recordRecentlyViewed(property.id);
-  }, [property.id]);
   useEffect(() => {
     const handle = (e) => {
       if (e.key === "Escape") {

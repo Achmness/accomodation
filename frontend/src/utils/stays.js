@@ -1,6 +1,5 @@
 const FAVORITE_PREFIX = "staybnb-favorite-";
 
-export const RECENTLY_VIEWED_KEY = "staybnb-recently-viewed";
 export const NOTIFICATIONS_READ_KEY = "staybnb-notifications-read";
 
 export function favoriteKey(id) {
@@ -33,26 +32,6 @@ export function favoriteIds() {
     if (Number.isFinite(id)) ids.push(id);
   }
   return ids;
-}
-
-export function recordRecentlyViewed(id) {
-  const numeric = Number(id);
-  if (!Number.isFinite(numeric)) return;
-  const next = [numeric, ...recentlyViewedIds().filter((item) => item !== numeric)].slice(0, 12);
-  localStorage.setItem(RECENTLY_VIEWED_KEY, JSON.stringify(next));
-}
-
-export function recentlyViewedIds() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(RECENTLY_VIEWED_KEY) || "[]");
-    return Array.isArray(parsed) ? parsed.map(Number).filter(Number.isFinite) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function clearRecentlyViewed() {
-  localStorage.removeItem(RECENTLY_VIEWED_KEY);
 }
 
 export function readNotificationIds() {

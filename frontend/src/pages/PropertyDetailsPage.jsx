@@ -8,7 +8,6 @@ import PropertyPreviewCard from "../components/maps/PropertyPreviewCard.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 import { formatPrice } from "../utils/app.js";
 import { PROPERTY_BACK_ORIGINS } from "../utils/propertyNavigation.js";
-import { recordRecentlyViewed } from "../utils/stays.js";
 import { roomTypeLabel } from "../utils/rooms.js";
 import "./PropertyDetailsPage.css";
 import GalleryModal from "../components/property/GalleryModal.jsx";
@@ -88,7 +87,6 @@ function DetailPage({ user }) {
     }
   }, [seekerPreferences, rentalDurationPrefilled]);
   useEffect(() => {
-    if (property?.id) recordRecentlyViewed(property.id);
   }, [property?.id]);
   useEffect(() => {
     setMapPreviewOpen(true);

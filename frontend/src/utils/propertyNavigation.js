@@ -5,10 +5,6 @@ export const PROPERTY_BACK_ORIGINS = {
     backTo: "/my-staybnb?tab=bookings",
     backLabel: "Back to bookings",
   },
-  recent: {
-    backTo: "/my-staybnb?tab=recent",
-    backLabel: "Back to recently viewed",
-  },
   favorites: {
     backTo: "/my-staybnb?tab=favorites",
     backLabel: "Back to favorites",
