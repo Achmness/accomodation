@@ -428,6 +428,47 @@ class OwnerApplicationTests(TestCase):
         self.assertEqual(seeker.owner_rejection_reason, "")
         self.assertEqual(OwnerApplication.objects.filter(user=seeker).count(), 2)
 
+    def test_admin_user_list_includes_pending_application_details_for_seeker(self):
+        seeker = User.objects.create_user(
+            "pending-owner@example.test", "Pending Owner", "password-123", role="seeker"
+        )
+        submitted = self.submit_owner_application(seeker)
+        self.assertEqual(submitted.status_code, 201, submitted.content)
+        application_id = submitted.json()["application"]
+
+        self.client.force_login(self.admin)
+        response = self.client.get("/api/dashboard/users/")
+        self.assertEqual(response.status_code, 200)
+        row = next(item for item in response.json()["users"] if item["id"] == seeker.id)
+        self.assertEqual(row["role"], "seeker")
+        self.assertEqual(row["owner_application_status"], "pending")
+        self.assertEqual(row["owner_application"]["id"], application_id)
+        self.assertEqual(row["owner_application"]["full_name"], "Pending Owner")
+        self.assertTrue(row["owner_application"]["proof_document_available"])
+
+    def test_users_endpoint_approval_promotes_pending_applicant_atomically(self):
+        seeker = User.objects.create_user(
+            "users-review@example.test", "Users Review Applicant", "password-123", role="seeker"
+        )
+        submitted = self.submit_owner_application(seeker)
+        self.assertEqual(submitted.status_code, 201, submitted.content)
+        application_id = submitted.json()["application"]
+
+        self.client.force_login(self.admin)
+        response = self.client.patch(
+            "/api/dashboard/users/",
+            data=json.dumps({"id": seeker.id, "owner_application_action": "approve"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        seeker.refresh_from_db()
+        application = OwnerApplication.objects.get(pk=application_id)
+        self.assertEqual(seeker.role, "owner")
+        self.assertEqual(seeker.owner_application_status, "approved")
+        self.assertEqual(application.status, "approved")
+        self.assertEqual(application.reviewed_by_id, self.admin.id)
+        self.assertIsNotNone(application.reviewed_at)
+
     def test_only_admin_can_review_owner_applications(self):
         seeker = User.objects.create_user(
             "nonadmin-seeker@example.test", "Non Admin", "password-123", role="seeker"

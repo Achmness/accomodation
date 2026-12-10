@@ -167,9 +167,10 @@
 }
 
 .seeker-avatar--lg {
-  width: 64px;
-  height: 64px;
+  width: 68px;
+  height: 68px;
   font-size: 1.25rem;
+  border: 2px solid var(--color-border);
 }
 
 .seeker-side .seeker-avatar {
@@ -546,6 +547,45 @@
   box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
+.seeker-form .field input[type="file"] {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-card);
+  color: var(--color-text-soft);
+  cursor: pointer;
+}
+
+.seeker-form .field input[type="file"]:focus {
+  border-color: var(--color-border);
+  outline: 0;
+  box-shadow: none;
+}
+
+.seeker-form .field input[type="file"]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.seeker-form .field input[type="file"]::file-selector-button {
+  margin-right: 0.7rem;
+  padding: 0.55rem 0.85rem;
+  border: 0;
+  border-radius: 9px;
+  background: var(--color-beige);
+  color: var(--color-primary);
+  font: 500 0.82rem/1 var(--sans);
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+
+.seeker-form .field input[type="file"]::file-selector-button:hover {
+  background: var(--color-beige-strong);
+  color: var(--color-primary-dark);
+}
+
 .seeker-form-actions {
   display: flex;
   justify-content: flex-end;
@@ -554,11 +594,18 @@
 .seeker-profile-preview {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 1rem;
-  padding: 0.75rem;
+  padding: 1.15rem 1.35rem;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--color-bg);
+}
+
+.seeker-profile-preview > div:last-child {
+  flex: 1 1 220px;
+  min-width: 0;
 }
 
 .seeker-profile-preview strong {
@@ -585,9 +632,46 @@
   margin-top: 0.45rem;
 }
 
-.seeker-avatar-actions input[type="file"] {
+.seeker-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.seeker-upload-trigger {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.seeker-sr-only:focus-visible + .seeker-upload-trigger {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.seeker-avatar-file-name {
   max-width: 220px;
-  font-size: 0.75rem;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seeker-remove-photo {
+  padding: 0.25rem 0.15rem;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent-dark);
+  font: 600 0.76rem var(--sans);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .seeker-security-grid {
@@ -1246,7 +1330,7 @@
   padding: 1.4rem 1.5rem;
   border: 1px solid var(--color-border);
   border-radius: 18px;
-  background: #fff;
+  background: var(--color-card);
   box-shadow: var(--shadow-soft);
 }
 
@@ -1260,6 +1344,31 @@
 
 .seeker-status-card.is-approved {
   border-color: var(--color-success, #3f7d5a);
+}
+
+.seeker-status-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.seeker-status-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: var(--color-border);
+}
+
+.seeker-status-card.is-pending::before {
+  background: var(--color-warning);
+}
+
+.seeker-status-card.is-rejected::before {
+  background: var(--color-danger);
+}
+
+.seeker-status-card.is-approved::before {
+  background: var(--color-success);
 }
 
 .seeker-status-card h2 {
@@ -1281,6 +1390,29 @@
   color: var(--color-text) !important;
 }
 
+.seeker-status-meta {
+  margin-top: 0.35rem !important;
+  color: var(--color-text) !important;
+  font-size: 0.82rem;
+}
+
+.seeker-privacy-details {
+  margin-top: -0.15rem;
+  color: var(--color-text-soft);
+  font-size: 0.78rem;
+}
+
+.seeker-privacy-details summary {
+  color: var(--color-accent-dark);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.seeker-privacy-details p {
+  margin: 0.55rem 0 0;
+  line-height: 1.5;
+}
+
 .seeker-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1290,14 +1422,44 @@
 .seeker-consent {
   display: flex;
   align-items: flex-start;
-  gap: 0.55rem;
+  gap: 0.75rem;
   font-size: 0.85rem;
   line-height: 1.5;
   color: var(--color-text-soft);
+  cursor: pointer;
 }
 
-.seeker-consent input {
-  margin-top: 0.2rem;
+.seeker-consent input[type="checkbox"] {
+  flex: 0 0 18px;
+  width: 18px !important;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  accent-color: #b0683b;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.seeker-consent input[type="checkbox"]:focus {
+  outline: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.seeker-consent input[type="checkbox"]:focus-visible {
+  outline: 2px solid #b0683b;
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.seeker-consent span {
+  flex: 1;
+  min-width: 0;
 }
 
 .seeker-history {
@@ -1329,9 +1491,52 @@
   color: var(--color-text-muted);
 }
 
+.seeker-form-section-heading {
+  display: grid;
+  gap: 0.15rem;
+  margin-bottom: 0.25rem;
+}
+
+.seeker-form-section-heading h2 {
+  margin: 0;
+}
+
+.seeker-form-section-title {
+  margin: 0.65rem 0 -0.15rem;
+  color: var(--color-primary);
+  font: 400 1.15rem/1.15 var(--serif);
+}
+
+.seeker-file-selected {
+  display: block;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--color-accent-soft);
+  border-radius: 10px;
+  background: var(--color-bg-soft);
+  color: var(--color-text-soft);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.seeker-file-selected strong {
+  color: var(--color-primary);
+}
+
 @media (max-width: 720px) {
   .seeker-form-grid {
     grid-template-columns: 1fr;
   }
 }
 
+.identity-document-uploads {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.45rem;
+}
+
+@media (max-width: 620px) {
+  .identity-document-uploads {
+    grid-template-columns: 1fr;
+  }
+}

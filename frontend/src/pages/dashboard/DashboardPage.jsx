@@ -94,7 +94,7 @@ function DashboardPage({ user, onLogout }) {
     } catch (error) {
       setFailed(true);
       setNotice(error.message);
-      if (onError) onError(error.message);
+      if (onError) onError(error.message, error.data);
       return false;
     } finally {
       setBusy(false);
@@ -143,7 +143,7 @@ function DashboardPage({ user, onLogout }) {
     (reviewCounts.pending_removal_requests || 0) +
     (reviewCounts.pending_reactivation_requests || 0);
 
-  const saveProperty = (form, id) =>
+  const saveProperty = (form, id, onError) =>
     run(
       () =>
         api(
@@ -153,6 +153,7 @@ function DashboardPage({ user, onLogout }) {
           { method: id ? "PATCH" : "POST", body: form },
         ),
       id ? "Property updated." : "Property created.",
+      onError,
     );
 
   const deleteProperty = (id, onError) =>
@@ -326,7 +327,7 @@ function DashboardPage({ user, onLogout }) {
       "Room updated.",
     );
 
-  const addRoom = (aid, values) =>
+  const addRoom = (aid, values, onError) =>
     run(
       () =>
         api(`/api/dashboard/accommodations/${aid}/rooms/`, {
@@ -334,6 +335,7 @@ function DashboardPage({ user, onLogout }) {
           body: values,
         }),
       "Room added.",
+      onError,
     );
 
   const deleteRoom = (aid, roomId) =>

@@ -54,6 +54,7 @@ class Command(BaseCommand):
             if row.status == "approved" and not account_closed:
                 continue
             delete_document(row.document)
+            delete_document(row.document_back)
             row.purged_at = timezone.now()
             row.save(update_fields=("purged_at",))
             purged += 1

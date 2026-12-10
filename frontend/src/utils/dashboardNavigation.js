@@ -2,7 +2,6 @@ export const SEEKER_TABS = [
   { id: "overview", label: "Overview", icon: "overview" },
   { id: "profile", label: "Personal info", icon: "user" },
   { id: "verification", label: "Identity verification", icon: "id" },
-  { id: "owner", label: "Become an owner", icon: "home" },
   { id: "security", label: "Account security", icon: "shield" },
   { id: "preferences", label: "Preferences", icon: "sliders" },
   { id: "favorites", label: "Favorites", icon: "heart" },
@@ -10,13 +9,13 @@ export const SEEKER_TABS = [
   { id: "bookings", label: "Bookings", icon: "calendar" },
   { id: "payments", label: "Rental payments", icon: "payments" },
   { id: "notifications", label: "Notifications", icon: "bell" },
+  { id: "owner", label: "Become an owner", icon: "home" }
 ];
 
 export const DASHBOARD_TABS = {
   admin: [
     "Overview",
     "Verifications",
-    "Property Requests",
     "Users & Accounts",
     "Accommodations",
     "Location Atlas",

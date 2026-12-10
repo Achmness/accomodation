@@ -13,6 +13,15 @@ import {
   normalizeEmail,
 } from "../../utils/validation.js";
 
+const LOCAL_DEMO_ACCOUNTS = import.meta.env.DEV
+  ? [
+      { role: "Admin", email: "admin@staybnb.test", password: "Admin#2026" },
+      { role: "Owner", email: "maria@staybnb.test", password: "Owner#2026" },
+      { role: "Staff", email: "pedro@staybnb.test", password: "Staff#2026" },
+      { role: "Seeker", email: "ana@staybnb.test", password: "Seeker#2026" },
+    ]
+  : [];
+
 function AuthPage({ mode, onAuthenticated }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -21,13 +30,16 @@ function AuthPage({ mode, onAuthenticated }) {
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
   const [password, setPassword] = useState("");
-  const [demoAccounts, setDemoAccounts] = useState([]);
+  const [demoAccounts, setDemoAccounts] = useState(LOCAL_DEMO_ACCOUNTS);
 
   useEffect(() => {
     if (mode !== "login") return;
     api("/api/auth/demo-accounts/")
-      .then((data) => setDemoAccounts(data.accounts || []))
-      .catch(() => setDemoAccounts([]));
+      .then((data) => {
+        const accounts = data.accounts || [];
+        setDemoAccounts(accounts.length ? accounts : LOCAL_DEMO_ACCOUNTS);
+      })
+      .catch(() => setDemoAccounts(LOCAL_DEMO_ACCOUNTS));
   }, [mode]);
 
   const authenticate = async (values) => {

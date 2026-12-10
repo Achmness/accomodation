@@ -9,7 +9,7 @@ const LABELS = {
   pending: "Pending",
   awaiting_payment: "Awaiting payment",
   confirmed: "Confirmed",
-  approved: "Approved (legacy)",
+  approved: "Approved",
   unpublished: "Unpublished",
   rejected: "Rejected",
   declined: "Declined",
@@ -32,6 +32,10 @@ const LABELS = {
   maya: "Maya (legacy)",
   xendit: "Xendit",
   legacy_online: "Legacy online",
+  listed: "Listed",
+  removal_requested: "Removal Requested",
+  unlisted_removed: "Unlisted / Removed",
+  pending_review: "Pending Review",
 };
 
 function StatusBadge({ status, label }) {

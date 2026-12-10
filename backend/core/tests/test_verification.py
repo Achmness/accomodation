@@ -65,6 +65,78 @@ class VerificationWorkflowTests(TestCase):  # noqa: F405
             },
         )
 
+    def oversized_pdf(self, name="too-large.pdf"):
+        return SimpleUploadedFile(  # noqa: F405
+            name,
+            b"%PDF-1.4\n" + b"0" * (2 * 1024 * 1024),
+            content_type="application/pdf",
+        )
+
+    def test_identity_and_owner_documents_reject_files_over_two_megabytes(self):
+        self.client.force_login(self.seeker)
+        identity = self.client.post(
+            "/api/seeker/identity-verification/",
+            data={
+                "id_type": "national_id",
+                "consent": "1",
+                "document": self.oversized_pdf("identity-large.pdf"),
+            },
+        )
+        self.assertEqual(identity.status_code, 400)
+        self.assertIn("2 MB", identity.json()["error"])
+        self.assertFalse(IdentityVerification.objects.filter(user=self.seeker).exists())  # noqa: F405
+
+        exact_identity = SimpleUploadedFile(  # noqa: F405
+            "identity-exact.pdf",
+            b"%PDF-1.4\n" + b"0" * (2 * 1024 * 1024 - len(b"%PDF-1.4\n")),
+            content_type="application/pdf",
+        )
+        accepted = self.client.post(
+            "/api/seeker/identity-verification/",
+            data={
+                "id_type": "national_id",
+                "consent": "1",
+                "document": exact_identity,
+            },
+        )
+        self.assertEqual(accepted.status_code, 201, accepted.content)
+
+        owner_application = self.client.post(
+            "/api/seeker/owner-application/",
+            data={
+                "full_name": "Verify Seeker",
+                "contact_number": "09171234567",
+                "property_name": "Large Proof Stay",
+                "property_address": "Tulay, Minglanilla",
+                "property_type": "Boarding house",
+                "proof_type": "ownership",
+                "proof_document": self.oversized_pdf("proof-large.pdf"),
+                "id_type": "national_id",
+                "id_document": pdf("id-valid.pdf"),
+            },
+        )
+        self.assertEqual(owner_application.status_code, 400)
+        self.assertIn("2 MB", owner_application.json()["error"])
+        self.assertFalse(OwnerApplication.objects.filter(user=self.seeker).exists())  # noqa: F405
+
+        owner_application = self.client.post(
+            "/api/seeker/owner-application/",
+            data={
+                "full_name": "Verify Seeker",
+                "contact_number": "09171234567",
+                "property_name": "Large ID Stay",
+                "property_address": "Tulay, Minglanilla",
+                "property_type": "Boarding house",
+                "proof_type": "ownership",
+                "proof_document": pdf("proof-valid.pdf"),
+                "id_type": "national_id",
+                "id_document": self.oversized_pdf("id-large.pdf"),
+            },
+        )
+        self.assertEqual(owner_application.status_code, 400)
+        self.assertIn("2 MB", owner_application.json()["error"])
+        self.assertFalse(OwnerApplication.objects.filter(user=self.seeker).exists())  # noqa: F405
+
     def request_booking(self):
         self.client.force_login(self.seeker)
         return self.post_json(
@@ -134,6 +206,11 @@ class VerificationWorkflowTests(TestCase):  # noqa: F405
 
         resubmitted = self.submit_identity()
         self.assertEqual(resubmitted.status_code, 201, resubmitted.content)
+        self.client.force_login(self.admin)
+        latest = self.client.get("/api/dashboard/verifications/").json()["verifications"][0]
+        self.assertEqual(latest["status"], "pending")
+        self.assertEqual(latest["display_status"], "resubmitted")
+        self.assertTrue(latest["is_resubmission"])
         self.assertEqual(
             IdentityVerification.objects.filter(user=self.seeker).count(), 2  # noqa: F405
         )

@@ -33,8 +33,8 @@ const accountStatus = (item) =>
   item.account_status || (item.active ? "active" : "deactivated");
 
 const displayStatus = (item) =>
-  item.role === "owner" && ["pending", "rejected"].includes(item.owner_application_status)
-    ? item.owner_application_status
+  ["pending", "rejected"].includes(item.owner_application?.status || item.owner_application_status)
+    ? (item.owner_application?.status || item.owner_application_status)
     : accountStatus(item);
 
 const memberSince = (value) => {
@@ -48,7 +48,7 @@ const memberSince = (value) => {
   }).format(date);
 };
 
-function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate, filter = "" }) {
+function Users({ users, onChange, onReviewOwnerApplication, currentUser, createOpen = false, onCloseCreate, filter = "" }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
   const [createError, setCreateError] = useState("");
@@ -62,7 +62,7 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
 
   useEffect(() => {
     if (filter === "pending-owner") {
-      setRoleFilter("owner");
+      setRoleFilter("");
       setStatusFilter("pending");
     } else {
       setRoleFilter("");
@@ -176,14 +176,17 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
     } else if (!window.confirm(`Approve ${item.name}'s owner application?`)) {
       return;
     }
-    const saved = await change(
-      {
-        id: item.id,
-        owner_application_action: action,
-        rejection_reason: rejectionReason,
-      },
-      "PATCH",
-    );
+    const applicationId = item.owner_application?.id;
+    const saved = onReviewOwnerApplication && applicationId
+      ? await onReviewOwnerApplication(applicationId, action, rejectionReason)
+      : await change(
+          {
+            id: item.id,
+            owner_application_action: action,
+            rejection_reason: rejectionReason,
+          },
+          "PATCH",
+        );
     if (saved) {
       setDetail((current) =>
         current?.id === item.id
@@ -191,6 +194,13 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
               ...current,
               owner_application_status: action === "approve" ? "approved" : "rejected",
               owner_rejection_reason: rejectionReason,
+              owner_application: current.owner_application
+                ? {
+                    ...current.owner_application,
+                    status: action === "approve" ? "approved" : "rejected",
+                    rejection_reason: rejectionReason,
+                  }
+                : current.owner_application,
             }
           : current,
       );
@@ -549,13 +559,34 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
                     <StatusBadge status={displayStatus(detail)} />
                   </dd>
                 </div>
-                {detail.role === "owner" && (
+                {(detail.role === "owner" || detail.owner_application) && (
                   <div>
                     <dt>Owner application</dt>
                     <dd>
-                      <StatusBadge status={detail.owner_application_status || "approved"} />
+                      <StatusBadge status={detail.owner_application?.status || detail.owner_application_status || "approved"} />
                     </dd>
                   </div>
+                )}
+                {detail.owner_application && (
+                  <>
+                    <div><dt>Legal name</dt><dd>{detail.owner_application.full_name}</dd></div>
+                    <div><dt>Contact number</dt><dd>{detail.owner_application.contact_number}</dd></div>
+                    <div><dt>Property</dt><dd>{detail.owner_application.property_name}</dd></div>
+                    <div><dt>Property type</dt><dd>{detail.owner_application.property_type || "—"}</dd></div>
+                    <div><dt>Property address</dt><dd>{detail.owner_application.property_address}</dd></div>
+                    <div><dt>Proof type</dt><dd>{detail.owner_application.proof_type_label}</dd></div>
+                    <div className="user-detail-documents">
+                      <dt>Documents</dt>
+                      <dd>
+                        {detail.owner_application.id_document_available && (
+                          <a href={`/api/dashboard/owner-applications/${detail.owner_application.id}/documents/id/`} target="_blank" rel="noreferrer">View ID</a>
+                        )}
+                        {detail.owner_application.proof_document_available && (
+                          <a href={`/api/dashboard/owner-applications/${detail.owner_application.id}/documents/proof/`} target="_blank" rel="noreferrer">View proof</a>
+                        )}
+                      </dd>
+                    </div>
+                  </>
                 )}
                 {detail.owner_rejection_reason && (
                   <div>
@@ -581,7 +612,7 @@ function Users({ users, onChange, currentUser, createOpen = false, onCloseCreate
                 </div>
               </dl>
               <div className="user-status-actions" aria-label="Account status actions">
-                {detail.role === "owner" && detail.owner_application_status === "pending" && (
+                {displayStatus(detail) === "pending" && detail.owner_application && (
                   <>
                     <button
                       type="button"

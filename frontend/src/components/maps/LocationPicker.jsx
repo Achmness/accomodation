@@ -7,21 +7,15 @@ import {
   useMapEvents,
 } from "react-leaflet";
 import {
-  clampToMinglanilla,
   MINGLANILLA_CENTER,
-  MINGLANILLA_CLAMP_MESSAGE,
   MINGLANILLA_POLYGON,
 } from "../../utils/location.js";
 
 function MapClickPicker({ onPick, onClamp }) {
   useMapEvents({
     click(event) {
-      const clamped = clampToMinglanilla(
-        event.latlng.lat,
-        event.latlng.lng,
-      );
-      onPick(clamped.lat, clamped.lng);
-      onClamp?.(clamped.wasClamped);
+      onPick(event.latlng.lat, event.latlng.lng);
+      onClamp?.(false);
     },
   });
   return null;
@@ -78,8 +72,8 @@ function LocationPicker({ lat, lng, onPick, onClamp, notice = "" }) {
       )}
       <small>
         Click the map to place or move the property pin. Pins outside
-        Minglanilla snap back inside. You can also enter coordinates above.
-        Property pins must remain within Minglanilla, Cebu.
+        Minglanilla are rejected when you save. You can also enter coordinates
+        above. Property pins must remain within Minglanilla, Cebu.
       </small>
     </div>
   );

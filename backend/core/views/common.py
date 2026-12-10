@@ -21,7 +21,19 @@ from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
-from ..models import Accommodation, Booking, EmailChangeRequest, Inquiry, PropertyImage, Room, SeekerPreference, StaffAssignment, StaffPermission, User
+from ..models import (
+    Accommodation,
+    Booking,
+    EmailChangeRequest,
+    Inquiry,
+    PropertyImage,
+    PropertyRemovalRequest,
+    Room,
+    SeekerPreference,
+    StaffAssignment,
+    StaffPermission,
+    User,
+)
 from ..account_status import account_status_for_user, account_status_message, owner_application_message
 from ..auth import verify_legacy_password
 from ..demo_accounts import DEMO_ACCOUNTS
@@ -410,6 +422,87 @@ def property_image_data(image):
     }
 
 
+def listing_status_data(accommodation):
+    """Return the reversible listing lifecycle and its recent audit trail."""
+    removals = list(
+        accommodation.removal_requests.select_related("reviewed_by")
+        .order_by("-submitted_at", "-id")[:10]
+    )
+    reactivations = list(
+        accommodation.reactivation_requests.select_related("reviewed_by")
+        .order_by("-submitted_at", "-id")[:10]
+    )
+    pending_reactivation = next(
+        (item for item in reactivations if item.status == "pending"), None
+    )
+    pending_removal = next((item for item in removals if item.status == "pending"), None)
+    latest_approved_removal = next(
+        (item for item in removals if item.status == "approved"), None
+    )
+
+    if pending_reactivation:
+        status = "pending_review"
+        label = "Pending Review"
+        reason = pending_reactivation.note
+    elif pending_removal:
+        status = "removal_requested"
+        label = "Removal Requested"
+        reason = pending_removal.explanation or dict(
+            PropertyRemovalRequest.REASON_CHOICES
+        ).get(pending_removal.reason, pending_removal.reason)
+    elif accommodation.listing_state == "temporarily_unlisted":
+        status = "unlisted_removed"
+        label = "Unlisted / Removed"
+        reason = (
+            latest_approved_removal.explanation
+            if latest_approved_removal and latest_approved_removal.explanation
+            else (
+                dict(PropertyRemovalRequest.REASON_CHOICES).get(
+                    latest_approved_removal.reason, latest_approved_removal.reason
+                )
+                if latest_approved_removal
+                else "Temporarily unlisted by Admin."
+            )
+        )
+    else:
+        status = "listed"
+        label = "Listed"
+        reason = ""
+
+    history = []
+    for item in sorted(
+        [
+            *[("removal", row) for row in removals],
+            *[("reactivation", row) for row in reactivations],
+        ],
+        key=lambda pair: pair[1].submitted_at,
+        reverse=True,
+    )[:10]:
+        kind, row = item
+        history.append(
+            {
+                "kind": kind,
+                "status": row.status,
+                "reason": (
+                    row.explanation
+                    or dict(PropertyRemovalRequest.REASON_CHOICES).get(row.reason, row.reason)
+                    if kind == "removal"
+                    else row.note
+                ),
+                "rejection_reason": row.rejection_reason,
+                "submitted_at": row.submitted_at.isoformat(),
+                "reviewed_at": row.reviewed_at.isoformat() if row.reviewed_at else None,
+                "reviewed_by": row.reviewed_by.name if row.reviewed_by_id else None,
+            }
+        )
+    return {
+        "status": status,
+        "label": label,
+        "reason": reason,
+        "history": history,
+    }
+
+
 def accommodation_data(accommodation, include_rooms=False, preference=None):
     rooms = list(accommodation.rooms.all())
     occupancy_by_room = dict(Booking.objects.filter(room__in=rooms, status__in=RESERVED_BOOKING_STATUSES)
@@ -444,6 +537,7 @@ def accommodation_data(accommodation, include_rooms=False, preference=None):
         "status": accommodation.status,
         "approval_status": accommodation.approval_status,
         "listing_state": accommodation.listing_state,
+        "listing_status": listing_status_data(accommodation),
         "rejection_reason": accommodation.rejection_reason,
         "featured": accommodation.featured,
         "rooms": 1 if accommodation.type == "House" else len(rooms),
@@ -473,7 +567,9 @@ def accommodation_data(accommodation, include_rooms=False, preference=None):
 
 
 def accommodation_queryset():
-    return Accommodation.objects.select_related("owner").prefetch_related("rooms", "images")
+    return Accommodation.objects.select_related("owner").prefetch_related(
+        "rooms", "images", "removal_requests", "reactivation_requests"
+    )
 
 
 def can_manage_dashboard(user):

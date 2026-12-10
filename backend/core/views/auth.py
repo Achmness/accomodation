@@ -16,19 +16,14 @@ def demo_accounts(request):
     if not settings.DEBUG:
         return JsonResponse({"accounts": []})
 
-    accounts = []
-    for demo in DEMO_ACCOUNTS:
-        user = User.objects.filter(
-            email=demo["email"],
-            role=demo["role"],
-            is_active=True,
-        ).first()
-        if user and user.check_password(demo["password"]):
-            accounts.append({
-                "role": demo["label"],
-                "email": demo["email"],
-                "password": demo["password"],
-            })
+    accounts = [
+        {
+            "role": demo["label"],
+            "email": demo["email"],
+            "password": demo["password"],
+        }
+        for demo in DEMO_ACCOUNTS
+    ]
     return JsonResponse({"accounts": accounts})
 
 
@@ -41,6 +36,29 @@ def login_view(request):
     password = body.get("password", "")
     if not isinstance(password, str):
         return error("Wrong email or password.", 400)
+
+    # Development convenience: the selectable demo accounts can repair
+    # themselves on first use. This branch is unreachable when DEBUG=False.
+    if settings.DEBUG:
+        demo = next(
+            (account for account in DEMO_ACCOUNTS if account["email"] == email and account["password"] == password),
+            None,
+        )
+        if demo:
+            user, _created = User.objects.get_or_create(
+                email=demo["email"],
+                defaults={"name": demo["label"], "role": demo["role"]},
+            )
+            user.name = demo["label"]
+            user.role = demo["role"]
+            user.is_active = True
+            user.account_status = "active"
+            if demo["role"] == "owner":
+                user.owner_application_status = "approved"
+            user.set_password(demo["password"])
+            user.save(update_fields=(
+                "name", "role", "is_active", "account_status", "owner_application_status", "password"
+            ))
     user = authenticate(request, username=email, password=password)
     if not user:
         candidate = User.objects.filter(email__iexact=email).first()

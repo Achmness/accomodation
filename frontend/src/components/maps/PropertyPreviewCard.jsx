@@ -30,7 +30,7 @@ function PropertyPreviewCard({
   const rateLabel = rate != null && Number(rate) > 0
     ? `From ${formatPrice(rate)} / month`
     : "Contact owner";
-  const buttonClass = "btn btn-accent btn-sm";
+  const buttonClass = "btn btn-dark btn-sm";
   const locationLabel = editorial
     ? [
         property.barangay || property.address,

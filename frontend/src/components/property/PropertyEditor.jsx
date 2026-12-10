@@ -1,9 +1,9 @@
 import "./PropertyEditor.css";
 import { useEffect, useState } from "react";
 import LocationPicker from "../maps/LocationPicker.jsx";
+import FileUpload from "../common/FileUpload.jsx";
 import { TYPES } from "../../utils/app.js";
 import {
-  clampToMinglanilla,
   isOutsideMinglanilla,
   MINGLANILLA_CITY,
   MINGLANILLA_CLAMP_MESSAGE,
@@ -52,6 +52,7 @@ function PropertyEditor({
   const [photoError, setPhotoError] = useState("");
   const [locationError, setLocationError] = useState("");
   const [locationNotice, setLocationNotice] = useState("");
+  const [submitError, setSubmitError] = useState("");
   const canEditDetails = !property || property.permissions?.details;
   const canEditLocation = !property || property.permissions?.location;
   const canManage = !property || property.permissions?.manage;
@@ -65,20 +66,10 @@ function PropertyEditor({
   const updateCoordinate = (key, value) => {
     setLocationError("");
     const next = { ...values, [key]: value };
-    if (next.lat !== "" && next.lat != null && next.lng !== "" && next.lng != null) {
-      const lat = Number(next.lat);
-      const lng = Number(next.lng);
-      if (Number.isFinite(lat) && Number.isFinite(lng) && isOutsideMinglanilla(lat, lng)) {
-        const clamped = clampToMinglanilla(lat, lng);
-        next.lat = clamped.lat.toFixed(6);
-        next.lng = clamped.lng.toFixed(6);
-        setLocationNotice(MINGLANILLA_CLAMP_MESSAGE);
-      } else {
-        setLocationNotice("");
-      }
-    } else {
-      setLocationNotice("");
-    }
+    const hasBoth = next.lat !== "" && next.lat != null && next.lng !== "" && next.lng != null;
+    const outside = hasBoth && isOutsideMinglanilla(next.lat, next.lng);
+    setLocationNotice("");
+    setLocationError(outside ? "Choose a map pin inside Minglanilla, Cebu before saving." : "");
     setValues(next);
   };
 
@@ -87,20 +78,32 @@ function PropertyEditor({
       ? { ...property, status: property.status || "active" }
       : { ...emptyProperty, status: "active" };
     const outside = isOutsideMinglanilla(next.lat, next.lng);
-    if (outside) {
-      const clamped = clampToMinglanilla(next.lat, next.lng);
-      next.lat = clamped.lat.toFixed(6);
-      next.lng = clamped.lng.toFixed(6);
-    }
     setValues(next);
     setLocationError("");
-    setLocationNotice(outside ? MINGLANILLA_CLAMP_MESSAGE : "");
+    setLocationNotice("");
+    setLocationError(outside ? "The saved pin is outside Minglanilla, Cebu. Choose a new pin inside the service area before saving." : "");
   }, [property]);
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
+    setSubmitError("");
     setLocationError("");
     setLocationNotice("");
+    if (canEditDetails && !String(values.name || "").trim()) {
+      setSubmitError("A property name is required.");
+      return;
+    }
+    if (isAdmin && !property && !values.owner_id) {
+      setSubmitError("Select a property owner before saving.");
+      return;
+    }
+    if (canEditDetails && values.type === "House") {
+      const occupants = Number(values.max_occupants);
+      if (!Number.isInteger(occupants) || occupants < 1 || occupants > 30) {
+        setSubmitError("Maximum occupants must be a whole number between 1 and 30.");
+        return;
+      }
+    }
     const city = String(values.city || "").trim();
     if (city && city.toLowerCase() !== MINGLANILLA_CITY.toLowerCase()) {
       setLocationError(
@@ -121,11 +124,8 @@ function PropertyEditor({
         setLocationError("Enter valid latitude and longitude coordinates.");
         return;
       }
-      const clamped = clampToMinglanilla(lat, lng);
-      if (clamped.wasClamped) {
-        set("lat", clamped.lat.toFixed(6));
-        set("lng", clamped.lng.toFixed(6));
-        setLocationNotice(MINGLANILLA_CLAMP_MESSAGE);
+      if (isOutsideMinglanilla(lat, lng)) {
+        setLocationError("Choose a map pin inside Minglanilla, Cebu before saving.");
         return;
       }
     }
@@ -150,6 +150,10 @@ function PropertyEditor({
           "image",
           "images",
           "featured",
+          "approval_status",
+          "rejection_reason",
+          "listing_state",
+          "listing_status",
           "status",
         ].includes(key) ||
         (key === "owner_id" && property)
@@ -162,10 +166,22 @@ function PropertyEditor({
       form.append("replace_cover", "1");
       form.append("images", photos[0]);
     }
-    onSave(form, property?.id);
+    try {
+      let backendError = "";
+      const saved = await onSave(form, property?.id, (message) => {
+        backendError = message || "";
+        setSubmitError(backendError);
+      });
+      if (saved) onCancel?.();
+      else if (!backendError) {
+        setSubmitError("The property could not be saved. Review the message above and try again.");
+      }
+    } catch (error) {
+      setSubmitError(error?.message || "The property could not be saved. Try again.");
+    }
   };
   return (
-    <form className="editor-form" onSubmit={submit}>
+    <form className="editor-form" noValidate onSubmit={submit}>
       <div className="section-heading">
         <h2>{property ? "Edit property" : "Add a property"}</h2>
         {onCancel && (
@@ -301,7 +317,7 @@ function PropertyEditor({
                 </div>
               ) : null;
             })()}
-            <label className="wide-field">
+            <div className="wide-field">
               {property?.images?.find((photo) => photo.is_cover)?.url && (
                 <span className="property-cover-preview">
                   <span className="field-label">Current cover photo</span>
@@ -309,16 +325,18 @@ function PropertyEditor({
                 </span>
               )}
               Property cover photo
-              <input
-                type="file"
+              <FileUpload
+                id="property-cover-upload"
+                label={photos.length ? "Change photo" : "Upload photo"}
                 accept=".jpg,.jpeg,.png,.webp"
                 onChange={(event) => {
                   selectPhotos(event.target.files);
                   event.target.value = "";
                 }}
+                statusText={photos.length ? "1 cover photo selected" : "No photo selected"}
+                helper={`One JPG, PNG or WEBP file · up to ${MAX_IMAGE_SIZE_MB} MB.`}
               />
-              <small>{photos.length ? "1 cover photo selected" : `One JPG, PNG or WEBP file · up to ${MAX_IMAGE_SIZE_MB} MB.`}</small>
-            </label>
+            </div>
             {photoError && (
               <p className="form-error wide-field" role="alert">
                 {photoError}
@@ -331,37 +349,7 @@ function PropertyEditor({
             <span className="field-label">Current photos</span>
             {property.images.map((photo) => (
               <article className="property-image-row" key={photo.id}>
-                <img src={photo.url} alt={photo.caption || `${photo.category} photo`} />
-                <label>
-                  Category
-                  <select
-                    value={photo.category}
-                    onChange={(event) => onPhotoUpdate?.({ image_id: photo.id, category: event.target.value }, "PATCH")}
-                  >
-                    {[
-                      ["general", "General"], ["exterior", "Exterior"], ["room", "Room"],
-                      ["bathroom", "Bathroom"], ["kitchen", "Kitchen"], ["facility", "Facility"],
-                      ["common_area", "Common area"], ["other", "Other"],
-                    ].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                </label>
-                <label>
-                  Caption
-                  <input
-                    defaultValue={photo.caption}
-                    maxLength="160"
-                    onBlur={(event) => event.target.value !== photo.caption && onPhotoUpdate?.({ image_id: photo.id, caption: event.target.value }, "PATCH")}
-                  />
-                </label>
-                <label>
-                  Order
-                  <input
-                    type="number"
-                    min="0"
-                    defaultValue={photo.sort_order}
-                    onBlur={(event) => Number(event.target.value) !== photo.sort_order && onPhotoUpdate?.({ image_id: photo.id, sort_order: event.target.value }, "PATCH")}
-                  />
-                </label>
+                <img src={photo.url} alt={`${property.name} photo`} />
                 <div className="property-image-actions">
                   <button type="button" className="btn btn-line btn-sm" disabled={photo.is_cover} onClick={() => onPhotoUpdate?.({ image_id: photo.id, is_cover: true }, "PATCH")}>
                     {photo.is_cover ? "Cover photo" : "Make cover"}
@@ -411,9 +399,10 @@ function PropertyEditor({
               lat={values.lat}
               lng={values.lng}
               onPick={(lat, lng) => {
-                setLocationError("");
+                const outside = isOutsideMinglanilla(lat, lng);
                 set("lat", lat.toFixed(6));
                 set("lng", lng.toFixed(6));
+                setLocationError(outside ? "Choose a map pin inside Minglanilla, Cebu before saving." : "");
               }}
               onClamp={(wasClamped) =>
                 setLocationNotice(
@@ -424,7 +413,7 @@ function PropertyEditor({
             />
             <small>
               Staybnb serves Minglanilla, Cebu only. The outlined area shows
-              the service boundary; pins outside it snap back inside.
+              the service boundary; pins outside it must be corrected before saving.
             </small>
           </div>
         )}
@@ -446,7 +435,12 @@ function PropertyEditor({
           </label>
         )}
       </div>
-      <button className="btn btn-accent" disabled={saving}>
+      {submitError && (
+        <p className="form-error editor-submit-error" role="alert">
+          {submitError}
+        </p>
+      )}
+      <button type="submit" className="btn btn-accent" disabled={saving}>
         {saving ? "Saving…" : "Save property"}
       </button>
     </form>

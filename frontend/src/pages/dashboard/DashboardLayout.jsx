@@ -13,6 +13,12 @@ const NAV_ICONS = {
       <rect x="14" y="14" width="7" height="7" rx="1.5" />
     </>
   ),
+  Verifications: (
+    <>
+      <path d="M12 3 5 6v5.5c0 4.2 2.9 7.6 7 9.5 4.1-1.9 7-5.3 7-9.5V6z" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
   Accommodations: (
     <>
       <path d="M3 10.5 12 3l9 7.5" />

@@ -233,6 +233,10 @@
   min-width: 150px;
 }
 
+.editor-submit-error {
+  margin: 0 0 0.75rem;
+}
+
 @media (max-width: 700px) {
   .editor-form {
     margin: 0.8rem;
@@ -269,7 +273,7 @@
 
 .property-image-row {
   display: grid;
-  grid-template-columns: 100px minmax(120px, 1fr) minmax(150px, 1.4fr) 80px auto;
+  grid-template-columns: 100px 1fr auto;
   gap: 0.75rem;
   align-items: end;
   padding: 0.75rem;
@@ -299,6 +303,7 @@
   }
   .property-image-actions {
     grid-column: 1 / -1;
+    flex-wrap: wrap;
   }
 }
 

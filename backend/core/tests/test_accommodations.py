@@ -221,9 +221,31 @@ class AccommodationApprovalTests(TestCase):
         self.assertEqual(updated.status_code, 200, updated.content)
         room = self.post_json(
             f"/api/dashboard/accommodations/{self.property.id}/rooms/",
-            {"label": "Room A", "price": 4500},
+            {"label": "Room A", "price": 4500, "max_occupants": 1},
         )
         self.assertEqual(room.status_code, 201, room.content)
+
+    def test_add_room_rejects_blank_required_fields_and_nonpositive_price(self):
+        self.client.force_login(self.owner)
+        endpoint = f"/api/dashboard/accommodations/{self.property.id}/rooms/"
+        blank = self.post_json(endpoint, {"label": "   ", "max_occupants": "   ", "price": "0"})
+        self.assertEqual(blank.status_code, 400, blank.content)
+        self.assertIn("label", blank.json()["fields"])
+        self.assertIn("max_occupants", blank.json()["fields"])
+        self.assertIn("price", blank.json()["fields"])
+        self.assertFalse(Room.objects.filter(accommodation=self.property).exists())
+
+        invalid_capacity = self.post_json(
+            endpoint, {"label": "Room B", "max_occupants": 31, "price": 4500}
+        )
+        self.assertEqual(invalid_capacity.status_code, 400, invalid_capacity.content)
+        self.assertIn("max_occupants", invalid_capacity.json()["fields"])
+        self.assertFalse(Room.objects.filter(accommodation=self.property).exists())
+
+        valid = self.post_json(
+            endpoint, {"label": "Room B", "max_occupants": 2, "price": 4500}
+        )
+        self.assertEqual(valid.status_code, 201, valid.content)
 
     def test_admin_can_unpublish_and_reapprove_listing(self):
         public = Client()
@@ -283,6 +305,13 @@ class AccommodationApprovalTests(TestCase):
         self.assertTrue(
             PropertyRemovalRequest.objects.filter(pk=request_id, status="pending").exists()
         )
+        owner_dashboard = self.client.get("/api/dashboard/")
+        self.assertEqual(owner_dashboard.status_code, 200)
+        owner_property = next(
+            row for row in owner_dashboard.json()["accommodations"] if row["id"] == self.property.id
+        )
+        self.assertEqual(owner_property["listing_status"]["status"], "removal_requested")
+        self.assertIn("Repainting", owner_property["listing_status"]["reason"])
 
         self.client.force_login(self.admin)
         blocked = self.post_json(
@@ -305,6 +334,13 @@ class AccommodationApprovalTests(TestCase):
         self.property.refresh_from_db()
         self.assertEqual(self.property.listing_state, "temporarily_unlisted")
         self.assertTrue(Accommodation.objects.filter(pk=self.property.pk).exists())
+        admin_property = next(
+            row
+            for row in self.client.get("/api/dashboard/").json()["accommodations"]
+            if row["id"] == self.property.id
+        )
+        self.assertEqual(admin_property["listing_status"]["status"], "unlisted_removed")
+        self.assertEqual(admin_property["listing_status"]["label"], "Unlisted / Removed")
         self.assertEqual(
             Client().get(f"/api/properties/{self.property.id}/").status_code, 404
         )
@@ -321,6 +357,13 @@ class AccommodationApprovalTests(TestCase):
         )
         self.assertEqual(reactivation.status_code, 201, reactivation.content)
         reactivation_id = reactivation.json()["request"]["id"]
+        self.client.force_login(self.owner)
+        pending_property = next(
+            row
+            for row in self.client.get("/api/dashboard/").json()["accommodations"]
+            if row["id"] == self.property.id
+        )
+        self.assertEqual(pending_property["listing_status"]["status"], "pending_review")
         self.client.force_login(self.owner)
         self.assertEqual(
             self.client.delete(

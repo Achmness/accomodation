@@ -676,6 +676,8 @@ class IdentityVerification(models.Model):
     id_type = models.CharField(max_length=32, choices=ID_TYPE_CHOICES)
     document = models.CharField(max_length=255)
     original_filename = models.CharField(max_length=255, blank=True, default="")
+    document_back = models.CharField(max_length=255, blank=True, default="")
+    original_filename_back = models.CharField(max_length=255, blank=True, default="")
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
     rejection_reason = models.CharField(max_length=500, blank=True, default="")
     consent_accepted_at = models.DateTimeField(null=True, blank=True)

@@ -2,6 +2,7 @@ import "./Accommodations.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import PropertyEditor from "../property/PropertyEditor.jsx";
+import FileUpload from "../common/FileUpload.jsx";
 import StaffAccess from "./StaffAccess.jsx";
 import StatusBadge from "./StatusBadge.jsx";
 import { TYPES } from "../../utils/app.js";
@@ -14,6 +15,12 @@ import {
 import { ROOM_TYPE_OPTIONS, roomTypeLabel } from "../../utils/rooms.js";
 
 const money = (value) => `₱${Number(value || 0).toLocaleString()}`;
+const listingStatusFor = (property) => property.listing_status || {
+  status: property.listing_state === "temporarily_unlisted" ? "unlisted_removed" : "listed",
+  label: property.listing_state === "temporarily_unlisted" ? "Unlisted / Removed" : "Listed",
+  reason: "",
+  history: [],
+};
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_CATEGORIES = [
   ["general", "General"],
@@ -30,6 +37,36 @@ const ROOM_STATUSES = [
   ["occupied", "Occupied"],
   ["maintenance", "Maintenance"],
 ];
+
+function validateAddRoomValues(values, propertyType) {
+  const errors = {};
+  const label = String(values.label || "").trim();
+  if (!label) errors.label = "Enter a room or unit name.";
+
+  const capacityText = String(values.max_occupants || "").trim();
+  const capacity = Number(capacityText);
+  if (!capacityText || !Number.isInteger(capacity) || capacity < 1 || capacity > 30) {
+    errors.max_occupants = "Enter a whole number from 1 to 30.";
+  }
+
+  const priceText = String(values.price || "").trim();
+  if (priceText) {
+    const price = Number(priceText);
+    if (!Number.isInteger(price) || price <= 0) {
+      errors.price = "Enter a whole-number price greater than zero, or leave it blank to use the property rent.";
+    }
+  }
+
+  if (propertyType === "Apartment") {
+    for (const field of ["bedrooms", "bathrooms"]) {
+      const value = Number(String(values[field] || "").trim());
+      if (!Number.isInteger(value) || value < 1 || value > 100) {
+        errors[field] = `${field[0].toUpperCase()}${field.slice(1)} must be a whole number from 0 to 100.`;
+      }
+    }
+  }
+  return errors;
+}
 
 function AmenityList({ value, emptyLabel }) {
   const items = String(value || "")
@@ -76,6 +113,7 @@ function PropertyManager({
   const [addRoomCapacity, setAddRoomCapacity] = useState(
     property.type === "Dormitory" ? "4" : "1",
   );
+  const [addRoomErrors, setAddRoomErrors] = useState({});
   const propertyUploadsRef = useRef([]);
   const propertyFileInputRef = useRef(null);
   const managerScrollRef = useRef(null);
@@ -134,6 +172,7 @@ function PropertyManager({
     setPhotoFilter("all");
     setCategoryFilter("all");
     setAddRoomCapacity(property.type === "Dormitory" ? "4" : "1");
+    setAddRoomErrors({});
   }, [property.id, property.type]);
 
   useEffect(() => {
@@ -224,10 +263,26 @@ function PropertyManager({
     event.preventDefault();
     const form = event.currentTarget;
     const values = Object.fromEntries(new FormData(form).entries());
-    const ok = await onAddRoom(property.id, values);
+    const clientErrors = validateAddRoomValues(values, property.type);
+    setAddRoomErrors(clientErrors);
+    if (Object.keys(clientErrors).length) {
+      const firstInvalid = form.querySelector(`[name="${Object.keys(clientErrors)[0]}"]`);
+      firstInvalid?.focus();
+      firstInvalid?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    const handleAddRoomError = (_message, data) => {
+      const fields = data?.fields || {};
+      setAddRoomErrors(fields);
+      const firstInvalid = form.querySelector(`[name="${Object.keys(fields)[0] || "label"}"]`);
+      firstInvalid?.focus();
+      firstInvalid?.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    const ok = await onAddRoom(property.id, values, handleAddRoomError);
     if (ok) {
       form.reset();
       setAddRoomCapacity(property.type === "Dormitory" ? "4" : "1");
+      setAddRoomErrors({});
     }
   };
 
@@ -515,6 +570,11 @@ function PropertyManager({
                   maximum capacity, and the room becomes fully booked only when that
                   capacity is reached.
                 </p>
+                {Object.keys(addRoomErrors).length > 0 && (
+                  <p className="acc-form-error" role="alert">
+                    Please complete all required fields before adding this {property.type === "Apartment" ? "unit" : "room"}.
+                  </p>
+                )}
               </div>
               <label>
                 {property.type === "Apartment" ? "Unit name or number" : "Room name or number"}
@@ -523,7 +583,9 @@ function PropertyManager({
                   placeholder={property.type === "Apartment" ? "e.g. Unit 101" : "e.g. Room 7"}
                   maxLength="40"
                   required
+                  aria-invalid={Boolean(addRoomErrors.label)}
                 />
+                {addRoomErrors.label && <small className="acc-field-error" role="alert">{addRoomErrors.label}</small>}
               </label>
               <label>
                 Maximum occupants
@@ -536,7 +598,9 @@ function PropertyManager({
                   value={addRoomCapacity}
                   onChange={(event) => setAddRoomCapacity(event.target.value)}
                   required
+                  aria-invalid={Boolean(addRoomErrors.max_occupants)}
                 />
+                {addRoomErrors.max_occupants && <small className="acc-field-error" role="alert">{addRoomErrors.max_occupants}</small>}
                 <small>
                   {property.type === "Dormitory"
                     ? "How many occupants can share this room."
@@ -552,7 +616,9 @@ function PropertyManager({
                   step="1"
                   inputMode="numeric"
                   placeholder={`₱${Number(property.price || 0).toLocaleString()}`}
+                  aria-invalid={Boolean(addRoomErrors.price)}
                 />
+                {addRoomErrors.price && <small className="acc-field-error" role="alert">{addRoomErrors.price}</small>}
                 <small>{priceRateNote}</small>
                 <small>Leave blank to use the property monthly rent.</small>
               </label>
@@ -570,11 +636,13 @@ function PropertyManager({
                 <>
                   <label>
                     Bedrooms
-                    <input name="bedrooms" type="number" min="0" max="100" step="1" defaultValue="0" />
+                    <input name="bedrooms" type="number" min="1" max="100" step="1" defaultValue="0" aria-invalid={Boolean(addRoomErrors.bedrooms)} />
+                    {addRoomErrors.bedrooms && <small className="acc-field-error" role="alert">{addRoomErrors.bedrooms}</small>}
                   </label>
                   <label>
                     Bathrooms
-                    <input name="bathrooms" type="number" min="0" max="100" step="1" defaultValue="0" />
+                    <input name="bathrooms" type="number" min="1" max="100" step="1" defaultValue="0" aria-invalid={Boolean(addRoomErrors.bathrooms)} />
+                    {addRoomErrors.bathrooms && <small className="acc-field-error" role="alert">{addRoomErrors.bathrooms}</small>}
                   </label>
                 </>
               )}
@@ -691,19 +759,22 @@ function PropertyManager({
                   ))}
                 </select>
               </label>
-              <label className="acc-photo-files">
-                Choose files
-                <input
-                  ref={propertyFileInputRef}
-                  type="file"
+              <div className="acc-photo-files">
+                <span>Choose files</span>
+                <FileUpload
+                  id={`property-gallery-upload-${property.id}`}
+                  label="Upload photos"
+                  inputRef={propertyFileInputRef}
                   accept="image/jpeg,image/png,image/webp"
                   multiple
                   onChange={(event) => {
                     addPropertyFiles(event.target.files);
                     event.target.value = "";
                   }}
+                  statusText={propertyUploads.length ? `${propertyUploads.length} photo${propertyUploads.length === 1 ? "" : "s"} selected` : "No photos selected"}
+                  helper={`JPG, PNG or WEBP · up to ${MAX_IMAGE_SIZE_MB} MB per photo`}
                 />
-              </label>
+              </div>
               {propertyUploads.length > 0 && (
                 <div className="acc-property-upload-list">
                   {propertyUploads.map((item) => (
@@ -926,6 +997,7 @@ function Accommodations({
   const [availabilityFilter, setAvailabilityFilter] = useState("");
   const [selectedId, setSelectedId] = useState(null);
   const [openActionMenuId, setOpenActionMenuId] = useState(null);
+  const [failedCoverImages, setFailedCoverImages] = useState({});
   const [panelTab, setPanelTab] = useState("rooms");
   const [editor, setEditor] = useState(null);
   const [roomEdit, setRoomEdit] = useState(null);
@@ -950,9 +1022,13 @@ function Accommodations({
     return properties.filter((property) => {
       if (typeFilter && property.type !== typeFilter) return false;
       if (statusFilter === "featured" && !property.featured) return false;
+      const lifecycleFilter = ["removal_requested", "unlisted_removed", "pending_review", "listed"].includes(statusFilter);
+      if (lifecycleFilter) {
+        if (listingStatusFor(property).status !== statusFilter) return false;
+      }
       if (["pending", "approved", "unpublished", "rejected"].includes(statusFilter)) {
         if (property.approval_status !== statusFilter) return false;
-      } else if (statusFilter && statusFilter !== "featured" && property.status !== statusFilter) {
+      } else if (statusFilter && statusFilter !== "featured" && !lifecycleFilter && property.status !== statusFilter) {
         return false;
       }
       if (availabilityFilter === "available" && property.available < 1) return false;
@@ -1128,6 +1204,10 @@ function Accommodations({
             <option value="approved">Approved</option>
             <option value="unpublished">Unpublished</option>
             <option value="rejected">Rejected</option>
+            <option value="removal_requested">Removal Requested</option>
+            <option value="unlisted_removed">Unlisted / Removed</option>
+            <option value="pending_review">Re-list Pending Review</option>
+            <option value="listed">Listed</option>
             {user.role === "admin" && <option value="featured">Featured</option>}
           </select>
         </label>
@@ -1193,22 +1273,30 @@ function Accommodations({
             const canRooms = property.permissions?.details || property.permissions?.manage;
             const pendingRemoval = requestFor(property, "removal");
             const pendingReactivation = requestFor(property, "reactivation");
+            const listingStatus = listingStatusFor(property);
             return (
               <article
                 className={`acc-card${selectedId === property.id ? " is-selected" : ""}`}
                 key={property.id}
               >
                 <div className="acc-card-media">
-                  {property.image ? (
+                  {property.image && failedCoverImages[property.id] !== property.image ? (
                     <img
                       src={property.image}
                       alt={`${property.name} cover`}
                       loading="lazy"
+                      onError={(event) => {
+                        event.currentTarget.style.display = "none";
+                        setFailedCoverImages((current) => ({
+                          ...current,
+                          [property.id]: property.image,
+                        }));
+                      }}
                     />
                   ) : (
-                    <div className="acc-card-placeholder" aria-hidden="true">
+                    <div className="acc-card-placeholder acc-card-placeholder--unavailable" aria-label={`${property.name} cover photo unavailable`}>
                       <span>{property.name.slice(0, 1).toUpperCase()}</span>
-                      <small>No photo yet</small>
+                      <small>{property.image ? "Photo unavailable" : "No photo yet"}</small>
                     </div>
                   )}
                   <div className="acc-card-badges">
@@ -1221,6 +1309,7 @@ function Accommodations({
                           : undefined
                       }
                     />
+                    <StatusBadge status={listingStatus.status} label={listingStatus.label} />
                     {property.featured && <span className="status-badge status-featured">Featured</span>}
                   </div>
                   {(canEdit || user.role === "owner" || user.role === "admin") && (
@@ -1264,7 +1353,7 @@ function Accommodations({
                               disabled={Boolean(pendingReactivation)}
                               onClick={() => requestPropertyChange(property, "reactivation")}
                             >
-                              {pendingReactivation ? "Reactivation pending" : "Request reactivation"}
+                              {pendingReactivation ? "Re-list request pending" : "Request re-list"}
                             </button>
                           )}
                           {canEdit && (
@@ -1291,8 +1380,22 @@ function Accommodations({
                     {property.address ? `${property.address}, ` : ""}
                     {property.city}
                   </p>
-                  {user.role === "owner" && property.listing_state === "temporarily_unlisted" && (
-                    <p className="muted">Temporarily unlisted — request Admin reactivation when ready.</p>
+                  {listingStatus.status !== "listed" && (
+                    <p className="acc-listing-status-note">
+                      <strong>{listingStatus.label}.</strong>{" "}
+                      {listingStatus.reason || (
+                        listingStatus.status === "pending_review"
+                          ? "An Admin must approve this re-list request before it is public."
+                          : "This property remains in your records and is not publicly listed."
+                      )}
+                      {listingStatus.history?.length > 0 && (
+                        <small>
+                          History: {listingStatus.history
+                            .map((entry) => `${entry.kind} ${entry.status}`)
+                            .join(" · ")}
+                        </small>
+                      )}
+                    </p>
                   )}
                   {user.role === "owner" &&
                     property.approval_status === "rejected" &&
@@ -1450,10 +1553,7 @@ function Accommodations({
                 types={TYPES}
                 owners={owners}
                 isAdmin={user.role === "admin"}
-                onSave={async (form, id) => {
-                  const ok = await onSaveProperty(form, id);
-                  if (ok) closeEditor();
-                }}
+                onSave={(form, id, onError) => onSaveProperty(form, id, onError)}
                 onPhotoUpdate={
                   editor === "new"
                     ? undefined

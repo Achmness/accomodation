@@ -27,6 +27,13 @@ const ICONS = {
       <path d="m9 12 2 2 4-4" />
     </>
   ),
+  id: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="8" cy="11" r="2" />
+      <path d="M12.5 10h5M12.5 14h4" />
+    </>
+  ),
   heart: <path d="M20.4 5.6a5 5 0 0 0-7.1 0L12 6.9l-1.3-1.3a5 5 0 1 0-7.1 7.1L12 21l8.4-8.3a5 5 0 0 0 0-7.1z" />,
   clock: (
     <>
@@ -59,6 +66,14 @@ const ICONS = {
     </>
   ),
   settings: (
+    <>
+      <path d="M4 7h16M4 12h16M4 17h16" />
+      <circle cx="9" cy="7" r="1.8" />
+      <circle cx="15" cy="12" r="1.8" />
+      <circle cx="8" cy="17" r="1.8" />
+    </>
+  ),
+  sliders: (
     <>
       <path d="M4 7h16M4 12h16M4 17h16" />
       <circle cx="9" cy="7" r="1.8" />
@@ -162,12 +177,8 @@ function Header({ user, onLogout }) {
   }));
   const menuGroups = isSeeker
     ? [
-        { title: "Account", items: seekerItems.slice(0, 3) },
-        { title: "Stays", items: seekerItems.slice(3) },
-        {
-          title: "Support",
-          items: [{ label: "Help and support", icon: "help", href: "/#contact" }],
-        },
+        { title: "Account", items: seekerItems.slice(0, 4) },
+        { title: "Stays", items: seekerItems.slice(4, 10) }
       ]
     : dashboardItems.length
       ? [{ title: dashboardTitles[user.role], items: dashboardItems }]
@@ -229,7 +240,7 @@ function Header({ user, onLogout }) {
       <div className="container header-inner">
         <Link to="/" className="logo">
           <LogoMark />
-          <span>Staybnb</span>
+          <span>MinglaRent</span>
         </Link>
         {isBrowse ? (
           <form

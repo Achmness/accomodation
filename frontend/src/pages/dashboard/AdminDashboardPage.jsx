@@ -5,6 +5,7 @@ import LocationMap from "../../components/maps/LocationMap.jsx";
 import Users from "../../components/dashboard/Users.jsx";
 import System from "../../components/dashboard/System.jsx";
 import AdminReviewPanel from "../../components/dashboard/AdminReviewPanel.jsx";
+import Verifications from "../../components/dashboard/Verifications.jsx";
 import DashboardContent from "./DashboardContent.jsx";
 import DashboardLayout from "./DashboardLayout.jsx";
 import { DASHBOARD_TABS } from "../../utils/dashboardNavigation.js";
@@ -191,6 +192,16 @@ export default function AdminDashboardPage({
     >
       <DashboardContent {...contentProps} />
 
+      {tab === "Verifications" && (
+        <Verifications
+          verifications={verifications}
+          ownerApplications={ownerApplications}
+          busy={contentProps.busy}
+          onReviewIdentity={contentProps.onReviewIdentity}
+          onReviewOwnerApplication={contentProps.onReviewOwnerApplication}
+        />
+      )}
+
       {tab === "Location Atlas" && (
         <section className="panel atlas-panel">
           <div className="atlas-header">
@@ -304,23 +315,14 @@ export default function AdminDashboardPage({
       )}
 
       {tab === "Users & Accounts" && (
-        <>
-          <Users
-            users={users}
-            onChange={onChangeUser}
-            currentUser={currentUser}
-            createOpen={createOpen}
-            onCloseCreate={() => setCreateOpen(false)}
-          />
-          <AdminReviewPanel
-            verifications={verifications}
-            ownerApplications={ownerApplications}
-            propertyRequests={propertyRequests}
-            onReviewIdentity={contentProps.onReviewIdentity}
-            onReviewOwnerApplication={contentProps.onReviewOwnerApplication}
-            onReviewPropertyRequest={contentProps.onReviewPropertyRequest}
-          />
-        </>
+        <Users
+          users={users}
+          onChange={onChangeUser}
+          onReviewOwnerApplication={contentProps.onReviewOwnerApplication}
+          currentUser={currentUser}
+          createOpen={createOpen}
+          onCloseCreate={() => setCreateOpen(false)}
+        />
       )}
 
       {tab === "System" && <System system={system} onLoad={onLoadSystem} />}

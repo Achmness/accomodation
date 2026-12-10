@@ -121,13 +121,20 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "static-collected"
+SERVE_STATIC = os.getenv("SERVE_STATIC", "true" if DEBUG else "false").lower() == "true"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "instance" / "media"
+# Local development may serve uploaded property photos through Django even if
+# DEBUG is disabled for other reasons. Production should leave this off and
+# serve MEDIA_ROOT through its web server or object storage.
+SERVE_MEDIA = os.getenv("SERVE_MEDIA", "true" if DEBUG else "false").lower() == "true"
 # Identity and owner-application documents are NEVER served from MEDIA_URL.
 # They live outside the public media tree and are streamed only by authorized
 # API views (Admin for Seeker IDs; Admin or the applicant for their own file).
 PRIVATE_DOCUMENT_ROOT = BASE_DIR / "instance" / "private_documents"
-IDENTITY_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024
+# Government ID and owner-application documents use the same per-file limit
+# as property photos: two mebibytes.
+IDENTITY_DOCUMENT_MAX_BYTES = 2 * 1024 * 1024
 # Retention: rejected/closed verification and application documents are purged
 # by the purge_expired_documents management command after this many days.
 DOCUMENT_RETENTION_DAYS = 90

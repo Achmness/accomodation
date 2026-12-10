@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { api } from "../../services/api.js";
 import Notice from "../../components/common/Notice.jsx";
+import FileUpload from "../../components/common/FileUpload.jsx";
 import ErrorBoundary from "../../components/ErrorBoundary.jsx";
 import LogoMark from "../../components/layout/LogoMark.jsx";
 import StatusBadge from "../../components/dashboard/StatusBadge.jsx";
@@ -12,6 +13,8 @@ import GalleryModal from "../../components/property/GalleryModal.jsx";
 import PaymentDashboardPage from "../PaymentDashboardPage.jsx";
 import { firstName, formatPrice, initials } from "../../utils/app.js";
 import {
+  DOCUMENT_SIZE_ERROR,
+  formatUploadSize,
   imageSizeErrorMessage,
   isImageWithinSizeLimit,
   MAX_IMAGE_SIZE_MB,
@@ -348,7 +351,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [preferenceError, setPreferenceError] = useState("");
   const [preferenceNotice, setPreferenceNotice] = useState("");
   const [identityType, setIdentityType] = useState("national_id");
-  const [identityFile, setIdentityFile] = useState(null);
+  const [identityFiles, setIdentityFiles] = useState({ front: null, back: null });
   const [identityConsent, setIdentityConsent] = useState(false);
   const [identityBusy, setIdentityBusy] = useState(false);
   const [identityError, setIdentityError] = useState("");
@@ -502,8 +505,12 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const submitIdentity = async (event) => {
     event.preventDefault();
     setIdentityError("");
-    if (!identityFile) {
-      setIdentityError("Choose a clear photo or PDF of your government-issued ID.");
+    if (!identityFiles.front || !identityFiles.back) {
+      setIdentityError("Upload both the front and back of your government-issued ID.");
+      return;
+    }
+    if (!isImageWithinSizeLimit(identityFiles.front) || !isImageWithinSizeLimit(identityFiles.back)) {
+      setIdentityError(DOCUMENT_SIZE_ERROR);
       return;
     }
     if (!identityConsent) {
@@ -515,12 +522,13 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
       const form = new FormData();
       form.append("id_type", identityType);
       form.append("consent", "1");
-      form.append("document", identityFile);
+      form.append("document_front", identityFiles.front);
+      form.append("document_back", identityFiles.back);
       await api("/api/seeker/identity-verification/", {
         method: "POST",
         body: form,
       });
-      setIdentityFile(null);
+      setIdentityFiles({ front: null, back: null });
       setIdentityConsent(false);
       event.currentTarget.reset();
       await load();
@@ -539,11 +547,19 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
       setOwnerError("Upload proof of ownership or authorization to rent or manage.");
       return;
     }
+    if (!isImageWithinSizeLimit(ownerProofFile)) {
+      setOwnerError(DOCUMENT_SIZE_ERROR);
+      return;
+    }
     const identityApproved = data?.identity_verification?.status === "approved";
     if (!identityApproved && !ownerIdFile) {
       setOwnerError(
         "Upload a government-issued ID, or complete Identity Verification first.",
       );
+      return;
+    }
+    if (!identityApproved && !isImageWithinSizeLimit(ownerIdFile)) {
+      setOwnerError(DOCUMENT_SIZE_ERROR);
       return;
     }
     setOwnerBusy(true);
@@ -964,15 +980,17 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                     </small>
                   )}
                   <div className="seeker-avatar-actions">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
+                    <FileUpload
+                      id="profile-photo-upload"
+                      inputRef={fileInputRef}
+                      label={(currentUser.avatar || avatarPreview) && !removeAvatar ? "Change photo" : "Upload photo"}
                       accept="image/png,image/jpeg,image/webp,image/gif"
                       onChange={pickAvatar}
+                      statusText={avatarFile ? avatarFile.name : (currentUser.avatar && !removeAvatar ? "Current photo" : "No photo selected")}
                     />
                     {(currentUser.avatar || avatarPreview) && !removeAvatar && (
-                      <button type="button" className="btn btn-line btn-sm" onClick={clearAvatar}>
-                        Remove photo
+                      <button type="button" className="seeker-remove-photo" onClick={clearAvatar}>
+                        Remove
                       </button>
                     )}
                   </div>
@@ -1094,6 +1112,12 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                               ? "Your previous submission was rejected. Review the reason below and submit a corrected document."
                               : "Submit a government-issued ID before requesting a booking."}
                       </p>
+                      {status === "approved" && latest && (
+                        <p className="seeker-status-meta">
+                          Verified ID: <strong>{latest.id_type_label || "Government-issued ID"}</strong>
+                          {latest.reviewed_at && <> · Verified {formatDay(latest.reviewed_at)}</>}
+                        </p>
+                      )}
                       {identity.rejection_reason && (
                         <p className="seeker-status-reason" role="alert">
                           <strong>Admin reason:</strong> {identity.rejection_reason}
@@ -1105,16 +1129,20 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                   <div className="seeker-panel">
                     <h2>Privacy notice and consent</h2>
                     <p className="muted">
-                      Your ID is stored in a private location that is not publicly served.
-                      Only authorized Admins can open it, and every view is access-logged.
-                      Documents are retained while your account is active and purged by our
-                      retention policy after a rejection or account closure.
+                      Your ID is stored privately, accessible only to authorized Admins, and retained according to Staybnb’s privacy policy.
                     </p>
+                    <details className="seeker-privacy-details">
+                      <summary>View storage and retention details</summary>
+                      <p className="muted">Documents are never publicly served, every Admin view is access-logged, and records are purged after the applicable rejection or account-closure retention period.</p>
+                    </details>
                   </div>
 
                   {canSubmit && (
                     <form className="seeker-form seeker-panel" onSubmit={submitIdentity}>
-                      <h2>{status === "rejected" ? "Resubmit your ID" : "Submit your ID"}</h2>
+                      <div className="seeker-form-section-heading">
+                        <span className="eyebrow">Step 1</span>
+                        <h2>{status === "rejected" ? "Resubmit your ID" : "Submit your ID"}</h2>
+                      </div>
                       <label className="field">
                         <span>Government-issued ID type</span>
                         <select
@@ -1129,18 +1157,33 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                           ))}
                         </select>
                       </label>
-                      <label className="field">
-                        <span>ID document (JPG, PNG, WEBP, or PDF)</span>
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp,application/pdf"
-                          onChange={(event) => setIdentityFile(event.target.files?.[0] || null)}
-                          required
-                        />
-                        <small className="seeker-field-help">
-                          Make sure the photo is clear, complete, and not expired.
-                        </small>
-                      </label>
+                      <div className="field">
+                        <span>ID document (front and back)</span>
+                        <div className="identity-document-uploads">
+                          {[["front", "Front of ID"], ["back", "Back of ID"]].map(([side, label]) => (
+                            <FileUpload
+                              key={side}
+                              id={`identity-document-${side}`}
+                              label={`Upload ${side}`}
+                              accept="image/png,image/jpeg,image/webp,application/pdf"
+                              onChange={(event) => {
+                                const file = event.target.files?.[0] || null;
+                                if (file && !isImageWithinSizeLimit(file)) {
+                                  setIdentityFiles((current) => ({ ...current, [side]: null }));
+                                  event.target.value = "";
+                                  setIdentityError(DOCUMENT_SIZE_ERROR);
+                                  return;
+                                }
+                                setIdentityFiles((current) => ({ ...current, [side]: file }));
+                                setIdentityError("");
+                              }}
+                              statusText={identityFiles[side] ? `${identityFiles[side].name} (${formatUploadSize(identityFiles[side])})` : "No file chosen"}
+                              helper={`${label} · JPG, PNG, WEBP, or PDF · up to ${MAX_IMAGE_SIZE_MB} MB.`}
+                              required
+                            />
+                          ))}
+                        </div>
+                      </div>
                       <label className="seeker-consent">
                         <input
                           type="checkbox"
@@ -1177,7 +1220,10 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                                 <small className="seeker-field-error">{row.rejection_reason}</small>
                               )}
                             </div>
-                            <StatusBadge status={row.status} />
+                            <StatusBadge
+                              status={row.status}
+                              label={row.status === "approved" ? "Verified" : undefined}
+                            />
                           </li>
                         ))}
                       </ul>
@@ -1243,7 +1289,11 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
 
                   {canSubmit && (
                     <form className="seeker-form seeker-panel" onSubmit={submitOwnerApplication}>
-                      <h2>{status === "rejected" ? "Reapply as an owner" : "Owner application"}</h2>
+                      <div className="seeker-form-section-heading">
+                        <span className="eyebrow">Application details</span>
+                        <h2>{status === "rejected" ? "Reapply as an owner" : "Owner application"}</h2>
+                      </div>
+                      <h3 className="seeker-form-section-title">1. Applicant information</h3>
                       <div className="seeker-form-grid">
                         <label className="field">
                           <span>Full legal name</span>
@@ -1294,6 +1344,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                           </select>
                         </label>
                       </div>
+                      <h3 className="seeker-form-section-title">2. Property information</h3>
                       <label className="field">
                         <span>Property address</span>
                         <input
@@ -1305,6 +1356,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                           required
                         />
                       </label>
+                      <h3 className="seeker-form-section-title">3. Proof of ownership or authorization</h3>
                       <label className="field">
                         <span>Proof type</span>
                         <select
@@ -1318,16 +1370,30 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                         </select>
                       </label>
                       <label className="field">
-                        <span>Upload proof (JPG, PNG, WEBP, or PDF)</span>
-                        <input
-                          type="file"
+                        <span>Upload proof</span>
+                        <FileUpload
+                          id="owner-proof-upload"
+                          label="Upload proof"
                           accept="image/png,image/jpeg,image/webp,application/pdf"
-                          onChange={(event) => setOwnerProofFile(event.target.files?.[0] || null)}
+                          onChange={(event) => {
+                            const file = event.target.files?.[0] || null;
+                            if (file && !isImageWithinSizeLimit(file)) {
+                              setOwnerProofFile(null);
+                              event.target.value = "";
+                              setOwnerError(DOCUMENT_SIZE_ERROR);
+                              return;
+                            }
+                            setOwnerProofFile(file);
+                            setOwnerError("");
+                          }}
+                          statusText={ownerProofFile ? `${ownerProofFile.name} (${formatUploadSize(ownerProofFile)})` : "No file chosen"}
+                          helper={`JPG, PNG, WEBP, or PDF · up to ${MAX_IMAGE_SIZE_MB} MB.`}
                           required
                         />
                       </label>
                       {!application.identity_verified && (
                         <>
+                          <h3 className="seeker-form-section-title">4. Identity verification</h3>
                           <label className="field">
                             <span>Government-issued ID type</span>
                             <select
@@ -1342,11 +1408,24 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                             </select>
                           </label>
                           <label className="field">
-                            <span>Upload your government-issued ID</span>
-                            <input
-                              type="file"
+                            <span>Government-issued ID document</span>
+                            <FileUpload
+                              id="owner-id-upload"
+                              label="Upload ID"
                               accept="image/png,image/jpeg,image/webp,application/pdf"
-                              onChange={(event) => setOwnerIdFile(event.target.files?.[0] || null)}
+                              onChange={(event) => {
+                                const file = event.target.files?.[0] || null;
+                                if (file && !isImageWithinSizeLimit(file)) {
+                                  setOwnerIdFile(null);
+                                  event.target.value = "";
+                                  setOwnerError(DOCUMENT_SIZE_ERROR);
+                                  return;
+                                }
+                                setOwnerIdFile(file);
+                                setOwnerError("");
+                              }}
+                              statusText={ownerIdFile ? `${ownerIdFile.name} (${formatUploadSize(ownerIdFile)})` : "No file chosen"}
+                              helper={`JPG, PNG, WEBP, or PDF · up to ${MAX_IMAGE_SIZE_MB} MB.`}
                               required
                             />
                           </label>

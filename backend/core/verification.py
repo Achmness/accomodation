@@ -142,6 +142,9 @@ def notify_admins(event_key, title, message, kind="account", property_obj=None):
 def identity_data(verification):
     if not verification:
         return None
+    is_resubmission = verification.user.identity_verifications.filter(
+        id__lt=verification.id, status="rejected"
+    ).exists()
     return {
         "id": verification.id,
         "id_type": verification.id_type,
@@ -149,21 +152,30 @@ def identity_data(verification):
             verification.id_type, verification.id_type
         ),
         "status": verification.status,
+        "display_status": "resubmitted" if verification.status == "pending" and is_resubmission else verification.status,
+        "is_resubmission": is_resubmission,
         "rejection_reason": verification.rejection_reason,
         "original_filename": verification.original_filename,
+        "original_filename_back": verification.original_filename_back,
         "submitted_at": verification.submitted_at.isoformat(),
         "reviewed_at": verification.reviewed_at.isoformat() if verification.reviewed_at else None,
         "reviewed_by": verification.reviewed_by.name if verification.reviewed_by_id else None,
         "document_available": bool(verification.document and not verification.purged_at),
+        "document_back_available": bool(verification.document_back and not verification.purged_at),
     }
 
 
 def owner_application_data(application):
     if not application:
         return None
+    is_resubmission = application.user.owner_applications.filter(
+        id__lt=application.id, status="rejected"
+    ).exists()
     return {
         "id": application.id,
         "status": application.status,
+        "display_status": "resubmitted" if application.status == "pending" and is_resubmission else application.status,
+        "is_resubmission": is_resubmission,
         "full_name": application.full_name,
         "contact_number": application.contact_number,
         "property_name": application.property_name,
@@ -235,17 +247,27 @@ def submit_identity(user, post, files, request=None):
     consent = str(post.get("consent", "")).lower() in ("1", "true", "yes", "on")
     if not consent:
         raise WorkflowError("Please confirm that you consent to identity verification.")
-    upload = files.get("document")
-    error = validate_document(upload)
+    front_upload = files.get("document_front") or files.get("document")
+    back_upload = files.get("document_back")
+    error = validate_document(front_upload)
     if error:
-        raise WorkflowError(error)
-    saved, original = save_document(upload, "identity")
+        raise WorkflowError(f"Front ID: {error}")
+    if back_upload is not None:
+        error = validate_document(back_upload)
+        if error:
+            raise WorkflowError(f"Back ID: {error}")
+    saved, original = save_document(front_upload, "identity")
+    saved_back, original_back = (
+        save_document(back_upload, "identity") if back_upload is not None else ("", "")
+    )
     try:
         verification = IdentityVerification.objects.create(
             user=user,
             id_type=id_type,
             document=saved,
             original_filename=original,
+            document_back=saved_back,
+            original_filename_back=original_back,
             consent_accepted_at=timezone.now(),
         )
         user.identity_verification_status = "pending"
@@ -253,6 +275,7 @@ def submit_identity(user, post, files, request=None):
         user.save(update_fields=("identity_verification_status", "identity_rejection_reason"))
     except Exception:
         delete_document(saved)
+        delete_document(saved_back)
         raise
     notify_admins(
         f"identity-submitted:{verification.pk}",
@@ -280,6 +303,11 @@ def review_identity(admin, verification_id, action, reason=""):
     reason = (reason or "").strip()[:500]
     if action == "reject" and not reason:
         raise WorkflowError("A rejection reason is required.")
+    if action == "approve":
+        if application.purged_at or not application.proof_document:
+            raise WorkflowError("The owner application is missing its proof document.")
+        if not application.id_document and not application.id_reused_verified_identity:
+            raise WorkflowError("The owner application is missing a government-issued ID.")
     user = verification.user
     previous = verification.status
     verification.reviewed_by = admin

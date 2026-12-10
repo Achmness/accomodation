@@ -331,6 +331,12 @@
   color: var(--color-accent);
 }
 
+.user-detail-documents dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
 .user-status-actions {
   display: flex;
   flex-wrap: wrap;

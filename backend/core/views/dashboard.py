@@ -247,6 +247,9 @@ def manage_accommodation(request, aid):
         setattr(accommodation, key, value)
     if fields:
         accommodation.save(update_fields=list(fields))
+        # Read back the persisted values so the response reflects any
+        # service-area normalization performed during validation.
+        accommodation.refresh_from_db()
     post, _files = multipart_parts(request) if request.content_type and request.content_type.startswith("multipart/form-data") else (request.POST, request.FILES)
     save_property_images(accommodation, uploads, category, caption, post.get("replace_cover") == "1")
     return JsonResponse({"property": accommodation_data(accommodation, include_rooms=True)})
@@ -417,11 +420,20 @@ def manage_rooms(request, aid):
     if request.method == "POST" and not body.get("room_id"):
         label = str(body.get("label", "")).strip()[:40]
         if not label:
-            return error("Give the room a label.")
-        try:
-            price = max(0, int(body.get("price", accommodation.price)))
-        except (TypeError, ValueError):
-            return error("Price must be a whole number.")
+            return JsonResponse({"error": "Please complete all required fields.", "fields": {"label": "Enter a room or unit name."}}, status=400)
+        raw_price = body.get("price", "")
+        price_text = str(raw_price).strip()
+        if price_text:
+            try:
+                price = int(price_text)
+            except (TypeError, ValueError):
+                return JsonResponse({"error": "Please correct the highlighted fields.", "fields": {"price": "Price must be a whole number greater than zero."}}, status=400)
+            if price <= 0:
+                return JsonResponse({"error": "Please correct the highlighted fields.", "fields": {"price": "Price must be greater than zero."}}, status=400)
+        else:
+            # An empty price intentionally falls back to the property's monthly
+            # rent, as described by the add-room form.
+            price = int(accommodation.price)
         status = body.get("status", "available")
         if status not in dict(Room.STATUS_CHOICES):
             return error("Choose a valid room status.")
@@ -430,14 +442,31 @@ def manage_rooms(request, aid):
             return error("Choose a valid room type.")
         if accommodation.type == "House":
             return error("House listings do not have bookable rooms.")
+        fields = {}
+        capacity_text = str(body.get("max_occupants", "")).strip()
         try:
-            max_occupants = int(body.get("max_occupants", 1))
-            bedrooms = int(body.get("bedrooms", 0))
-            bathrooms = int(body.get("bathrooms", 0))
+            max_occupants = int(capacity_text)
         except (TypeError, ValueError):
-            return error("Capacity, bedrooms, and bathrooms must be whole numbers.")
-        if not 1 <= max_occupants <= 30 or not 0 <= bedrooms <= 100 or not 0 <= bathrooms <= 100:
-            return error("Enter a valid capacity, bedroom, and bathroom count.")
+            fields["max_occupants"] = "Maximum occupants must be a whole number between 1 and 30."
+            max_occupants = 0
+        if not 1 <= max_occupants <= 30:
+            fields["max_occupants"] = "Maximum occupants must be a whole number between 1 and 30."
+        try:
+            bedrooms = int(str(body.get("bedrooms", 0)).strip())
+        except (TypeError, ValueError):
+            fields["bedrooms"] = "Bedrooms must be a whole number from 1 to 100."
+            bedrooms = 1
+        if not 1 <= bedrooms <= 100:
+            fields["bedrooms"] = "Bedrooms must be a whole number from 1 to 100."
+        try:
+            bathrooms = int(str(body.get("bathrooms", 0)).strip())
+        except (TypeError, ValueError):
+            fields["bathrooms"] = "Bathrooms must be a whole number from 1 to 100."
+            bathrooms = 1
+        if not 1 <= bathrooms <= 100:
+            fields["bathrooms"] = "Bathrooms must be a whole number from 1 to 100."
+        if fields:
+            return JsonResponse({"error": "Please correct the highlighted fields.", "fields": fields}, status=400)
         room = Room.objects.create(accommodation=accommodation, label=label,
             room_type=room_type, description=str(body.get("description", "")).strip()[:1000],
             price=price, max_occupants=max_occupants, bedrooms=bedrooms, bathrooms=bathrooms,
@@ -955,16 +984,25 @@ def manage_users(request):
     if not request.user.is_authenticated or request.user.role != "admin":
         return error("Administrator access is required.", 403)
     if request.method == "GET":
+        users = list(User.objects.order_by("-id"))
+        applications = OwnerApplication.objects.select_related("user", "reviewed_by").order_by("-id")
+        latest_applications = {}
+        for application in applications:
+            latest_applications.setdefault(application.user_id, application)
         return JsonResponse({"users": [
             {"id": item.id, "name": item.name, "email": item.email, "role": item.role,
              "active": item.is_active, "account_status": account_status_for_user(item),
              "status_reason": item.status_reason,
-             "owner_application_status": item.owner_application_status,
-             "owner_rejection_reason": item.owner_rejection_reason,
+             "owner_application_status": latest_applications[item.id].status
+             if item.id in latest_applications else item.owner_application_status,
+             "owner_rejection_reason": latest_applications[item.id].rejection_reason
+             if item.id in latest_applications else item.owner_rejection_reason,
              "identity_verification_status": item.identity_verification_status,
              "identity_rejection_reason": item.identity_rejection_reason,
-             "created_at": item.created_at.isoformat()}
-            for item in User.objects.order_by("-id")
+             "created_at": item.created_at.isoformat(),
+             "owner_application": owner_application_data(latest_applications[item.id])
+             if item.id in latest_applications else None}
+            for item in users
         ]})
     body = json_body(request)
     if body is None:
@@ -995,21 +1033,25 @@ def manage_users(request):
         return error("You cannot change your own account here.")
     application_action = body.get("owner_application_action")
     if application_action is not None:
-        if user.role != "owner" or application_action not in ("approve", "reject"):
+        if application_action not in ("approve", "reject"):
             return error("Choose a valid owner application action.")
-        if user.owner_application_status != "pending":
-            return error("Only pending owner applications can be reviewed.")
-        if application_action == "reject":
-            reason = body.get("rejection_reason", "")
-            if not isinstance(reason, str) or not reason.strip():
-                return error("A rejection reason is required.")
-            user.owner_application_status = "rejected"
-            user.owner_rejection_reason = reason.strip()[:500]
-        else:
-            user.owner_application_status = "approved"
-            user.owner_rejection_reason = ""
-        user.save(update_fields=["owner_application_status", "owner_rejection_reason"])
-        return JsonResponse({"ok": True})
+        application = (
+            OwnerApplication.objects.filter(user=user, status="pending")
+            .order_by("-id")
+            .first()
+        )
+        if not application:
+            return error("Only pending owner applications can be reviewed.", 409)
+        reason = body.get("rejection_reason", "")
+        if not isinstance(reason, str):
+            return error("The rejection reason must be text.")
+        try:
+            reviewed = review_owner_application(
+                request.user, application.pk, application_action, reason
+            )
+        except WorkflowError as exc:
+            return workflow_error_response(exc)
+        return JsonResponse({"ok": True, "application": owner_application_data(reviewed)})
     if "active" in body and "account_status" in body:
         return error("Provide account_status instead of both active and account_status.")
     if "account_status" in body:
@@ -1111,9 +1153,14 @@ def identity_document(request, verification_id):
     if not request.user.is_authenticated or request.user.role != "admin":
         return error("Only administrators can view Seeker identity documents.", 403)
     row = IdentityVerification.objects.filter(pk=verification_id).first()
-    if not row or row.purged_at or not row.document:
+    side = request.GET.get("side", "front").lower()
+    if not row or row.purged_at:
         return error("Document not found.", 404)
-    response = document_response(row.document, row.original_filename)
+    path = row.document_back if side == "back" else row.document
+    filename = row.original_filename_back if side == "back" else row.original_filename
+    if not path:
+        return error("Document not found.", 404)
+    response = document_response(path, filename)
     if response is None:
         return error("Document not found.", 404)
     log_document_access(request.user, "seeker_identity", row.pk, request)
