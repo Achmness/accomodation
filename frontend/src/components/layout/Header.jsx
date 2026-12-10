@@ -5,6 +5,11 @@ import { initials, TYPES } from "../../utils/app.js";
 import { api } from "../../services/api.js";
 import { DASHBOARD_TABS, dashboardTabUrl, SEEKER_TABS } from "../../utils/dashboardNavigation.js";
 import LogoMark from "./LogoMark.jsx";
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  readNotificationIds,
+} from "../../utils/stays.js";
 
 const ICONS = {
   dashboard: (
@@ -139,8 +144,12 @@ function Header({ user, onLogout }) {
   const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [readIds, setReadIds] = useState(() => readNotificationIds());
   const [hasSavedPreferences, setHasSavedPreferences] = useState(false);
   const menuRef = useRef(null);
+  const notificationsRef = useRef(null);
   const isBrowse = pathname === "/properties";
   const isHome = pathname === "/";
   const isSeeker = user?.role === "seeker";
@@ -175,10 +184,11 @@ function Header({ user, onLogout }) {
     icon: item.icon === "overview" ? "dashboard" : item.icon,
     to: `/my-staybnb?tab=${item.id}`,
   }));
+  const seekerMenuItems = seekerItems.filter((item) => item.id !== "notifications");
   const menuGroups = isSeeker
     ? [
-        { title: "Account", items: seekerItems.slice(0, 4) },
-        { title: "Stays", items: seekerItems.slice(4, 10) }
+        { title: "Account", items: seekerMenuItems.slice(0, 4) },
+        { title: "Stays", items: seekerMenuItems.slice(4) }
       ]
     : dashboardItems.length
       ? [{ title: dashboardTitles[user.role], items: dashboardItems }]
@@ -194,9 +204,13 @@ function Header({ user, onLogout }) {
     if (!menuOpen) return undefined;
     const onPointerDown = (event) => {
       if (!menuRef.current?.contains(event.target)) setMenuOpen(false);
+      if (!notificationsRef.current?.contains(event.target)) setNotificationsOpen(false);
     };
     const onKeyDown = (event) => {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        setNotificationsOpen(false);
+      }
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -204,7 +218,29 @@ function Header({ user, onLogout }) {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [menuOpen]);
+  }, [menuOpen, notificationsOpen]);
+
+  useEffect(() => {
+    if (!isSeeker) {
+      setNotifications([]);
+      return undefined;
+    }
+    let active = true;
+    api("/api/seeker/")
+      .then((data) => active && setNotifications(data.notifications || []))
+      .catch(() => active && setNotifications([]));
+    return () => { active = false; };
+  }, [isSeeker, user?.id]);
+
+  useEffect(() => {
+    const sync = () => setReadIds(readNotificationIds());
+    window.addEventListener("storage", sync);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("focus", sync);
+    };
+  }, []);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -232,6 +268,10 @@ function Header({ user, onLogout }) {
     setMenuOpen(false);
     onLogout();
   };
+
+  const unreadNotifications = notifications.filter((item) => !readIds.includes(String(item.id)));
+  const markRead = (id) => setReadIds(markNotificationRead(id));
+  const markAllRead = () => setReadIds(markAllNotificationsRead(notifications.map((item) => item.id)));
 
   return (
     <header
@@ -290,6 +330,39 @@ function Header({ user, onLogout }) {
         )}
         <div className="header-actions">
           {user ? (
+            <>
+              {isSeeker && (
+                <div className="header-notifications" ref={notificationsRef}>
+                  <button
+                    type="button"
+                    className={`notification-trigger${notificationsOpen ? " is-open" : ""}`}
+                    aria-label={`Notifications${unreadNotifications.length ? `, ${unreadNotifications.length} unread` : ""}`}
+                    aria-expanded={notificationsOpen}
+                    onClick={() => {
+                      setNotificationsOpen((open) => !open);
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <MenuIcon name="bell" />
+                    {unreadNotifications.length > 0 && <span className="notification-count">{unreadNotifications.length}</span>}
+                  </button>
+                  {notificationsOpen && (
+                    <div className="notification-dropdown" role="dialog" aria-label="Recent notifications">
+                      <div className="notification-dropdown-head"><strong>Notifications</strong><button type="button" onClick={markAllRead} disabled={!unreadNotifications.length}>Mark all read</button></div>
+                      {notifications.length ? (
+                        <ul>
+                          {notifications.slice(0, 5).map((item) => (
+                            <li key={item.id} className={!readIds.includes(String(item.id)) ? "is-unread" : ""}>
+                              <button type="button" onClick={() => markRead(item.id)}><strong>{item.title}</strong><span>{item.message}</span></button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p className="notification-empty">You&apos;re all caught up.</p>}
+                      <Link to="/my-staybnb?tab=notifications" onClick={() => setNotificationsOpen(false)}>View all notifications</Link>
+                    </div>
+                  )}
+                </div>
+              )}
             <div className="profile-menu" ref={menuRef}>
               <button
                 type="button"
@@ -342,6 +415,7 @@ function Header({ user, onLogout }) {
                 </div>
               )}
             </div>
+            </>
           ) : (
             <>
               <Link className="btn btn-ghost" to="/login">

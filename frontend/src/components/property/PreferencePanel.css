@@ -1,0 +1,44 @@
+.preference-panel-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(240px, 0.75fr);
+  gap: 1rem;
+}
+
+.preference-panel-form,
+.preference-panel-aside {
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-card);
+}
+
+.preference-panel-form { display: grid; gap: 1rem; }
+.preference-panel-form fieldset { margin: 0; padding: 0; border: 0; }
+.preference-panel-form legend { margin-bottom: 0.65rem; font-weight: 700; }
+.preference-panel-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.preference-panel-form label { display: grid; gap: 0.3rem; color: var(--color-text); font-size: 0.82rem; }
+.preference-panel-form input, .preference-panel-form select { width: 100%; }
+.preference-panel-form small { color: var(--color-text-muted); font-size: 0.72rem; line-height: 1.4; }
+.preference-panel-span2 { grid-column: 1 / -1; }
+.preference-panel-choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.preference-panel-choices label { display: flex; grid-template-columns: auto 1fr; align-items: center; gap: 0.45rem; padding: 0.55rem 0.7rem; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-bg-soft); cursor: pointer; }
+.preference-panel-choices label.is-on { border-color: var(--color-accent-soft); background: var(--color-beige); }
+.preference-panel-choices input { width: 1rem; }
+.preference-panel-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.preference-panel-aside h3 { margin: 0.5rem 0 0.8rem; font: 1.35rem/1.1 var(--serif); }
+.preference-panel-aside ul { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.preference-panel-aside li { display: grid; gap: 0.2rem; }
+.preference-panel-aside li > span { display: flex; justify-content: space-between; gap: 0.5rem; }
+.preference-panel-aside em { color: var(--color-accent-dark); font-style: normal; font-weight: 700; }
+.preference-panel-aside small, .preference-panel-aside p { color: var(--color-text-muted); font-size: 0.78rem; line-height: 1.45; }
+
+@media (max-width: 900px) {
+  .preference-panel-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 560px) {
+  .preference-panel-fields { grid-template-columns: 1fr; }
+  .preference-panel-span2 { grid-column: auto; }
+  .preference-panel-actions { justify-content: stretch; }
+  .preference-panel-actions .btn { flex: 1; }
+}

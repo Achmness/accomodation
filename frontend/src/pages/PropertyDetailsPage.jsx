@@ -348,7 +348,7 @@ function DetailPage({ user }) {
                     <span className="eyebrow">Personal suitability</span>
                     <strong>{suitability.score}% match</strong>
                   </div>
-                  <Link className="text-link" to="/my-staybnb?tab=preferences">
+                  <Link className="text-link" to="/properties?preferences=1">
                     Edit preferences
                   </Link>
                 </div>
@@ -418,7 +418,7 @@ function DetailPage({ user }) {
                     location, and needs.
                   </p>
                 </div>
-                <Link className="btn btn-accent btn-sm" to="/my-staybnb?tab=preferences">
+                <Link className="btn btn-accent btn-sm" to="/properties?preferences=1">
                   Set preferences
                 </Link>
               </section>

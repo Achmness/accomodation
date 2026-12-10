@@ -12,6 +12,7 @@ import RoomComparisonModal from "../components/comparison/RoomComparisonModal.js
 import { formatPrice } from "../utils/app.js";
 import { recordRecentlyViewed } from "../utils/stays.js";
 import SuitabilityBadge from "../components/property/SuitabilityBadge.jsx";
+import PreferencePanel from "../components/property/PreferencePanel.jsx";
 import useComparison from "../hooks/useComparison.js";
 
 function BrowsePage({ user }) {
@@ -27,11 +28,13 @@ function BrowsePage({ user }) {
   const [comparisonNotice, setComparisonNotice] = useState("");
   const [comparedProperties, setComparedProperties] = useState([]);
   const [comparisonModalOpen, setComparisonModalOpen] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(() => params.get("preferences") === "1");
+  const [preferenceVersion, setPreferenceVersion] = useState(0);
   const openingRequest = useRef(0);
   const query = params.toString();
   const { data, error, loading } = useLoad(
     () => api(`/api/properties/${query ? `?${query}` : ""}`),
-    [query],
+    [query, preferenceVersion],
   );
   const openProperty = async (property, tab = "Photos") => {
     const requestId = ++openingRequest.current;
@@ -115,7 +118,27 @@ function BrowsePage({ user }) {
           {loading ? (
             <p className="empty browse-empty">Finding properties…</p>
           ) : (
-            <div className="browse-results">
+            <>
+              {user?.role === "seeker" && (
+                <section className={`browse-preferences${preferencesOpen ? " is-open" : ""}`}>
+                  <button
+                    type="button"
+                    className="browse-preferences-toggle"
+                    aria-expanded={preferencesOpen}
+                    onClick={() => setPreferencesOpen((open) => !open)}
+                  >
+                    <span>
+                      <span className="eyebrow">Personal matching</span>
+                      <strong>My Preferences</strong>
+                    </span>
+                    <span aria-hidden="true">{preferencesOpen ? "−" : "+"}</span>
+                  </button>
+                  {preferencesOpen && (
+                    <PreferencePanel onChanged={() => setPreferenceVersion((version) => version + 1)} />
+                  )}
+                </section>
+              )}
+              <div className="browse-results">
               {comparisonNotice && (
                 <p className="compare-limit-notice" role="status">
                   {comparisonNotice}
@@ -348,7 +371,8 @@ function BrowsePage({ user }) {
                   onMarkerClick={(property) => setMapPreviewId(property.id)}
                 />
               </aside>
-            </div>
+              </div>
+            </>
           )}
         </div>
       </section>

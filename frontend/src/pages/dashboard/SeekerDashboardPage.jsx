@@ -1,6 +1,6 @@
 import "./SeekerDashboardPage.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../services/api.js";
 import Notice from "../../components/common/Notice.jsx";
 import FileUpload from "../../components/common/FileUpload.jsx";
@@ -308,9 +308,13 @@ const PREFERENCE_WEIGHTS = [
 
 function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { units: comparedUnits } = useComparison();
   const requestedTab = searchParams.get("tab") || "overview";
   const tab = SEEKER_TABS.some((item) => item.id === requestedTab) ? requestedTab : "overview";
+  useEffect(() => {
+    if (requestedTab === "preferences") navigate("/properties", { replace: true });
+  }, [navigate, requestedTab]);
   const [data, setData] = useState(null);
   const [properties, setProperties] = useState([]);
   const [favorites, setFavorites] = useState([]);
