@@ -188,7 +188,7 @@ function Header({ user, onLogout }) {
   const menuGroups = isSeeker
     ? [
         { title: "Account", items: seekerMenuItems.slice(0, 4) },
-        { title: "Stays", items: seekerMenuItems.slice(4) }
+        { title: "Stays", items: seekerMenuItems.slice(4, 7) }
       ]
     : dashboardItems.length
       ? [{ title: dashboardTitles[user.role], items: dashboardItems }]
