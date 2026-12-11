@@ -445,6 +445,24 @@
 .room-offer-info { display: grid; gap: 0.3rem; }
 .room-offer-info small,
 .room-offer-info p { margin: 0; color: var(--color-text-muted); font-size: 0.78rem; }
+
+.room-inclusion-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.1rem;
+}
+
+.room-inclusion-chips span {
+  padding: 0.22rem 0.55rem;
+  border: 1px solid rgba(176, 104, 59, 0.35);
+  border-radius: 999px;
+  background: rgba(176, 104, 59, 0.08);
+  color: var(--night);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
 .room-monthly-price { color: var(--color-accent); font-size: 0.84rem; }
 
 .room-status {

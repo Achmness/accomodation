@@ -226,10 +226,41 @@ class Room(models.Model):
         ("bunk", "Bunk bedspace"),
         ("studio", "Studio"),
     ]
+    FLOOR_CHOICES = [
+        ("", "Not specified"),
+        ("ground", "Ground floor"),
+        ("2nd", "2nd floor"),
+        ("3rd", "3rd floor"),
+        ("4th_plus", "4th floor+"),
+    ]
+    CR_TYPE_CHOICES = [
+        ("", "Not specified"),
+        ("private", "Private CR"),
+        ("shared", "Shared CR"),
+        ("common_outside", "Common / Outside CR"),
+    ]
+    GENDER_POLICY_CHOICES = [
+        ("", "Any / Co-ed"),
+        ("female", "Female only"),
+        ("male", "Male only"),
+    ]
+    INCLUSION_OPTIONS = (
+        "Bedframe",
+        "Mattress",
+        "Cabinet / Wardrobe",
+        "Study desk & chair",
+        "Electric fan",
+        "Aircon",
+        "Sub-metered electricity",
+    )
 
     accommodation = models.ForeignKey(Accommodation, on_delete=models.CASCADE, related_name="rooms", db_index=False)
     label = models.CharField(max_length=40)
     room_type = models.CharField(max_length=20, choices=ROOM_TYPE_CHOICES, blank=True, default="")
+    floor = models.CharField(max_length=20, choices=FLOOR_CHOICES, blank=True, default="")
+    cr_type = models.CharField(max_length=20, choices=CR_TYPE_CHOICES, blank=True, default="")
+    gender_policy = models.CharField(max_length=20, choices=GENDER_POLICY_CHOICES, blank=True, default="")
+    inclusions = models.JSONField(default=list, blank=True)
     description = models.CharField(max_length=1000, blank=True, default="")
     price = models.PositiveIntegerField(default=0)
     max_occupants = models.PositiveSmallIntegerField(default=1)

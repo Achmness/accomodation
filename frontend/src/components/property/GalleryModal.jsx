@@ -7,6 +7,7 @@ import {
   isFavorite,
   setFavorite,
 } from "../../utils/stays.js";
+import { floorLabel, crTypeLabel, genderPolicyLabel } from "../../utils/rooms.js";
 import CompareToggle from "../comparison/CompareToggle.jsx";
 
 const categoryLabels = {
@@ -930,6 +931,11 @@ export default function GalleryModal({
                               ? "Reserved"
                               : "Occupied";
                       const slots = formatRoomSlots(room);
+                      const roomMeta = [
+                        floorLabel(room.floor),
+                        crTypeLabel(room.cr_type),
+                        genderPolicyLabel(room.gender_policy),
+                      ].filter(Boolean);
                       return (
                         <article
                           className={`price-room-card${isAvailable ? "" : " is-unavailable"}`}
@@ -962,6 +968,16 @@ export default function GalleryModal({
                                 </span>
                               )}
                             </div>
+                            {roomMeta.length > 0 && (
+                              <small>{roomMeta.join(" · ")}</small>
+                            )}
+                            {(room.inclusions || []).length > 0 && (
+                              <div className="price-room-inclusions">
+                                {room.inclusions.map((item) => (
+                                  <span key={item}>{item}</span>
+                                ))}
+                              </div>
+                            )}
                             {property.type === "Dormitory" && (
                               <small>
                                 {room.occupied_slots} / {room.max_occupants}{" "}

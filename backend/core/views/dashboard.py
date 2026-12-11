@@ -415,13 +415,18 @@ def manage_rooms(request, aid):
     body = request_data(request)
     if body is None:
         return error("Invalid JSON request.")
+    def room_field_error(field, message):
+        return JsonResponse(
+            {"error": "Please correct the highlighted fields.", "fields": {field: message}},
+            status=400,
+        )
     # POST creates a room unless a room_id is supplied, in which case the
     # documented POST/PATCH contract treats it as an update.
     if request.method == "POST" and not body.get("room_id"):
-        label = str(body.get("label", "")).strip()[:40]
+        label = room_body_label(body)
         if not label:
             return JsonResponse({"error": "Please complete all required fields.", "fields": {"label": "Enter a room or unit name."}}, status=400)
-        raw_price = body.get("price", "")
+        raw_price = body.get("price", body.get("monthly_price", ""))
         price_text = str(raw_price).strip()
         if price_text:
             try:
@@ -437,9 +442,21 @@ def manage_rooms(request, aid):
         status = body.get("status", "available")
         if status not in dict(Room.STATUS_CHOICES):
             return error("Choose a valid room status.")
-        room_type = str(body.get("room_type", "")).strip()
+        room_type = room_choice_key(body.get("room_type", ""), Room.ROOM_TYPE_CHOICES)
         if room_type and room_type not in dict(Room.ROOM_TYPE_CHOICES):
-            return error("Choose a valid room type.")
+            return room_field_error("room_type", "Choose a valid room type.")
+        floor = room_choice_key(body.get("floor", ""), Room.FLOOR_CHOICES)
+        if floor and floor not in dict(Room.FLOOR_CHOICES):
+            return room_field_error("floor", "Choose a valid floor / level.")
+        cr_type = room_choice_key(body.get("cr_type", ""), Room.CR_TYPE_CHOICES)
+        if cr_type and cr_type not in dict(Room.CR_TYPE_CHOICES):
+            return room_field_error("cr_type", "Choose a valid comfort room setup.")
+        gender_policy = room_choice_key(
+            body.get("gender_policy", ""), Room.GENDER_POLICY_CHOICES
+        )
+        if gender_policy and gender_policy not in dict(Room.GENDER_POLICY_CHOICES):
+            return room_field_error("gender_policy", "Choose a valid gender preference.")
+        inclusions = parse_room_inclusions(body.get("inclusions", []))
         if accommodation.type == "House":
             return error("House listings do not have bookable rooms.")
         fields = {}
@@ -452,23 +469,25 @@ def manage_rooms(request, aid):
         if not 1 <= max_occupants <= 30:
             fields["max_occupants"] = "Maximum occupants must be a whole number between 1 and 30."
         try:
-            bedrooms = int(str(body.get("bedrooms", 0)).strip())
+            bedrooms = int(str(body.get("bedrooms", 0)).strip() or 0)
         except (TypeError, ValueError):
-            fields["bedrooms"] = "Bedrooms must be a whole number from 1 to 100."
-            bedrooms = 1
-        if not 1 <= bedrooms <= 100:
-            fields["bedrooms"] = "Bedrooms must be a whole number from 1 to 100."
+            fields["bedrooms"] = "Bedrooms must be a whole number from 0 to 100."
+            bedrooms = 0
+        if not 0 <= bedrooms <= 100:
+            fields["bedrooms"] = "Bedrooms must be a whole number from 0 to 100."
         try:
-            bathrooms = int(str(body.get("bathrooms", 0)).strip())
+            bathrooms = int(str(body.get("bathrooms", 0)).strip() or 0)
         except (TypeError, ValueError):
-            fields["bathrooms"] = "Bathrooms must be a whole number from 1 to 100."
-            bathrooms = 1
-        if not 1 <= bathrooms <= 100:
-            fields["bathrooms"] = "Bathrooms must be a whole number from 1 to 100."
+            fields["bathrooms"] = "Bathrooms must be a whole number from 0 to 100."
+            bathrooms = 0
+        if not 0 <= bathrooms <= 100:
+            fields["bathrooms"] = "Bathrooms must be a whole number from 0 to 100."
         if fields:
             return JsonResponse({"error": "Please correct the highlighted fields.", "fields": fields}, status=400)
         room = Room.objects.create(accommodation=accommodation, label=label,
-            room_type=room_type, description=str(body.get("description", "")).strip()[:1000],
+            room_type=room_type, floor=floor, cr_type=cr_type,
+            gender_policy=gender_policy, inclusions=inclusions,
+            description=str(body.get("description", "")).strip()[:1000],
             price=price, max_occupants=max_occupants, bedrooms=bedrooms, bathrooms=bathrooms,
             status=status)
         if price > 0:
@@ -489,18 +508,30 @@ def manage_rooms(request, aid):
             room.delete()
         return JsonResponse({"ok": True})
     updates = {}
-    if "label" in body:
-        label = str(body.get("label", "")).strip()[:40]
+    if any(key in body for key in ("label", "name", "room_number", "room_name")):
+        label = room_body_label(body)
         if not label:
             return error("Give the room a label.")
         updates["label"] = label
     if "description" in body:
         updates["description"] = str(body["description"]).strip()[:1000]
     if "room_type" in body:
-        room_type = str(body["room_type"]).strip()
+        room_type = room_choice_key(body["room_type"], Room.ROOM_TYPE_CHOICES)
         if room_type and room_type not in dict(Room.ROOM_TYPE_CHOICES):
-            return error("Choose a valid room type.")
+            return room_field_error("room_type", "Choose a valid room type.")
         updates["room_type"] = room_type
+    for field, choices, message in (
+        ("floor", Room.FLOOR_CHOICES, "Choose a valid floor / level."),
+        ("cr_type", Room.CR_TYPE_CHOICES, "Choose a valid comfort room setup."),
+        ("gender_policy", Room.GENDER_POLICY_CHOICES, "Choose a valid gender preference."),
+    ):
+        if field in body:
+            value = room_choice_key(body[field], choices)
+            if value and value not in dict(choices):
+                return room_field_error(field, message)
+            updates[field] = value
+    if "inclusions" in body:
+        updates["inclusions"] = parse_room_inclusions(body["inclusions"])
     for key, minimum, maximum in (("max_occupants", 1, 30), ("bedrooms", 0, 100), ("bathrooms", 0, 100)):
         if key in body:
             try:
@@ -510,11 +541,17 @@ def manage_rooms(request, aid):
             if not minimum <= value <= maximum:
                 return error(f"{key.replace('_', ' ').title()} must be between {minimum} and {maximum}.")
             updates[key] = value
-    if "price" in body:
+    if "price" in body or "monthly_price" in body:
         try:
-            updates["price"] = max(0, int(body["price"]))
+            raw_price = body.get("price")
+            if raw_price in (None, ""):
+                raw_price = body.get("monthly_price")
+            value = int(raw_price)
         except (TypeError, ValueError):
-            return error("Price must be a whole number.")
+            return room_field_error("price", "Price must be a whole number greater than zero.")
+        if value <= 0:
+            return room_field_error("price", "Price must be greater than zero.")
+        updates["price"] = value
     if "status" in body:
         if body["status"] not in dict(Room.STATUS_CHOICES):
             return error("Choose a valid room status.")

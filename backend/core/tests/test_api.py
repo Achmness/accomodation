@@ -610,6 +610,37 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(invalid.status_code, 400)
         self.assertIn("room type", invalid.json()["error"].lower())
 
+    def test_room_structured_fields_accept_labels_and_inclusions(self):
+        self.client.force_login(self.owner)
+        endpoint = f"/api/dashboard/accommodations/{self.accommodation.id}/rooms/"
+        created = self.post_json(
+            endpoint,
+            {
+                "room_number": "Front room",
+                "monthly_price": 5200,
+                "max_occupants": 2,
+                "floor": "2nd floor",
+                "cr_type": "Private CR",
+                "gender_policy": "Female only",
+                "inclusions": ["Bedframe", "Aircon"],
+            },
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        room = Room.objects.get(accommodation=self.accommodation, label="Front room")
+        self.assertEqual(room.floor, "2nd")
+        self.assertEqual(room.cr_type, "private")
+        self.assertEqual(room.gender_policy, "female")
+        self.assertEqual(room.inclusions, ["Bedframe", "Aircon"])
+
+        updated = self.post_json(
+            endpoint,
+            {"room_id": room.id, "floor": "4th floor+", "inclusions": "[\"Mattress\"]"},
+        )
+        self.assertEqual(updated.status_code, 200, updated.content)
+        room.refresh_from_db()
+        self.assertEqual(room.floor, "4th_plus")
+        self.assertEqual(room.inclusions, ["Mattress"])
+
     def test_manage_staff_assigns_initial_permissions_and_rejects_missing_or_duplicate_accounts(self):
         new_staff = User.objects.create_user(
             "newstaff@example.test", "New Staff", "password-123", role="staff"

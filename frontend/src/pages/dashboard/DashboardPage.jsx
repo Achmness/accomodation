@@ -317,7 +317,7 @@ function DashboardPage({ user, onLogout }) {
       "Checkout confirmed and the space was released.",
     );
 
-  const updateRoom = (aid, roomId, updates) =>
+  const updateRoom = (aid, roomId, updates, onError) =>
     run(
       () =>
         api(`/api/dashboard/accommodations/${aid}/rooms/`, {
@@ -325,6 +325,7 @@ function DashboardPage({ user, onLogout }) {
           body: { room_id: roomId, ...updates },
         }),
       "Room updated.",
+      onError,
     );
 
   const addRoom = (aid, values, onError) =>

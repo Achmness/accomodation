@@ -308,6 +308,54 @@ def preference_options():
     }
 
 
+def parse_room_inclusions(raw):
+    """Normalise room inclusion labels from JSON or a comma-separated string."""
+    if isinstance(raw, str):
+        value = raw.strip()
+        if value.startswith("["):
+            try:
+                decoded = json.loads(value)
+            except (TypeError, ValueError):
+                decoded = None
+            parts = decoded if isinstance(decoded, list) else value.split(",")
+        else:
+            parts = value.split(",")
+    elif isinstance(raw, (list, tuple)):
+        parts = raw
+    else:
+        return []
+    values = []
+    for item in parts:
+        label = str(item or "").strip()
+        if label in Room.INCLUSION_OPTIONS and label not in values:
+            values.append(label)
+    return values
+
+
+def _compact_choice(value):
+    return re.sub(r"[\s\-_/]+", "", str(value or "").casefold())
+
+
+def room_choice_key(raw, choices):
+    """Accept either the stored choice key or its display label."""
+    value = str(raw or "").strip()
+    if not value:
+        return ""
+    compact = _compact_choice(value)
+    for key, label in choices:
+        if compact in (_compact_choice(key), _compact_choice(label)):
+            return key
+    return value
+
+
+def room_body_label(body):
+    for key in ("label", "name", "room_number", "room_name"):
+        value = str(body.get(key, "") or "").strip()
+        if value:
+            return value[:40]
+    return ""
+
+
 def room_data(room, occupied_slots=None):
     if occupied_slots is None:
         occupied_slots = room_occupancy(room)
@@ -325,6 +373,9 @@ def room_data(room, occupied_slots=None):
     elif status == "occupied" and occupied_slots == 0:
         slots_remaining = 0
     return {"id": room.id, "label": room.label, "room_type": room.room_type,
+            "floor": room.floor, "cr_type": room.cr_type,
+            "gender_policy": room.gender_policy,
+            "inclusions": list(room.inclusions or []),
             "description": room.description,
             "price": room.price, "max_occupants": room.max_occupants,
             "bedrooms": room.bedrooms, "bathrooms": room.bathrooms,

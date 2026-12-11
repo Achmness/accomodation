@@ -8,7 +8,7 @@ import PropertyPreviewCard from "../components/maps/PropertyPreviewCard.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 import { formatPrice } from "../utils/app.js";
 import { PROPERTY_BACK_ORIGINS } from "../utils/propertyNavigation.js";
-import { roomTypeLabel } from "../utils/rooms.js";
+import { roomTypeLabel, floorLabel, crTypeLabel, genderPolicyLabel } from "../utils/rooms.js";
 import "./PropertyDetailsPage.css";
 import GalleryModal from "../components/property/GalleryModal.jsx";
 import RoomComparisonModal from "../components/comparison/RoomComparisonModal.jsx";
@@ -119,6 +119,9 @@ function DetailPage({ user }) {
     const slots = Number(room?.slots_remaining ?? room?.max_occupants ?? 0);
     return `${occupied} / ${capacity} occupants · ${slots} ${slots === 1 ? "slot" : "slots"} remaining`;
   };
+  const roomPolicyMeta = (room) =>
+    [floorLabel(room?.floor), crTypeLabel(room?.cr_type), genderPolicyLabel(room?.gender_policy)]
+      .filter(Boolean);
   const roomStatusLabel = (room) => {
     if (room?.status === "maintenance") return "Under Maintenance";
     if (room?.status === "available") return "Available";
@@ -535,6 +538,16 @@ function DetailPage({ user }) {
                       {selectedRoomData.room_type && (
                         <small>{roomTypeLabel(selectedRoomData.room_type)}</small>
                       )}
+                      {roomPolicyMeta(selectedRoomData).length > 0 && (
+                        <small>{roomPolicyMeta(selectedRoomData).join(" · ")}</small>
+                      )}
+                      {(selectedRoomData.inclusions || []).length > 0 && (
+                        <div className="room-inclusion-chips">
+                          {selectedRoomData.inclusions.map((item) => (
+                            <span key={item}>{item}</span>
+                          ))}
+                        </div>
+                      )}
                       {selectedRoomData.description ? (
                         <p>{selectedRoomData.description}</p>
                       ) : (
@@ -582,6 +595,16 @@ function DetailPage({ user }) {
                           </small>
                           {room.room_type && (
                             <small>{roomTypeLabel(room.room_type)}</small>
+                          )}
+                          {roomPolicyMeta(room).length > 0 && (
+                            <small>{roomPolicyMeta(room).join(" · ")}</small>
+                          )}
+                          {(room.inclusions || []).length > 0 && (
+                            <div className="room-inclusion-chips">
+                              {room.inclusions.map((item) => (
+                                <span key={item}>{item}</span>
+                              ))}
+                            </div>
                           )}
                           {room.description && <p>{room.description}</p>}
                           {property.type === "Apartment" && (

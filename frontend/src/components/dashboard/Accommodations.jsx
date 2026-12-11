@@ -12,7 +12,7 @@ import {
   MAX_IMAGE_SIZE_MB,
   oversizedImages,
 } from "../../utils/images.js";
-import { ROOM_TYPE_OPTIONS, roomTypeLabel } from "../../utils/rooms.js";
+import { ROOM_TYPE_OPTIONS, roomTypeLabel, FLOOR_OPTIONS, CR_TYPE_OPTIONS, GENDER_POLICY_OPTIONS, ROOM_INCLUSION_OPTIONS, floorLabel, crTypeLabel, genderPolicyLabel } from "../../utils/rooms.js";
 
 const money = (value) => `₱${Number(value || 0).toLocaleString()}`;
 const listingStatusFor = (property) => property.listing_status || {
@@ -38,6 +38,26 @@ const ROOM_STATUSES = [
   ["maintenance", "Maintenance"],
 ];
 
+const roomFieldLabel = (key) =>
+  ({
+    label: "Room name",
+    name: "Room name",
+    room_number: "Room number",
+    room_name: "Room name",
+    max_occupants: "Maximum occupants",
+    price: "Monthly price",
+    monthly_price: "Monthly price",
+    room_type: "Room type",
+    floor: "Floor / Level",
+    cr_type: "Comfort Room / CR",
+    gender_policy: "Gender preference",
+    inclusions: "Room inclusions",
+    bedrooms: "Bedrooms",
+    bathrooms: "Bathrooms",
+    description: "Description",
+    status: "Status",
+  })[key] || String(key || "").replaceAll("_", " ");
+
 function validateAddRoomValues(values, propertyType) {
   const errors = {};
   const label = String(values.label || "").trim();
@@ -60,7 +80,7 @@ function validateAddRoomValues(values, propertyType) {
   if (propertyType === "Apartment") {
     for (const field of ["bedrooms", "bathrooms"]) {
       const value = Number(String(values[field] || "").trim());
-      if (!Number.isInteger(value) || value < 1 || value > 100) {
+      if (!Number.isInteger(value) || value < 0 || value > 100) {
         errors[field] = `${field[0].toUpperCase()}${field.slice(1)} must be a whole number from 0 to 100.`;
       }
     }
@@ -114,6 +134,10 @@ function PropertyManager({
     property.type === "Dormitory" ? "4" : "1",
   );
   const [addRoomErrors, setAddRoomErrors] = useState({});
+  const [addRoomMessage, setAddRoomMessage] = useState("");
+  const [addRoomInclusions, setAddRoomInclusions] = useState([]);
+  const [roomEditErrors, setRoomEditErrors] = useState({});
+  const [roomEditMessage, setRoomEditMessage] = useState("");
   const propertyUploadsRef = useRef([]);
   const propertyFileInputRef = useRef(null);
   const managerScrollRef = useRef(null);
@@ -173,6 +197,8 @@ function PropertyManager({
     setCategoryFilter("all");
     setAddRoomCapacity(property.type === "Dormitory" ? "4" : "1");
     setAddRoomErrors({});
+    setAddRoomMessage("");
+    setAddRoomInclusions([]);
   }, [property.id, property.type]);
 
   useEffect(() => {
@@ -245,8 +271,37 @@ function PropertyManager({
     setPropertyUploadOpen(false);
   };
 
+  const toggleAddRoomInclusion = (label) =>
+    setAddRoomInclusions((old) =>
+      old.includes(label) ? old.filter((item) => item !== label) : [...old, label],
+    );
+
+  const toggleEditInclusion = (label) =>
+    setRoomEdit((old) => {
+      const list = old.inclusions || [];
+      return {
+        ...old,
+        inclusions: list.includes(label)
+          ? list.filter((item) => item !== label)
+          : [...list, label],
+      };
+    });
+
   const saveRoom = async (event) => {
     event.preventDefault();
+    setRoomEditErrors({});
+    setRoomEditMessage("");
+    const handleRoomEditError = (message, data) => {
+      const fields = data?.fields || {};
+      setRoomEditErrors(fields);
+      setRoomEditMessage(message || "Please correct the highlighted fields.");
+      const firstField = Object.keys(fields)[0];
+      if (firstField) {
+        const input = event.currentTarget.querySelector(`[name="${firstField}"]`);
+        input?.focus();
+        input?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    };
     const ok = await onUpdateRoom(property.id, roomEdit.id, {
       label: roomEdit.label,
       description: roomEdit.description,
@@ -255,25 +310,37 @@ function PropertyManager({
       bedrooms: roomEdit.bedrooms,
       bathrooms: roomEdit.bathrooms,
       room_type: roomEdit.room_type || "",
-    });
-    if (ok) setRoomEdit(null);
+      floor: roomEdit.floor || "",
+      cr_type: roomEdit.cr_type || "",
+      gender_policy: roomEdit.gender_policy || "",
+      inclusions: roomEdit.inclusions || [],
+    }, handleRoomEditError);
+    if (ok) {
+      setRoomEditErrors({});
+      setRoomEditMessage("");
+      setRoomEdit(null);
+    }
   };
 
   const submitRoom = async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
     const values = Object.fromEntries(new FormData(form).entries());
+    values.inclusions = addRoomInclusions;
+    setAddRoomMessage("");
     const clientErrors = validateAddRoomValues(values, property.type);
     setAddRoomErrors(clientErrors);
     if (Object.keys(clientErrors).length) {
+      setAddRoomMessage("Please correct the highlighted fields.");
       const firstInvalid = form.querySelector(`[name="${Object.keys(clientErrors)[0]}"]`);
       firstInvalid?.focus();
       firstInvalid?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    const handleAddRoomError = (_message, data) => {
+    const handleAddRoomError = (message, data) => {
       const fields = data?.fields || {};
       setAddRoomErrors(fields);
+      setAddRoomMessage(message || "Please correct the highlighted fields.");
       const firstInvalid = form.querySelector(`[name="${Object.keys(fields)[0] || "label"}"]`);
       firstInvalid?.focus();
       firstInvalid?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -283,6 +350,8 @@ function PropertyManager({
       form.reset();
       setAddRoomCapacity(property.type === "Dormitory" ? "4" : "1");
       setAddRoomErrors({});
+      setAddRoomMessage("");
+      setAddRoomInclusions([]);
     }
   };
 
@@ -386,6 +455,7 @@ function PropertyManager({
                       <label>
                         {property.type === "Apartment" ? "Unit name/number" : "Room label"}
                         <input
+                          name="label"
                           value={roomEdit.label}
                           onChange={(event) =>
                             setRoomEdit((old) => ({ ...old, label: event.target.value }))
@@ -397,6 +467,7 @@ function PropertyManager({
                       <label>
                         {property.type === "Apartment" ? "Unit type / setup" : "Room type / setup"}
                         <select
+                          name="room_type"
                           value={roomEdit.room_type || ""}
                           onChange={(event) =>
                             setRoomEdit((old) => ({ ...old, room_type: event.target.value }))
@@ -408,9 +479,70 @@ function PropertyManager({
                           ))}
                         </select>
                       </label>
+                      <label>
+                        Floor / Level
+                        <select
+                          name="floor"
+                          value={roomEdit.floor || ""}
+                          onChange={(event) =>
+                            setRoomEdit((old) => ({ ...old, floor: event.target.value }))
+                          }
+                        >
+                          {FLOOR_OPTIONS.map(([value, label]) => (
+                            <option key={value || "none"} value={value}>{label}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Comfort Room / CR
+                        <select
+                          name="cr_type"
+                          value={roomEdit.cr_type || ""}
+                          onChange={(event) =>
+                            setRoomEdit((old) => ({ ...old, cr_type: event.target.value }))
+                          }
+                        >
+                          {CR_TYPE_OPTIONS.map(([value, label]) => (
+                            <option key={value || "none"} value={value}>{label}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Gender Preference
+                        <select
+                          name="gender_policy"
+                          value={roomEdit.gender_policy || ""}
+                          onChange={(event) =>
+                            setRoomEdit((old) => ({ ...old, gender_policy: event.target.value }))
+                          }
+                        >
+                          {GENDER_POLICY_OPTIONS.map(([value, label]) => (
+                            <option key={value || "none"} value={value}>{label}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="acc-room-edit-wide">
+                        <span className="field-label">Room inclusions</span>
+                        <div className="acc-room-pills" role="group" aria-label="Room inclusions">
+                          {ROOM_INCLUSION_OPTIONS.map((label) => {
+                            const active = (roomEdit.inclusions || []).includes(label);
+                            return (
+                              <label key={label} className={`acc-room-pill${active ? " is-on" : ""}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={active}
+                                  onChange={() => toggleEditInclusion(label)}
+                                />
+                                <span>{label}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
                       <label className="acc-room-edit-wide">
-                        Description
+                        Description (optional)
                         <textarea
+                          name="description"
                           value={roomEdit.description || ""}
                           onChange={(event) =>
                             setRoomEdit((old) => ({ ...old, description: event.target.value }))
@@ -421,6 +553,7 @@ function PropertyManager({
                       <label>
                         Maximum occupants
                         <input
+                          name="max_occupants"
                           type="number"
                           min="1"
                           max="30"
@@ -433,6 +566,7 @@ function PropertyManager({
                       <label>
                         {priceLabel}
                         <input
+                          name="price"
                           type="number"
                           min="0"
                           value={roomEdit.price}
@@ -446,6 +580,7 @@ function PropertyManager({
                           <label>
                             Bedrooms
                             <input
+                              name="bedrooms"
                               type="number"
                               min="0"
                               value={roomEdit.bedrooms ?? 0}
@@ -457,6 +592,7 @@ function PropertyManager({
                           <label>
                             Bathrooms
                             <input
+                              name="bathrooms"
                               type="number"
                               min="0"
                               value={roomEdit.bathrooms ?? 0}
@@ -468,6 +604,14 @@ function PropertyManager({
                         </>
                       )}
                       <div className="acc-room-edit-actions">
+                        {(roomEditMessage || Object.keys(roomEditErrors).length > 0) && (
+                          <div className="acc-room-error-summary acc-room-edit-error" role="alert">
+                            <strong>{roomEditMessage || "Please correct the highlighted fields."}</strong>
+                            {Object.entries(roomEditErrors).map(([field, message]) => (
+                              <div key={field}><b>{roomFieldLabel(field)}:</b> {String(message)}</div>
+                            ))}
+                          </div>
+                        )}
                         <button className="btn btn-sand btn-sm" disabled={busy}>
                           Save
                         </button>
@@ -492,6 +636,20 @@ function PropertyManager({
                         </small>
                         {room.room_type && (
                           <small>Setup: {roomTypeLabel(room.room_type)}</small>
+                        )}
+                        {(room.floor || room.cr_type || room.gender_policy) && (
+                          <small>
+                            {[
+                              floorLabel(room.floor),
+                              crTypeLabel(room.cr_type),
+                              genderPolicyLabel(room.gender_policy),
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </small>
+                        )}
+                        {room.inclusions?.length > 0 && (
+                          <small>Inclusions: {room.inclusions.join(" · ")}</small>
                         )}
                         {room.description && <small>{room.description}</small>}
                       </div>
@@ -522,18 +680,24 @@ function PropertyManager({
                             <button
                               type="button"
                               className="btn btn-line btn-sm"
-                              onClick={() =>
+                              onClick={() => {
+                                setRoomEditErrors({});
+                                setRoomEditMessage("");
                                 setRoomEdit({
                                   id: room.id,
                                   label: room.label,
                                   room_type: room.room_type || "",
+                                  floor: room.floor || "",
+                                  cr_type: room.cr_type || "",
+                                  gender_policy: room.gender_policy || "",
+                                  inclusions: [...(room.inclusions || [])],
                                   description: room.description || "",
                                   price: room.price,
                                   max_occupants: room.max_occupants || 1,
                                   bedrooms: room.bedrooms || 0,
                                   bathrooms: room.bathrooms || 0,
-                                })
-                              }
+                                });
+                              }}
                             >
                               Edit
                             </button>
@@ -632,20 +796,62 @@ function PropertyManager({
                 </select>
                 <small>Optional. Shown on the room card seekers see.</small>
               </label>
+              <label>
+                Floor / Level
+                <select name="floor" defaultValue="">
+                  {FLOOR_OPTIONS.map(([value, label]) => (
+                    <option key={value || "none"} value={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Comfort Room / CR
+                <select name="cr_type" defaultValue="">
+                  {CR_TYPE_OPTIONS.map(([value, label]) => (
+                    <option key={value || "none"} value={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Gender Preference
+                <select name="gender_policy" defaultValue="">
+                  {GENDER_POLICY_OPTIONS.map(([value, label]) => (
+                    <option key={value || "none"} value={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
               {property.type === "Apartment" && (
                 <>
                   <label>
                     Bedrooms
-                    <input name="bedrooms" type="number" min="1" max="100" step="1" defaultValue="0" aria-invalid={Boolean(addRoomErrors.bedrooms)} />
+                    <input name="bedrooms" type="number" min="1" max="100" step="1" defaultValue="1" aria-invalid={Boolean(addRoomErrors.bedrooms)} />
                     {addRoomErrors.bedrooms && <small className="acc-field-error" role="alert">{addRoomErrors.bedrooms}</small>}
                   </label>
                   <label>
                     Bathrooms
-                    <input name="bathrooms" type="number" min="1" max="100" step="1" defaultValue="0" aria-invalid={Boolean(addRoomErrors.bathrooms)} />
+                    <input name="bathrooms" type="number" min="1" max="100" step="1" defaultValue="1" aria-invalid={Boolean(addRoomErrors.bathrooms)} />
                     {addRoomErrors.bathrooms && <small className="acc-field-error" role="alert">{addRoomErrors.bathrooms}</small>}
                   </label>
                 </>
               )}
+              <div className="wide-field">
+                <span className="field-label">Room inclusions</span>
+                <div className="acc-room-pills" role="group" aria-label="Room inclusions">
+                  {ROOM_INCLUSION_OPTIONS.map((label) => {
+                    const active = addRoomInclusions.includes(label);
+                    return (
+                      <label key={label} className={`acc-room-pill${active ? " is-on" : ""}`}>
+                        <input
+                          type="checkbox"
+                          checked={active}
+                          onChange={() => toggleAddRoomInclusion(label)}
+                        />
+                        <span>{label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
               <label className="wide-field">
                 Description (optional)
                 <textarea
@@ -655,6 +861,20 @@ function PropertyManager({
                   placeholder="Describe this specific room (e.g., 2nd floor, includes bedframe & cabinet, private CR, sub-metered electricity)..."
                 />
               </label>
+              {(addRoomMessage || Object.keys(addRoomErrors).length > 0) && (
+                <div className="acc-room-error-summary wide-field" role="alert">
+                  <strong>{addRoomMessage || "Please correct the highlighted fields."}</strong>
+                  {Object.keys(addRoomErrors).length > 0 && (
+                    <ul>
+                      {Object.entries(addRoomErrors).map(([field, message]) => (
+                        <li key={field}>
+                          <b>{roomFieldLabel(field)}:</b> {String(message)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               <button className="btn btn-accent" disabled={busy}>
                 {property.type === "Apartment" ? "Add unit" : "Add room"}
               </button>
