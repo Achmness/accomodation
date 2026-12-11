@@ -74,6 +74,12 @@
   flex-wrap:wrap;
   gap:.5rem;
   min-width:0;
+  margin-left:auto;
+}
+
+.gallery-header > .gallery-close {
+  flex:0 0 auto;
+  order:3;
 }
 
 .gallery-header-rate {
@@ -998,6 +1004,10 @@
     align-items:start;
     padding:.65rem .75rem;
   }
+  .gallery-header > .gallery-close {
+    grid-column:2;
+    grid-row:1;
+  }
   .gallery-header h2 {
     font-size:1.1rem;
   }
@@ -1008,6 +1018,7 @@
     gap:.3rem;
     width:100%;
     padding-top:.15rem;
+    margin-left:0;
   }
   .gallery-header-rate {
     display:none;

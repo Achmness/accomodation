@@ -203,8 +203,8 @@ function PropertyEditor({
       <div className="section-heading">
         <h2>{property ? "Edit property" : "Add a property"}</h2>
         {onCancel && (
-          <button type="button" className="text-link" onClick={onCancel}>
-            Close
+          <button type="button" className="property-editor-close" onClick={onCancel} aria-label="Close" title="Close">
+            ×
           </button>
         )}
       </div>

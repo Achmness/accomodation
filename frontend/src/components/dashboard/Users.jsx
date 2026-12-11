@@ -687,10 +687,12 @@ function Users({ users, onChange, onReviewOwnerApplication, currentUser, createO
               <div className="dash-modal-actions">
                 <button
                   type="button"
-                  className="btn btn-line"
+                  className="dash-modal-close"
                   onClick={() => setDetail(null)}
+                  aria-label="Close"
+                  title="Close"
                 >
-                  Close
+                  ×
                 </button>
               </div>
             </div>

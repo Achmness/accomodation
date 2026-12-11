@@ -1206,8 +1206,8 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                 <div><dt>Payment availability</dt><dd>{unavailableMessage(detailBooking)}</dd></div>
               </dl>
               <div className="dash-modal-actions">
-                <button type="button" className="btn btn-line btn-sm" onClick={() => setDetailBooking(null)}>
-                  Close
+                <button type="button" className="dash-modal-close" onClick={() => setDetailBooking(null)} aria-label="Close" title="Close">
+                  ×
                 </button>
               </div>
             </div>

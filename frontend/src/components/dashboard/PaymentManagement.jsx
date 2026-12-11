@@ -606,10 +606,12 @@ function PaymentManagement({ data, onRefresh, onConfirm, busy, readOnly = false 
                 )}
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
+                  className="dash-modal-close"
                   onClick={() => setDetail(null)}
+                  aria-label="Close"
+                  title="Close"
                 >
-                  Close
+                  ×
                 </button>
               </div>
             </div>
