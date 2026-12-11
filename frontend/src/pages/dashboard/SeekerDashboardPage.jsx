@@ -286,6 +286,34 @@ const formatDay = (value) => {
   }).format(date);
 };
 
+const formatDeadline = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("en-PH", {
+    timeZone: "Asia/Manila",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+};
+
+const paymentWindowLabel = (value) => {
+  const deadline = new Date(value || "");
+  if (Number.isNaN(deadline.getTime())) return "";
+  const remaining = deadline.getTime() - Date.now();
+  if (remaining <= 0) return "Payment window expired";
+  const totalMinutes = Math.ceil(remaining / 60000);
+  const days = Math.floor(totalMinutes / (24 * 60));
+  const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
+  const minutes = totalMinutes % 60;
+  if (days) return `${days}d ${hours}h remaining`;
+  if (hours) return `${hours}h ${minutes}m remaining`;
+  return `${minutes}m remaining`;
+};
+
 const BOOKING_FILTERS = [
   ["all", "All"],
   ["pending", "Pending"],
@@ -313,6 +341,10 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   useEffect(() => {
     if (requestedTab === "preferences") navigate("/properties", { replace: true });
   }, [navigate, requestedTab]);
+  useEffect(() => {
+    const interval = window.setInterval(() => setPaymentClock(Date.now()), 60000);
+    return () => window.clearInterval(interval);
+  }, []);
   const [data, setData] = useState(null);
   const [properties, setProperties] = useState([]);
   const [favorites, setFavorites] = useState([]);
@@ -340,6 +372,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [extensionNote, setExtensionNote] = useState("");
   const [extensionBusy, setExtensionBusy] = useState(false);
   const [extensionError, setExtensionError] = useState("");
+  const [, setPaymentClock] = useState(Date.now());
   const [preferenceForm, setPreferenceForm] = useState(() => preferenceFormFrom(null));
   const [preferenceOptions, setPreferenceOptions] = useState({
     barangays: [],
@@ -1891,10 +1924,17 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                                 />
                                 <small>
                                   {booking.status === "expired"
-                                    ? `Deadline passed ${formatDay(booking.payment_deadline)}`
+                                      ? `Deadline passed ${formatDeadline(booking.payment_deadline)}`
                                     : booking.payment_state === "paid"
                                       ? "Fully paid"
-                                      : `Deadline ${formatDay(booking.payment_deadline)}`}
+                                        : (
+                                          <>
+                                            Deadline {formatDeadline(booking.payment_deadline)}
+                                            <span className="payment-window-remaining">
+                                              {paymentWindowLabel(booking.payment_deadline)}
+                                            </span>
+                                          </>
+                                        )}
                                 </small>
                               </>
                             ) : (

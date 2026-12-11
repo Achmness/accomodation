@@ -38,7 +38,7 @@ def seeker_booking_data(item):
     can_pay = (
         item.status in ("awaiting_payment", "approved", "confirmed")
         and payment_state(item) in ("unpaid", "failed")
-        and timezone.localdate() <= item.move_in
+        and timezone.now() < payment_deadline(item)
     )
     return {
         "id": item.id,

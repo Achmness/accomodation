@@ -785,6 +785,20 @@
   font-size: 0.72rem;
 }
 
+.seeker-table td:nth-child(2),
+.seeker-table td:nth-child(3),
+.seeker-table td:nth-child(4),
+.seeker-table td:nth-child(5),
+.seeker-table td:nth-child(6) {
+  white-space: nowrap;
+}
+
+.seeker-table .payment-window-remaining {
+  margin-top: 0.15rem;
+  color: var(--color-accent-dark);
+  font-weight: 700;
+}
+
 .seeker-row-actions {
   display: flex;
   flex-wrap: wrap;

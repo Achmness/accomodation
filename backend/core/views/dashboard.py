@@ -849,7 +849,7 @@ def manage_requests(request):
                     "Booking approved – payment required",
                     f"Your booking for {booking.accommodation.name} was approved. "
                     f"Pay the full amount of ₱{booking.rental_total_amount:,.2f} by "
-                    f"{booking.move_in:%b %d, %Y} to confirm your stay.",
+                    f"{payment_deadline(booking):%b %d, %Y at %I:%M %p} to confirm your stay.",
                     kind="booking",
                 )
                 notify_team(

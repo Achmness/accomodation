@@ -34,6 +34,33 @@ function formatDate(value) {
   }).format(date);
 }
 
+function formatDeadline(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("en-PH", {
+    timeZone: "Asia/Manila",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function remainingWindow(value) {
+  const deadline = new Date(value || "");
+  if (Number.isNaN(deadline.getTime())) return "";
+  const remaining = deadline.getTime() - Date.now();
+  if (remaining <= 0) return "Payment window expired";
+  const minutes = Math.ceil(remaining / 60000);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  if (days) return `${days}d ${hours % 24}h remaining`;
+  if (hours) return `${hours}h ${minutes % 60}m remaining`;
+  return `${minutes}m remaining`;
+}
+
 function methodLabel(method) {
   if (method === "xendit") return "Xendit";
   if (method === "maya") return "Maya (legacy)";
@@ -64,9 +91,15 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
   const [messageBusy, setMessageBusy] = useState(false);
   const [cancelTarget, setCancelTarget] = useState(null);
   const [extensionPayBooking, setExtensionPayBooking] = useState(null);
+  const [, setPaymentClock] = useState(Date.now());
   const hasPendingCash = Boolean(
     data?.payments?.some((payment) => payment.method === "cash" && payment.status === "pending"),
   );
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setPaymentClock(Date.now()), 60000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (
@@ -362,7 +395,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
 
   const unavailableMessage = (booking) => {
     if (booking.expired_unpaid) {
-      return `The payment deadline passed on ${formatDate(booking.payment_deadline)}. This booking expired unpaid.`;
+      return `The payment deadline passed on ${formatDeadline(booking.payment_deadline)}. This booking expired unpaid.`;
     }
     if (booking.payment_status === "overdue") {
       return "Payment overdue. Please settle this payment with the property owner.";
@@ -405,7 +438,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
 
     let actionNote = "";
     if (isExpired) {
-      actionNote = `Payment was not verified by ${formatDate(deadline)}. This booking expired and the reserved space was released.`;
+      actionNote = `Payment was not verified by ${formatDeadline(deadline)}. This booking expired and the reserved space was released.`;
     } else if (isPaid) {
       actionNote = booking.rental_end
         ? `Fully paid. Rental runs until ${formatDate(booking.rental_end)}.`
@@ -425,7 +458,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
     } else if (payableExtension) {
       actionNote = `Extension payment is due by ${formatDate(deadline)} to keep the space for the new period.`;
     } else if (payableMain) {
-      actionNote = `Online checkout and cash are available through the move-in date (${formatDate(deadline)}).`;
+      actionNote = `Online checkout and cash are available until ${formatDeadline(deadline)} (${remainingWindow(deadline)}).`;
     } else {
       actionNote = unavailableMessage(booking);
     }
@@ -447,7 +480,10 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
             </p>
             <div className="payment-obligation-meta">
               <span>
-                {payableExtension ? "Extension due" : "Due"} {formatDate(deadline)}
+                {payableExtension ? "Extension due" : "Deadline"} {formatDeadline(deadline)}
+                {!payableExtension && !isPaid && !isExpired && (
+                  <small className="payment-deadline-remaining">{remainingWindow(deadline)}</small>
+                )}
               </span>
               <span>
                 {payableExtension
@@ -883,7 +919,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
                 >
                   <span className="payment-method-option-label">Pay online</span>
                   <span className="payment-method-option-note">
-                    Secure Xendit checkout · available until {formatDate(methodBooking.move_in)}
+                    Secure Xendit checkout · available until {formatDeadline(methodBooking.payment_deadline)}
                   </span>
                 </button>
                 <button

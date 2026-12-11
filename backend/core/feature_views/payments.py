@@ -230,7 +230,7 @@ def tenant_payments(request):
             "can_pay": (
                 booking.status in ("approved", "awaiting_payment")
                 and payment_status != "paid"
-                and today <= booking.move_in
+                and timezone.now() < payment_deadline(booking)
             ),
             "can_pay_extension": bool(
                 extension
@@ -329,7 +329,7 @@ def create_payment(request, booking_id, method):
         if booking.status not in ("approved", "awaiting_payment"):
             return Response({"error": "Payment becomes available only after the property team approves the booking."}, status=409)
         today = timezone.localdate()
-        if today > booking.move_in:
+        if timezone.now() >= payment_deadline(booking):
             return Response({
                 "error": "The payment deadline has passed. This reservation will be expired by the server."
             }, status=409)

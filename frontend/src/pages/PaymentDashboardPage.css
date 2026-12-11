@@ -283,6 +283,17 @@
   font-size: 0.76rem;
 }
 
+.payment-obligation-meta > span:first-child {
+  white-space: nowrap;
+}
+
+.payment-deadline-remaining {
+  display: block;
+  margin-top: 0.12rem;
+  color: var(--color-accent-dark);
+  font-weight: 700;
+}
+
 .payment-obligation-amount {
   justify-self: end;
   color: var(--color-accent-dark);

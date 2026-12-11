@@ -13,7 +13,7 @@ is called lazily from authenticated API entry points and can also be run on a
 schedule with ``python manage.py process_rental_lifecycle``.
 """
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -209,13 +209,22 @@ def payment_state(booking):
 
 
 def payment_deadline(booking):
-    """The full rent is payable through the end of the move-in date."""
-    return booking.move_in
+    """Return the exact 24-hour payment deadline after approval."""
+    if booking.approved_at:
+        return booking.approved_at + timedelta(hours=24)
+    # Legacy rows without an approval timestamp retain a safe, end-of-day
+    # fallback instead of becoming immediately unpayable.
+    return timezone.make_aware(datetime.combine(booking.move_in, time.max))
 
 
 def is_past_payment_deadline(booking, today=None):
-    today = today or timezone.localdate()
-    return today > booking.move_in
+    if today is None:
+        reference = timezone.now()
+    elif isinstance(today, datetime):
+        reference = today if timezone.is_aware(today) else timezone.make_aware(today)
+    else:
+        reference = timezone.make_aware(datetime.combine(today, time.max))
+    return reference >= payment_deadline(booking)
 
 
 # ---------------------------------------------------------------------------
@@ -262,16 +271,12 @@ def activate_due_bookings(today=None, queryset=None):
 
 @transaction.atomic
 def expire_unpaid_bookings(today=None, queryset=None):
-    """Expire approved/awaiting bookings whose move-in deadline has passed.
-
-    The deadline is the move-in date itself, so a booking expires on the first
-    day after it. Actual payment records are checked under a row lock; a paid
-    booking is never expired.
-    """
-    today = today or timezone.localdate()
+    """Expire unpaid reservations once their 24-hour approval window ends."""
+    reference = timezone.now()
+    if today is not None:
+        reference = timezone.make_aware(datetime.combine(today, time.max))
     qs = queryset if queryset is not None else Booking.objects.filter(
-        status__in=("approved", "awaiting_payment"),
-        move_in__lt=today,
+        status__in=("approved", "awaiting_payment")
     )
     expired = 0
     now = timezone.now()
@@ -285,7 +290,7 @@ def expire_unpaid_bookings(today=None, queryset=None):
             )
             if not booking or booking.status not in ("approved", "awaiting_payment"):
                 continue
-            if booking.move_in >= today:
+            if payment_deadline(booking) > reference:
                 continue
             if booking.rental_total_amount <= 0:
                 # Nothing to pay; a legacy approved row with no amount would
@@ -385,10 +390,12 @@ def send_rental_reminders(today=None, queryset=None):
 
 
 def send_payment_deadline_reminders(today=None, queryset=None):
-    """Warn unpaid reservations 3/1/0 days before the move-in deadline."""
-    today = today or timezone.localdate()
+    """Warn unpaid reservations 3/1/0 days before the approval deadline."""
+    reference = timezone.now()
+    if today is not None:
+        reference = timezone.make_aware(datetime.combine(today, time.max))
     qs = queryset if queryset is not None else Booking.objects.filter(
-        status__in=("approved", "awaiting_payment"), move_in__gte=today
+        status__in=("approved", "awaiting_payment")
     )
     sent = 0
     for booking in qs.select_related("accommodation", "seeker"):
@@ -396,7 +403,10 @@ def send_payment_deadline_reminders(today=None, queryset=None):
             continue
         if booking_is_fully_paid(booking):
             continue
-        days = (booking.move_in - today).days
+        remaining = payment_deadline(booking) - reference
+        if remaining.total_seconds() <= 0:
+            continue
+        days = remaining.days
         if days not in (3, 1, 0):
             continue
         when = {3: "in 3 days", 1: "tomorrow", 0: "today"}[days]
@@ -406,7 +416,7 @@ def send_payment_deadline_reminders(today=None, queryset=None):
             event,
             "Payment deadline approaching",
             f"The full rent for {booking.accommodation.name} is due {when} "
-            f"({booking.move_in:%b %d, %Y}). Your reservation expires the day after "
+            f"({payment_deadline(booking):%b %d, %Y at %I:%M %p}). Your reservation expires "
             "if payment is not verified.",
             kind="payment",
         )
@@ -415,7 +425,7 @@ def send_payment_deadline_reminders(today=None, queryset=None):
             event,
             "Payment deadline approaching",
             f"{booking.seeker.name}'s booking at {booking.accommodation.name} is "
-            f"still unpaid; the deadline is {when} ({booking.move_in:%b %d, %Y}).",
+            f"still unpaid; the deadline is {when} ({payment_deadline(booking):%b %d, %Y at %I:%M %p}).",
             kind="payment",
         )
         sent += 1
@@ -424,12 +434,12 @@ def send_payment_deadline_reminders(today=None, queryset=None):
 
 def process_rental_lifecycle(today=None):
     """Run all lazy server-side lifecycle jobs. Safe to call repeatedly."""
-    today = today or timezone.localdate()
+    run_date = today or timezone.localdate()
     with transaction.atomic():
         expired = expire_unpaid_bookings(today=today)
-        activated = activate_due_bookings(today=today)
-        reminders = send_rental_reminders(today=today)
-        payment_reminders = send_payment_deadline_reminders(today=today)
+        activated = activate_due_bookings(today=run_date)
+        reminders = send_rental_reminders(today=run_date)
+        payment_reminders = send_payment_deadline_reminders(today=run_date)
     return {
         "expired": expired,
         "activated": activated,
