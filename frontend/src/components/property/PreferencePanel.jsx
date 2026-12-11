@@ -23,7 +23,7 @@ const WEIGHTS = [
   ["Budget", "32%", "Monthly rent against your From/Up to range, with partial credit when close."],
   ["Location & proximity", "24%", "Preferred barangay plus distance to your important destination."],
   ["Type & capacity", "24%", "Accommodation type and available slots for your occupants."],
-  ["Amenities & rules", "20%", "Wanted amenities plus visitor, pet, and curfew compatibility."],
+  ["Amenities & rules", "20%", "Wanted amenities plus visitors, pets, and other rules & policy compatibility."],
 ];
 
 const BOOLEAN_RULES = [

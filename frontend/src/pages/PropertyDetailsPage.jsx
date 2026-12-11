@@ -374,7 +374,7 @@ function DetailPage({ user }) {
                     </div>
                     <ul className="detail-pref-chips">
                       {suitability.preferences.map((item) => {
-                        const unconfirmed = item.kind === "custom" && !item.confirmed;
+                        const unconfirmed = !item.confirmed;
                         const state = unconfirmed
                           ? "needs-check"
                           : item.matched
@@ -384,7 +384,7 @@ function DetailPage({ user }) {
                           <li className={`detail-pref-chip ${state}`} key={item.key}>
                             <span className="detail-pref-chip-label">{item.label}</span>
                             <span className="detail-pref-chip-tag">
-                              {item.kind === "custom"
+                              {unconfirmed
                                 ? item.matched
                                   ? "Confirm with owner"
                                   : "Ask owner"
@@ -396,12 +396,11 @@ function DetailPage({ user }) {
                         );
                       })}
                     </ul>
-                    {suitability.preferences.some(
-                      (item) => item.kind === "custom" && !item.confirmed,
-                    ) && (
+                    {suitability.preferences.some((item) => !item.confirmed) && (
                       <p className="detail-pref-note">
-                        Custom needs are matched by keyword. Confirm them with the
-                        owner before booking.
+                        Unconfirmed needs are matched by keyword or missing from this
+                        property&apos;s rules &amp; policy. Confirm them with the owner
+                        before booking.
                       </p>
                     )}
                   </div>

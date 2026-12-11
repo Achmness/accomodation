@@ -111,6 +111,44 @@ AMENITY_OPTIONS = {
     },
 }
 
+# Seeker rule preferences that are saved as standard labels in custom_tags.
+# They are matched directly against the property's saved Rules & policy pills.
+STANDARD_RULE_TAGS = {
+    "cooking allowed": {
+        "key": "cooking_allowed",
+        "label": "Cooking allowed",
+        "allow": ("cooking allowed", "cook allowed", "can cook", "cooking permitted"),
+        "deny": ("no cooking", "cooking not allowed", "cooking is not allowed", "cannot cook", "can't cook"),
+    },
+    "laundry allowed": {
+        "key": "laundry_allowed",
+        "label": "Laundry allowed",
+        "allow": ("laundry allowed", "can do laundry", "laundry permitted"),
+        "deny": ("no laundry", "laundry not allowed", "laundry is not allowed"),
+    },
+    "no smoking": {
+        "key": "no_smoking",
+        "label": "No smoking",
+        "allow": ("no smoking", "non-smoking", "non smoking", "smoke-free", "smoke free"),
+        "deny": ("smoking is allowed", "smoking permitted", "smoking allowed inside"),
+    },
+    "female-only": {
+        "key": "female_only",
+        "label": "Female-only",
+        "allow": ("female-only", "female only", "females only", "girls only", "ladies only"),
+        "deny": ("male-only", "male only", "males only", "boys only"),
+    },
+    "male-only": {
+        "key": "male_only",
+        "label": "Male-only",
+        "allow": ("male-only", "male only", "males only", "boys only"),
+        "deny": ("female-only", "female only", "females only", "girls only", "ladies only"),
+    },
+}
+
+VISITOR_ALLOWED_PHRASES = ("visitors allowed", "visitor allowed", "visitors are allowed")
+PETS_ALLOWED_PHRASES = ("pets allowed", "pet allowed", "pets are allowed", "pet friendly")
+
 WEIGHTS = {
     "budget": 0.32,
     "location": 0.24,
@@ -240,6 +278,18 @@ def property_rule_flags(accommodation):
         ),
         "has_curfew": "curfew" in text,
     }
+
+
+def _standard_rule_match(spec, rules_text):
+    """Return True/False for a standardized rule, or None when no rules exist."""
+    if not rules_text:
+        return None
+    if any(phrase in rules_text for phrase in spec["allow"]):
+        return True
+    if any(phrase in rules_text for phrase in spec["deny"]):
+        return False
+    # Rules are listed but this policy was not selected by the owner.
+    return False
 
 
 def haversine_meters(lat1, lng1, lat2, lng2):
@@ -393,8 +443,21 @@ def _capacity_component(preference, accommodation, room_rows, data):
 def _amenities_rules_component(preference, accommodation, amenities, corpus):
     wanted = [key for key in (preference.amenities or []) if key in AMENITY_OPTIONS]
     matched_amenities = [key for key in wanted if key in amenities]
-    custom_tags = parse_custom_tags(getattr(preference, "custom_tags", None))
+    raw_custom = parse_custom_tags(getattr(preference, "custom_tags", None))
+    # Standardized rule pills are saved alongside free-text needs in custom_tags.
+    rule_tags = []
+    custom_tags = []
+    for tag in raw_custom:
+        spec = STANDARD_RULE_TAGS.get(_normalize(tag))
+        if spec:
+            rule_tags.append(spec)
+        else:
+            custom_tags.append(tag)
     matched_custom = [tag for tag in custom_tags if tag_matches(tag, corpus)]
+
+    rules_text = _rules_text(accommodation)
+    has_rules = bool(rules_text)
+    flags = property_rule_flags(accommodation)
 
     items = []
     for key in wanted:
@@ -421,90 +484,100 @@ def _amenities_rules_component(preference, accommodation, amenities, corpus):
             }
         )
 
-    if wanted or custom_tags:
-        total = len(wanted) + len(custom_tags)
-        matched_total = len(matched_amenities) + len(matched_custom)
-        amenity_score = matched_total / total if total else 1.0
-        segments = []
-        if wanted:
-            segments.append(f"{len(matched_amenities)} of {len(wanted)} wanted amenities")
-        if custom_tags:
-            segments.append(f"{len(matched_custom)} of {len(custom_tags)} custom needs")
-        amenity_detail = f"{matched_total} of {total} requested matches"
-        if segments:
-            amenity_detail = f"{amenity_detail} ({'; '.join(segments)})."
-        else:
-            amenity_detail += "."
-    else:
-        amenity_score = 1.0
-        amenity_detail = "No amenity requirements set."
-
-    flags = property_rule_flags(accommodation)
+    rule_items = []
     rule_scores = []
     rule_notes = []
+
+    def add_rule(key, label, matched, note=""):
+        item = {
+            "key": key,
+            "label": label,
+            "kind": "rule",
+            "matched": bool(matched),
+            # Without any saved rules the owner still has to confirm the policy.
+            "confirmed": has_rules,
+        }
+        items.append(item)
+        rule_items.append(item)
+        if has_rules:
+            rule_scores.append(1.0 if matched else 0.0)
+            if not matched and note:
+                rule_notes.append(note)
+
     if preference.wants_visitors_allowed:
-        forbidden = flags["visitors_forbidden"]
-        rule_scores.append(0.0 if forbidden else 1.0)
-        items.append(
-            {
-                "key": "visitors",
-                "label": "Visitors allowed",
-                "kind": "rule",
-                "matched": not forbidden,
-                "confirmed": True,
-            }
+        visitors_ok = has_rules and not flags["visitors_forbidden"] and any(
+            phrase in rules_text for phrase in VISITOR_ALLOWED_PHRASES
         )
-        if forbidden:
-            rule_notes.append("Visitors are not allowed by house rules.")
+        visitors_note = (
+            "Visitors are not allowed by house rules."
+            if flags["visitors_forbidden"]
+            else "Visitors are not listed as allowed by this property's rules."
+        )
+        add_rule("visitors", "Visitors allowed", visitors_ok, visitors_note)
     if preference.has_pets:
-        forbidden = flags["pets_forbidden"]
-        rule_scores.append(0.0 if forbidden else 1.0)
-        items.append(
-            {
-                "key": "pets",
-                "label": "Pets allowed",
-                "kind": "rule",
-                "matched": not forbidden,
-                "confirmed": True,
-            }
+        pets_ok = has_rules and not flags["pets_forbidden"] and any(
+            phrase in rules_text for phrase in PETS_ALLOWED_PHRASES
         )
-        if forbidden:
-            rule_notes.append("Pets are not allowed by house rules.")
-    if flags["has_curfew"] and not preference.accepts_curfew:
-        rule_scores.append(0.0)
-        rule_notes.append("This property has a curfew you did not accept.")
-        items.append(
-            {
-                "key": "curfew",
-                "label": "No curfew",
-                "kind": "rule",
-                "matched": False,
-                "confirmed": True,
-            }
+        pets_note = (
+            "Pets are not allowed by house rules."
+            if flags["pets_forbidden"]
+            else "Pets are not listed as allowed by this property's rules."
         )
-    elif flags["has_curfew"]:
-        rule_scores.append(1.0)
-        items.append(
-            {
-                "key": "curfew",
-                "label": "No curfew",
-                "kind": "rule",
-                "matched": True,
-                "confirmed": True,
-            }
+        add_rule("pets", "Pets allowed", pets_ok, pets_note)
+    for spec in rule_tags:
+        matched = _standard_rule_match(spec, rules_text)
+        denied = has_rules and any(phrase in rules_text for phrase in spec["deny"])
+        note = (
+            "Conflicts with this property's rules & policy."
+            if denied
+            else f"{spec['label']} is not listed in this property's rules."
         )
+        add_rule(spec["key"], spec["label"], bool(matched), note)
+    if flags["has_curfew"] or preference.accepts_curfew:
+        curfew_ok = preference.accepts_curfew or not flags["has_curfew"]
+        add_rule(
+            "curfew",
+            "Accept a curfew",
+            curfew_ok,
+            "This property has a curfew you did not accept.",
+        )
+
+    amenity_total = len(wanted) + len(custom_tags)
+    amenity_matched = len(matched_amenities) + len(matched_custom)
+    amenity_score = amenity_matched / amenity_total if amenity_total else 1.0
 
     if rule_scores:
         rules_score = sum(rule_scores) / len(rule_scores)
     else:
         rules_score = 1.0
 
+    total = len(wanted) + len(rule_items) + len(custom_tags)
+    confirmed_rule_matches = sum(
+        1 for item in rule_items if item["confirmed"] and item["matched"]
+    )
+    matched_total = (
+        len(matched_amenities) + confirmed_rule_matches + len(matched_custom)
+    )
+    segments = []
+    if wanted:
+        segments.append(f"{len(matched_amenities)} of {len(wanted)} amenities")
+    if rule_items:
+        segments.append(
+            f"{confirmed_rule_matches} of {len(rule_items)} rules & policy"
+        )
+    if custom_tags:
+        segments.append(f"{len(matched_custom)} of {len(custom_tags)} custom needs")
+    if total:
+        detail = f"{matched_total} of {total} requested matches"
+        detail = f"{detail} ({'; '.join(segments)})." if segments else f"{detail}."
+    else:
+        detail = "No amenity or rule requirements set."
+
     score = amenity_score * 0.7 + rules_score * 0.3
-    detail = amenity_detail
     if rule_notes:
         detail = f"{detail} {' '.join(rule_notes)}".strip()
     elif rule_scores:
-        detail = f"{detail} House rules are compatible.".strip()
+        detail = f"{detail} Rules & policy are compatible.".strip()
     return score, detail, items
 
 
