@@ -443,13 +443,19 @@ def manage_rooms(request, aid):
         if status not in dict(Room.STATUS_CHOICES):
             return error("Choose a valid room status.")
         room_type = room_choice_key(body.get("room_type", ""), Room.ROOM_TYPE_CHOICES)
-        if room_type and room_type not in dict(Room.ROOM_TYPE_CHOICES):
+        if not room_type or room_type == "not_specified":
+            return room_field_error("room_type", "Choose a room type or setup.")
+        if room_type not in dict(Room.ROOM_TYPE_CHOICES):
             return room_field_error("room_type", "Choose a valid room type.")
         floor = room_choice_key(body.get("floor", ""), Room.FLOOR_CHOICES)
-        if floor and floor not in dict(Room.FLOOR_CHOICES):
+        if not floor or floor == "not_specified":
+            return room_field_error("floor", "Choose a floor level.")
+        if floor not in dict(Room.FLOOR_CHOICES):
             return room_field_error("floor", "Choose a valid floor / level.")
         cr_type = room_choice_key(body.get("cr_type", ""), Room.CR_TYPE_CHOICES)
-        if cr_type and cr_type not in dict(Room.CR_TYPE_CHOICES):
+        if not cr_type or cr_type == "not_specified":
+            return room_field_error("cr_type", "Choose a comfort room setup.")
+        if cr_type not in dict(Room.CR_TYPE_CHOICES):
             return room_field_error("cr_type", "Choose a valid comfort room setup.")
         gender_policy = room_choice_key(
             body.get("gender_policy", ""), Room.GENDER_POLICY_CHOICES
@@ -517,7 +523,9 @@ def manage_rooms(request, aid):
         updates["description"] = str(body["description"]).strip()[:1000]
     if "room_type" in body:
         room_type = room_choice_key(body["room_type"], Room.ROOM_TYPE_CHOICES)
-        if room_type and room_type not in dict(Room.ROOM_TYPE_CHOICES):
+        if not room_type or room_type == "not_specified":
+            return room_field_error("room_type", "Choose a room type or setup.")
+        if room_type not in dict(Room.ROOM_TYPE_CHOICES):
             return room_field_error("room_type", "Choose a valid room type.")
         updates["room_type"] = room_type
     for field, choices, message in (
@@ -527,7 +535,9 @@ def manage_rooms(request, aid):
     ):
         if field in body:
             value = room_choice_key(body[field], choices)
-            if value and value not in dict(choices):
+            if not value or value == "not_specified":
+                return room_field_error(field, message.replace("Choose a valid", "Choose"))
+            if value not in dict(choices):
                 return room_field_error(field, message)
             updates[field] = value
     if "inclusions" in body:

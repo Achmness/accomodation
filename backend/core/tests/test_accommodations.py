@@ -221,7 +221,14 @@ class AccommodationApprovalTests(TestCase):
         self.assertEqual(updated.status_code, 200, updated.content)
         room = self.post_json(
             f"/api/dashboard/accommodations/{self.property.id}/rooms/",
-            {"label": "Room A", "price": 4500, "max_occupants": 1},
+            {
+                "label": "Room A",
+                "price": 4500,
+                "max_occupants": 1,
+                "room_type": "single",
+                "floor": "ground",
+                "cr_type": "private",
+            },
         )
         self.assertEqual(room.status_code, 201, room.content)
 
@@ -235,6 +242,27 @@ class AccommodationApprovalTests(TestCase):
         self.assertIn("price", blank.json()["fields"])
         self.assertFalse(Room.objects.filter(accommodation=self.property).exists())
 
+        missing_choices = self.post_json(
+            endpoint,
+            {"label": "Room C", "max_occupants": 1, "price": 4500},
+        )
+        self.assertEqual(missing_choices.status_code, 400, missing_choices.content)
+        self.assertEqual(missing_choices.json()["fields"]["room_type"], "Choose a room type or setup.")
+
+        invalid_choices = self.post_json(
+            endpoint,
+            {
+                "label": "Room C",
+                "max_occupants": 1,
+                "price": 4500,
+                "room_type": "single",
+                "floor": "not_specified",
+                "cr_type": "private",
+            },
+        )
+        self.assertEqual(invalid_choices.status_code, 400, invalid_choices.content)
+        self.assertIn("floor", invalid_choices.json()["fields"])
+
         invalid_capacity = self.post_json(
             endpoint, {"label": "Room B", "max_occupants": 31, "price": 4500}
         )
@@ -243,7 +271,15 @@ class AccommodationApprovalTests(TestCase):
         self.assertFalse(Room.objects.filter(accommodation=self.property).exists())
 
         valid = self.post_json(
-            endpoint, {"label": "Room B", "max_occupants": 2, "price": 4500}
+            endpoint,
+            {
+                "label": "Room B",
+                "max_occupants": 2,
+                "price": 4500,
+                "room_type": "single",
+                "floor": "ground",
+                "cr_type": "private",
+            },
         )
         self.assertEqual(valid.status_code, 201, valid.content)
 

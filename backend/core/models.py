@@ -244,7 +244,18 @@ class Room(models.Model):
         ("female", "Female only"),
         ("male", "Male only"),
     ]
+    ELECTRICITY_BILLING_CHOICES = [
+        ("sub_metered", "Sub-metered"),
+        ("included", "Included in rent"),
+        ("shared_split", "Shared / split bill"),
+    ]
+    WATER_BILLING_CHOICES = [
+        ("included", "Included in rent"),
+        ("sub_metered", "Sub-metered"),
+        ("shared_split", "Shared / split bill"),
+    ]
     INCLUSION_OPTIONS = (
+        "Wi-Fi",
         "Bedframe",
         "Mattress",
         "Cabinet / Wardrobe",
@@ -260,6 +271,8 @@ class Room(models.Model):
     floor = models.CharField(max_length=20, choices=FLOOR_CHOICES, blank=True, default="")
     cr_type = models.CharField(max_length=20, choices=CR_TYPE_CHOICES, blank=True, default="")
     gender_policy = models.CharField(max_length=20, choices=GENDER_POLICY_CHOICES, blank=True, default="")
+    electricity_billing = models.CharField(max_length=20, choices=ELECTRICITY_BILLING_CHOICES, blank=True, default="")
+    water_billing = models.CharField(max_length=20, choices=WATER_BILLING_CHOICES, blank=True, default="")
     inclusions = models.JSONField(default=list, blank=True)
     description = models.CharField(max_length=1000, blank=True, default="")
     price = models.PositiveIntegerField(default=0)

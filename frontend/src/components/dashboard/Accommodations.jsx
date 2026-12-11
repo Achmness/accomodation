@@ -63,6 +63,15 @@ function validateAddRoomValues(values, propertyType) {
   const label = String(values.label || "").trim();
   if (!label) errors.label = "Enter a room or unit name.";
 
+  for (const [field, message] of [
+    ["room_type", "Select a room type or setup."],
+    ["floor", "Select a floor level."],
+    ["cr_type", "Select a comfort room setup."],
+  ]) {
+    const value = String(values[field] || "").trim().toLowerCase();
+    if (!value || value === "not_specified") errors[field] = message;
+  }
+
   const capacityText = String(values.max_occupants || "").trim();
   const capacity = Number(capacityText);
   if (!capacityText || !Number.isInteger(capacity) || capacity < 1 || capacity > 30) {
@@ -291,6 +300,28 @@ function PropertyManager({
     event.preventDefault();
     setRoomEditErrors({});
     setRoomEditMessage("");
+    const clientErrors = validateAddRoomValues(
+      {
+        label: roomEdit.label,
+        max_occupants: roomEdit.max_occupants,
+        price: roomEdit.price,
+        room_type: roomEdit.room_type,
+        floor: roomEdit.floor,
+        cr_type: roomEdit.cr_type,
+        bedrooms: roomEdit.bedrooms,
+        bathrooms: roomEdit.bathrooms,
+      },
+      property.type,
+    );
+    if (Object.keys(clientErrors).length) {
+      setRoomEditErrors(clientErrors);
+      setRoomEditMessage("Please complete all required room fields.");
+      const firstField = Object.keys(clientErrors)[0];
+      const input = event.currentTarget.querySelector(`[name="${firstField}"]`);
+      input?.focus();
+      input?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     const handleRoomEditError = (message, data) => {
       const fields = data?.fields || {};
       setRoomEditErrors(fields);
@@ -468,44 +499,52 @@ function PropertyManager({
                         {property.type === "Apartment" ? "Unit type / setup" : "Room type / setup"}
                         <select
                           name="room_type"
+                          aria-invalid={Boolean(roomEditErrors.room_type)}
                           value={roomEdit.room_type || ""}
                           onChange={(event) =>
                             setRoomEdit((old) => ({ ...old, room_type: event.target.value }))
                           }
                         >
-                          <option value="">Not specified</option>
+                          <option value="" disabled>Select room type...</option>
                           {ROOM_TYPE_OPTIONS.map(([value, label]) => (
                             <option key={value} value={value}>{label}</option>
                           ))}
                         </select>
+                        {roomEditErrors.room_type && <small className="acc-field-error" role="alert">{roomEditErrors.room_type}</small>}
                       </label>
                       <label>
                         Floor / Level
                         <select
                           name="floor"
+                          aria-invalid={Boolean(roomEditErrors.floor)}
                           value={roomEdit.floor || ""}
                           onChange={(event) =>
                             setRoomEdit((old) => ({ ...old, floor: event.target.value }))
                           }
                         >
-                          {FLOOR_OPTIONS.map(([value, label]) => (
-                            <option key={value || "none"} value={value}>{label}</option>
+                          <option value="" disabled>Select floor level...</option>
+                          {FLOOR_OPTIONS.filter(([value]) => value).map(([value, label]) => (
+                            <option key={value} value={value}>{label}</option>
                           ))}
                         </select>
+                        {roomEditErrors.floor && <small className="acc-field-error" role="alert">{roomEditErrors.floor}</small>}
                       </label>
                       <label>
                         Comfort Room / CR
                         <select
                           name="cr_type"
+                          aria-invalid={Boolean(roomEditErrors.cr_type)}
                           value={roomEdit.cr_type || ""}
                           onChange={(event) =>
                             setRoomEdit((old) => ({ ...old, cr_type: event.target.value }))
                           }
                         >
-                          {CR_TYPE_OPTIONS.map(([value, label]) => (
-                            <option key={value || "none"} value={value}>{label}</option>
+                          <option value="" disabled>Select CR setup...</option>
+                          {CR_TYPE_OPTIONS.filter(([value]) => value).map(([value, label]) => (
+                            <option key={value} value={value}>{label}</option>
                           ))}
                         </select>
+                        {roomEditErrors.cr_type && <small className="acc-field-error" role="alert">{roomEditErrors.cr_type}</small>}
                       </label>
                       <label>
                         Gender Preference
@@ -788,29 +827,34 @@ function PropertyManager({
               </label>
               <label>
                 {property.type === "Apartment" ? "Unit type / setup" : "Room type / setup"}
-                <select name="room_type" defaultValue="">
-                  <option value="">Not specified</option>
+                <select name="room_type" defaultValue="" aria-invalid={Boolean(addRoomErrors.room_type)}>
+                  <option value="" disabled>Select room type...</option>
                   {ROOM_TYPE_OPTIONS.map(([value, label]) => (
                     <option key={value} value={value}>{label}</option>
                   ))}
                 </select>
-                <small>Optional. Shown on the room card seekers see.</small>
+                {addRoomErrors.room_type && <small className="acc-field-error" role="alert">{addRoomErrors.room_type}</small>}
+                <small>Required. Shown on the room card seekers see.</small>
               </label>
               <label>
                 Floor / Level
-                <select name="floor" defaultValue="">
-                  {FLOOR_OPTIONS.map(([value, label]) => (
-                    <option key={value || "none"} value={value}>{label}</option>
+                <select name="floor" defaultValue="" aria-invalid={Boolean(addRoomErrors.floor)}>
+                  <option value="" disabled>Select floor level...</option>
+                  {FLOOR_OPTIONS.filter(([value]) => value).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
                   ))}
                 </select>
+                {addRoomErrors.floor && <small className="acc-field-error" role="alert">{addRoomErrors.floor}</small>}
               </label>
               <label>
                 Comfort Room / CR
-                <select name="cr_type" defaultValue="">
-                  {CR_TYPE_OPTIONS.map(([value, label]) => (
-                    <option key={value || "none"} value={value}>{label}</option>
+                <select name="cr_type" defaultValue="" aria-invalid={Boolean(addRoomErrors.cr_type)}>
+                  <option value="" disabled>Select CR setup...</option>
+                  {CR_TYPE_OPTIONS.filter(([value]) => value).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
                   ))}
                 </select>
+                {addRoomErrors.cr_type && <small className="acc-field-error" role="alert">{addRoomErrors.cr_type}</small>}
               </label>
               <label>
                 Gender Preference

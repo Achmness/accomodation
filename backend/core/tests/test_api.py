@@ -588,6 +588,8 @@ class StaybnbApiTests(TestCase):
                 "price": 4500,
                 "max_occupants": 2,
                 "room_type": "shared",
+                "floor": "ground",
+                "cr_type": "private",
             },
         )
         self.assertEqual(created.status_code, 201, created.content)

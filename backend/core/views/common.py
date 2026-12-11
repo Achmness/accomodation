@@ -375,6 +375,8 @@ def room_data(room, occupied_slots=None):
     return {"id": room.id, "label": room.label, "room_type": room.room_type,
             "floor": room.floor, "cr_type": room.cr_type,
             "gender_policy": room.gender_policy,
+            "electricity_billing": room.electricity_billing,
+            "water_billing": room.water_billing,
             "inclusions": list(room.inclusions or []),
             "description": room.description,
             "price": room.price, "max_occupants": room.max_occupants,
