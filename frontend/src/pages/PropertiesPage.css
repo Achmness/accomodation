@@ -13,54 +13,6 @@
   margin-inline: auto;
 }
 
-.browse-preferences {
-  max-height: 0;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: var(--color-bg-soft);
-  box-shadow: none;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(-6px);
-  transition:
-    max-height 0.32s ease,
-    opacity 0.24s ease,
-    transform 0.24s ease,
-    margin-bottom 0.32s ease,
-    border-color 0.24s ease,
-    box-shadow 0.24s ease,
-    visibility 0s linear 0.32s;
-}
-
-.browse-preferences.is-open {
-  max-height: 1400px;
-  margin-bottom: 1rem;
-  border-color: var(--color-border);
-  box-shadow: var(--shadow-soft);
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
-  transition:
-    max-height 0.4s ease,
-    opacity 0.28s ease,
-    transform 0.28s ease,
-    margin-bottom 0.4s ease,
-    border-color 0.24s ease,
-    box-shadow 0.24s ease,
-    visibility 0s;
-}
-
-.browse-preferences-inner {
-  padding: 1rem;
-}
-
-.browse-preferences .preference-panel-grid {
-  padding: 0;
-}
-
 .browse.has-comparison .browse-container {
   padding-bottom: 7rem;
 }
@@ -514,13 +466,5 @@
 @media (max-width: 600px) {
   .browse-container {
     width: min(100% - 1rem, 1600px);
-  }
-
-  .browse-preferences.is-open {
-    max-height: 2600px;
-  }
-
-  .browse-preferences-inner {
-    padding: 0.75rem;
   }
 }

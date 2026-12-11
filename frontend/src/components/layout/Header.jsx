@@ -165,7 +165,7 @@ function Header({ user, onLogout }) {
     const next = new URLSearchParams(params);
     if (preferencesOpen) next.delete("preferences");
     else next.set("preferences", "1");
-    setParams(next);
+    setParams(next, { replace: true });
   };
   const dashboardTabIcons = {
     Overview: "dashboard",
@@ -503,7 +503,8 @@ function Header({ user, onLogout }) {
                   type="button"
                   className={`browse-preferences-trigger${preferencesOpen ? " is-open" : ""}`}
                   aria-expanded={preferencesOpen}
-                  aria-controls="browse-preferences-panel"
+                  aria-haspopup="dialog"
+                  aria-controls="preferences-modal"
                   onClick={togglePreferences}
                 >
                   <span className="browse-preferences-trigger-label">

@@ -85,6 +85,30 @@ AMENITY_OPTIONS = {
         "label": "Parking",
         "keywords": ("parking", "garage", "car park"),
     },
+    "electric_fan": {
+        "label": "Electric fan",
+        "keywords": ("electric fan", "wall fan", "ceiling fan"),
+    },
+    "study_area": {
+        "label": "Study area",
+        "keywords": ("study area", "study desk", "study table", "workspace"),
+    },
+    "cctv_gated": {
+        "label": "CCTV / gated entry",
+        "keywords": ("cctv", "gated", "security camera", "gate"),
+    },
+    "water_tank": {
+        "label": "Backup water tank",
+        "keywords": ("water tank", "water storage", "backup water"),
+    },
+    "generator": {
+        "label": "Backup generator",
+        "keywords": ("generator", "backup power"),
+    },
+    "submeter": {
+        "label": "Sub-meter",
+        "keywords": ("sub-meter", "submeter", "sub meter", "own meter"),
+    },
 }
 
 WEIGHTS = {

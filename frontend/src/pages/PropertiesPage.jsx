@@ -33,6 +33,11 @@ function BrowsePage({ user }) {
   const filterParams = new URLSearchParams(params);
   filterParams.delete("preferences");
   const query = filterParams.toString();
+  const closePreferences = () => {
+    const next = new URLSearchParams(params);
+    next.delete("preferences");
+    setParams(next, { replace: true });
+  };
   const { data, error, loading } = useLoad(
     () => api(`/api/properties/${query ? `?${query}` : ""}`),
     [query, preferenceVersion],
@@ -118,19 +123,6 @@ function BrowsePage({ user }) {
             <p className="empty browse-empty">Finding properties…</p>
           ) : (
             <>
-              {user?.role === "seeker" && (
-                <div
-                  id="browse-preferences-panel"
-                  className={`browse-preferences${preferencesOpen ? " is-open" : ""}`}
-                  aria-hidden={!preferencesOpen}
-                >
-                  <div className="browse-preferences-inner">
-                    <PreferencePanel
-                      onChanged={() => setPreferenceVersion((version) => version + 1)}
-                    />
-                  </div>
-                </div>
-              )}
               <div className="browse-results">
               {comparisonNotice && (
                 <p className="compare-limit-notice" role="status">
@@ -369,6 +361,13 @@ function BrowsePage({ user }) {
           )}
         </div>
       </section>
+      {user?.role === "seeker" && (
+        <PreferencePanel
+          open={preferencesOpen}
+          onClose={closePreferences}
+          onChanged={() => setPreferenceVersion((version) => version + 1)}
+        />
+      )}
       {comparedProperties.length >= 2 && (
         <aside
           className={`property-compare-bar${existingRoomComparisonCount ? " has-room-comparison" : ""}`}
