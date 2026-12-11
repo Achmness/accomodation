@@ -7,7 +7,7 @@ import {
   isFavorite,
   setFavorite,
 } from "../../utils/stays.js";
-import { floorLabel, crTypeLabel, genderPolicyLabel } from "../../utils/rooms.js";
+import { floorLabel, crTypeLabel, genderPolicyLabel, electricityBillingLabel, waterBillingLabel } from "../../utils/rooms.js";
 import CompareToggle from "../comparison/CompareToggle.jsx";
 
 const categoryLabels = {
@@ -935,6 +935,8 @@ export default function GalleryModal({
                         floorLabel(room.floor),
                         crTypeLabel(room.cr_type),
                         genderPolicyLabel(room.gender_policy),
+                        electricityBillingLabel(room.electricity_billing),
+                        waterBillingLabel(room.water_billing),
                       ].filter(Boolean);
                       return (
                         <article

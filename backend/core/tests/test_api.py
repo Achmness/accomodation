@@ -590,6 +590,8 @@ class StaybnbApiTests(TestCase):
                 "room_type": "shared",
                 "floor": "ground",
                 "cr_type": "private",
+                "electricity_billing": "included",
+                "water_billing": "included",
             },
         )
         self.assertEqual(created.status_code, 201, created.content)
@@ -624,7 +626,9 @@ class StaybnbApiTests(TestCase):
                 "floor": "2nd floor",
                 "cr_type": "Private CR",
                 "gender_policy": "Female only",
-                "inclusions": ["Bedframe", "Aircon"],
+                "electricity_billing": "Included in rent",
+                "water_billing": "Sub-metered",
+                "inclusions": ["Wi-Fi", "Bedframe", "Aircon"],
             },
         )
         self.assertEqual(created.status_code, 201, created.content)
@@ -632,7 +636,9 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(room.floor, "2nd")
         self.assertEqual(room.cr_type, "private")
         self.assertEqual(room.gender_policy, "female")
-        self.assertEqual(room.inclusions, ["Bedframe", "Aircon"])
+        self.assertEqual(room.electricity_billing, "included")
+        self.assertEqual(room.water_billing, "sub_metered")
+        self.assertEqual(room.inclusions, ["Wi-Fi", "Bedframe", "Aircon"])
 
         updated = self.post_json(
             endpoint,

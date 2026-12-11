@@ -8,7 +8,7 @@ import PropertyPreviewCard from "../components/maps/PropertyPreviewCard.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";
 import { formatPrice } from "../utils/app.js";
 import { PROPERTY_BACK_ORIGINS } from "../utils/propertyNavigation.js";
-import { roomTypeLabel, floorLabel, crTypeLabel, genderPolicyLabel } from "../utils/rooms.js";
+import { roomTypeLabel, floorLabel, crTypeLabel, genderPolicyLabel, electricityBillingLabel, waterBillingLabel } from "../utils/rooms.js";
 import "./PropertyDetailsPage.css";
 import GalleryModal from "../components/property/GalleryModal.jsx";
 import RoomComparisonModal from "../components/comparison/RoomComparisonModal.jsx";
@@ -121,6 +121,9 @@ function DetailPage({ user }) {
   };
   const roomPolicyMeta = (room) =>
     [floorLabel(room?.floor), crTypeLabel(room?.cr_type), genderPolicyLabel(room?.gender_policy)]
+      .filter(Boolean);
+  const roomUtilityMeta = (room) =>
+    [electricityBillingLabel(room?.electricity_billing), waterBillingLabel(room?.water_billing)]
       .filter(Boolean);
   const roomStatusLabel = (room) => {
     if (room?.status === "maintenance") return "Under Maintenance";
@@ -541,6 +544,9 @@ function DetailPage({ user }) {
                       {roomPolicyMeta(selectedRoomData).length > 0 && (
                         <small>{roomPolicyMeta(selectedRoomData).join(" · ")}</small>
                       )}
+                      {roomUtilityMeta(selectedRoomData).length > 0 && (
+                        <small>{roomUtilityMeta(selectedRoomData).join(" · ")}</small>
+                      )}
                       {(selectedRoomData.inclusions || []).length > 0 && (
                         <div className="room-inclusion-chips">
                           {selectedRoomData.inclusions.map((item) => (
@@ -598,6 +604,9 @@ function DetailPage({ user }) {
                           )}
                           {roomPolicyMeta(room).length > 0 && (
                             <small>{roomPolicyMeta(room).join(" · ")}</small>
+                          )}
+                          {roomUtilityMeta(room).length > 0 && (
+                            <small>{roomUtilityMeta(room).join(" · ")}</small>
                           )}
                           {(room.inclusions || []).length > 0 && (
                             <div className="room-inclusion-chips">

@@ -462,6 +462,20 @@ def manage_rooms(request, aid):
         )
         if gender_policy and gender_policy not in dict(Room.GENDER_POLICY_CHOICES):
             return room_field_error("gender_policy", "Choose a valid gender preference.")
+        electricity_billing = room_choice_key(
+            body.get("electricity_billing", ""), Room.ELECTRICITY_BILLING_CHOICES
+        )
+        if not electricity_billing:
+            return room_field_error("electricity_billing", "Choose an electricity billing option.")
+        if electricity_billing not in dict(Room.ELECTRICITY_BILLING_CHOICES):
+            return room_field_error("electricity_billing", "Choose a valid electricity billing option.")
+        water_billing = room_choice_key(
+            body.get("water_billing", ""), Room.WATER_BILLING_CHOICES
+        )
+        if not water_billing:
+            return room_field_error("water_billing", "Choose a water billing option.")
+        if water_billing not in dict(Room.WATER_BILLING_CHOICES):
+            return room_field_error("water_billing", "Choose a valid water billing option.")
         inclusions = parse_room_inclusions(body.get("inclusions", []))
         if accommodation.type == "House":
             return error("House listings do not have bookable rooms.")
@@ -493,6 +507,7 @@ def manage_rooms(request, aid):
         room = Room.objects.create(accommodation=accommodation, label=label,
             room_type=room_type, floor=floor, cr_type=cr_type,
             gender_policy=gender_policy, inclusions=inclusions,
+            electricity_billing=electricity_billing, water_billing=water_billing,
             description=str(body.get("description", "")).strip()[:1000],
             price=price, max_occupants=max_occupants, bedrooms=bedrooms, bathrooms=bathrooms,
             status=status)
@@ -537,6 +552,17 @@ def manage_rooms(request, aid):
             value = room_choice_key(body[field], choices)
             if not value or value == "not_specified":
                 return room_field_error(field, message.replace("Choose a valid", "Choose"))
+            if value not in dict(choices):
+                return room_field_error(field, message)
+            updates[field] = value
+    for field, choices, message in (
+        ("electricity_billing", Room.ELECTRICITY_BILLING_CHOICES, "Choose a valid electricity billing option."),
+        ("water_billing", Room.WATER_BILLING_CHOICES, "Choose a valid water billing option."),
+    ):
+        if field in body:
+            value = room_choice_key(body[field], choices)
+            if not value:
+                return room_field_error(field, message.replace("valid ", ""))
             if value not in dict(choices):
                 return room_field_error(field, message)
             updates[field] = value

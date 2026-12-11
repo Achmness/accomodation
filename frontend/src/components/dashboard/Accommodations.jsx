@@ -12,7 +12,7 @@ import {
   MAX_IMAGE_SIZE_MB,
   oversizedImages,
 } from "../../utils/images.js";
-import { ROOM_TYPE_OPTIONS, roomTypeLabel, FLOOR_OPTIONS, CR_TYPE_OPTIONS, GENDER_POLICY_OPTIONS, ROOM_INCLUSION_OPTIONS, floorLabel, crTypeLabel, genderPolicyLabel } from "../../utils/rooms.js";
+import { ROOM_TYPE_OPTIONS, roomTypeLabel, FLOOR_OPTIONS, CR_TYPE_OPTIONS, GENDER_POLICY_OPTIONS, ELECTRICITY_BILLING_OPTIONS, WATER_BILLING_OPTIONS, ROOM_INCLUSION_OPTIONS, floorLabel, crTypeLabel, genderPolicyLabel, electricityBillingLabel, waterBillingLabel } from "../../utils/rooms.js";
 
 const money = (value) => `₱${Number(value || 0).toLocaleString()}`;
 const listingStatusFor = (property) => property.listing_status || {
@@ -51,6 +51,8 @@ const roomFieldLabel = (key) =>
     floor: "Floor / Level",
     cr_type: "Comfort Room / CR",
     gender_policy: "Gender preference",
+    electricity_billing: "Electricity billing",
+    water_billing: "Water billing",
     inclusions: "Room inclusions",
     bedrooms: "Bedrooms",
     bathrooms: "Bathrooms",
@@ -67,6 +69,8 @@ function validateAddRoomValues(values, propertyType) {
     ["room_type", "Select a room type or setup."],
     ["floor", "Select a floor level."],
     ["cr_type", "Select a comfort room setup."],
+    ["electricity_billing", "Select an electricity billing option."],
+    ["water_billing", "Select a water billing option."],
   ]) {
     const value = String(values[field] || "").trim().toLowerCase();
     if (!value || value === "not_specified") errors[field] = message;
@@ -308,6 +312,8 @@ function PropertyManager({
         room_type: roomEdit.room_type,
         floor: roomEdit.floor,
         cr_type: roomEdit.cr_type,
+        electricity_billing: roomEdit.electricity_billing,
+        water_billing: roomEdit.water_billing,
         bedrooms: roomEdit.bedrooms,
         bathrooms: roomEdit.bathrooms,
       },
@@ -343,6 +349,8 @@ function PropertyManager({
       room_type: roomEdit.room_type || "",
       floor: roomEdit.floor || "",
       cr_type: roomEdit.cr_type || "",
+      electricity_billing: roomEdit.electricity_billing || "",
+      water_billing: roomEdit.water_billing || "",
       gender_policy: roomEdit.gender_policy || "",
       inclusions: roomEdit.inclusions || [],
     }, handleRoomEditError);
@@ -560,6 +568,38 @@ function PropertyManager({
                           ))}
                         </select>
                       </label>
+                      <label>
+                        Electricity billing
+                        <select
+                          name="electricity_billing"
+                          aria-invalid={Boolean(roomEditErrors.electricity_billing)}
+                          value={roomEdit.electricity_billing || ""}
+                          onChange={(event) =>
+                            setRoomEdit((old) => ({ ...old, electricity_billing: event.target.value }))
+                          }
+                        >
+                          {ELECTRICITY_BILLING_OPTIONS.map(([value, label]) => (
+                            <option key={value || "electricity-placeholder"} value={value} disabled={!value}>{label}</option>
+                          ))}
+                        </select>
+                        {roomEditErrors.electricity_billing && <small className="acc-field-error" role="alert">{roomEditErrors.electricity_billing}</small>}
+                      </label>
+                      <label>
+                        Water billing
+                        <select
+                          name="water_billing"
+                          aria-invalid={Boolean(roomEditErrors.water_billing)}
+                          value={roomEdit.water_billing || ""}
+                          onChange={(event) =>
+                            setRoomEdit((old) => ({ ...old, water_billing: event.target.value }))
+                          }
+                        >
+                          {WATER_BILLING_OPTIONS.map(([value, label]) => (
+                            <option key={value || "water-placeholder"} value={value} disabled={!value}>{label}</option>
+                          ))}
+                        </select>
+                        {roomEditErrors.water_billing && <small className="acc-field-error" role="alert">{roomEditErrors.water_billing}</small>}
+                      </label>
                       <div className="acc-room-edit-wide">
                         <span className="field-label">Room inclusions</span>
                         <div className="acc-room-pills" role="group" aria-label="Room inclusions">
@@ -687,6 +727,13 @@ function PropertyManager({
                               .join(" · ")}
                           </small>
                         )}
+                        {(room.electricity_billing || room.water_billing) && (
+                          <small>
+                            {[electricityBillingLabel(room.electricity_billing), waterBillingLabel(room.water_billing)]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </small>
+                        )}
                         {room.inclusions?.length > 0 && (
                           <small>Inclusions: {room.inclusions.join(" · ")}</small>
                         )}
@@ -729,6 +776,8 @@ function PropertyManager({
                                   floor: room.floor || "",
                                   cr_type: room.cr_type || "",
                                   gender_policy: room.gender_policy || "",
+                                  electricity_billing: room.electricity_billing || "",
+                                  water_billing: room.water_billing || "",
                                   inclusions: [...(room.inclusions || [])],
                                   description: room.description || "",
                                   price: room.price,
@@ -863,6 +912,24 @@ function PropertyManager({
                     <option key={value || "none"} value={value}>{label}</option>
                   ))}
                 </select>
+              </label>
+              <label>
+                Electricity billing
+                <select name="electricity_billing" defaultValue="" aria-invalid={Boolean(addRoomErrors.electricity_billing)}>
+                  {ELECTRICITY_BILLING_OPTIONS.map(([value, label]) => (
+                    <option key={value || "electricity-placeholder"} value={value} disabled={!value}>{label}</option>
+                  ))}
+                </select>
+                {addRoomErrors.electricity_billing && <small className="acc-field-error" role="alert">{addRoomErrors.electricity_billing}</small>}
+              </label>
+              <label>
+                Water billing
+                <select name="water_billing" defaultValue="" aria-invalid={Boolean(addRoomErrors.water_billing)}>
+                  {WATER_BILLING_OPTIONS.map(([value, label]) => (
+                    <option key={value || "water-placeholder"} value={value} disabled={!value}>{label}</option>
+                  ))}
+                </select>
+                {addRoomErrors.water_billing && <small className="acc-field-error" role="alert">{addRoomErrors.water_billing}</small>}
               </label>
               {property.type === "Apartment" && (
                 <>

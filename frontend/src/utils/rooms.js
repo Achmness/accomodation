@@ -27,7 +27,22 @@ export const GENDER_POLICY_OPTIONS = [
   ["male", "Male only"],
 ];
 
+export const ELECTRICITY_BILLING_OPTIONS = [
+  ["", "Select electricity billing..."],
+  ["sub_metered", "Sub-metered"],
+  ["included", "Included in rent"],
+  ["shared_split", "Shared / split bill"],
+];
+
+export const WATER_BILLING_OPTIONS = [
+  ["", "Select water billing..."],
+  ["included", "Included in rent"],
+  ["sub_metered", "Sub-metered"],
+  ["shared_split", "Shared / split bill"],
+];
+
 export const ROOM_INCLUSION_OPTIONS = [
+  "Wi-Fi",
   "Bedframe",
   "Mattress",
   "Cabinet / Wardrobe",
@@ -45,3 +60,7 @@ export const floorLabel = (value) => optionLabel(FLOOR_OPTIONS, value);
 export const crTypeLabel = (value) => optionLabel(CR_TYPE_OPTIONS, value);
 export const genderPolicyLabel = (value) =>
   optionLabel(GENDER_POLICY_OPTIONS, value);
+export const electricityBillingLabel = (value) =>
+  optionLabel(ELECTRICITY_BILLING_OPTIONS, value);
+export const waterBillingLabel = (value) =>
+  optionLabel(WATER_BILLING_OPTIONS, value);

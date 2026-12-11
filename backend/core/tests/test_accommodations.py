@@ -228,6 +228,8 @@ class AccommodationApprovalTests(TestCase):
                 "room_type": "single",
                 "floor": "ground",
                 "cr_type": "private",
+                "electricity_billing": "included",
+                "water_billing": "included",
             },
         )
         self.assertEqual(room.status_code, 201, room.content)
@@ -279,6 +281,8 @@ class AccommodationApprovalTests(TestCase):
                 "room_type": "single",
                 "floor": "ground",
                 "cr_type": "private",
+                "electricity_billing": "included",
+                "water_billing": "included",
             },
         )
         self.assertEqual(valid.status_code, 201, valid.content)
