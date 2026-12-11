@@ -12,7 +12,13 @@ class AccountStatusMiddleware:
     def __call__(self, request):
         if request.path.startswith("/api/") and request.path not in {
             "/api/auth/login/",
+            "/api/auth/demo-accounts/",
             "/api/auth/logout/",
+            "/api/auth/email-verification/resend/",
+            "/api/auth/email-verification/verify/",
+            "/api/auth/email-verification/verify-code/",
+            "/api/auth/password-reset/request/",
+            "/api/auth/password-reset/confirm/",
             "/api/auth/owner/reapply/",
             "/api/csrf/",
             "/api/webhooks/maya/",
@@ -31,6 +37,11 @@ class AccountStatusMiddleware:
                     },
                     status=403,
                 )
+            if user and not user.email_verified:
+                return JsonResponse({
+                    "error": "Verify your email address before using this MinglaRent feature.",
+                    "code": "EMAIL_NOT_VERIFIED",
+                }, status=403)
             if (
                 user
                 and user.role == "owner"

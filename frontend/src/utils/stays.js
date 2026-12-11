@@ -2,36 +2,49 @@ const FAVORITE_PREFIX = "staybnb-favorite-";
 
 export const NOTIFICATIONS_READ_KEY = "staybnb-notifications-read";
 
-export function favoriteKey(id) {
-  return `${FAVORITE_PREFIX}${id}`;
+function scopeKey(scope) {
+  return String(scope || "guest").replace(/[^a-zA-Z0-9_-]/g, "_");
 }
 
-export function isFavorite(id) {
+export function favoriteKey(id, scope = "guest") {
+  return `${FAVORITE_PREFIX}${scopeKey(scope)}-${id}`;
+}
+
+export function isFavorite(id, scope = "guest") {
   try {
-    return JSON.parse(localStorage.getItem(favoriteKey(id)) || "false") === true;
+    return JSON.parse(localStorage.getItem(favoriteKey(id, scope)) || "false") === true;
   } catch {
     return false;
   }
 }
 
-export function setFavorite(id, value) {
-  localStorage.setItem(favoriteKey(id), JSON.stringify(Boolean(value)));
+export function setFavorite(id, value, scope = "guest") {
+  localStorage.setItem(favoriteKey(id, scope), JSON.stringify(Boolean(value)));
 }
 
-export function favoriteIds() {
+export function favoriteIds(scope = "guest") {
   const ids = [];
+  const prefix = `${FAVORITE_PREFIX}${scopeKey(scope)}-`;
   for (let index = 0; index < localStorage.length; index += 1) {
     const key = localStorage.key(index);
-    if (!key || !key.startsWith(FAVORITE_PREFIX)) continue;
+    if (!key || !key.startsWith(prefix)) continue;
     try {
       if (JSON.parse(localStorage.getItem(key) || "false") !== true) continue;
     } catch {
       continue;
     }
-    const id = Number(key.slice(FAVORITE_PREFIX.length));
+    const id = Number(key.slice(prefix.length));
     if (Number.isFinite(id)) ids.push(id);
   }
   return ids;
+}
+
+export function clearFavoriteScope(scope = "guest") {
+  const prefix = `${FAVORITE_PREFIX}${scopeKey(scope)}-`;
+  for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+    const key = localStorage.key(index);
+    if (key?.startsWith(prefix)) localStorage.removeItem(key);
+  }
 }
 
 export function readNotificationIds() {

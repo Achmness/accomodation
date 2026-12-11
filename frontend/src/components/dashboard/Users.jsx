@@ -581,6 +581,9 @@ function Users({ users, onChange, onReviewOwnerApplication, currentUser, createO
                         {detail.owner_application.id_document_available && (
                           <a href={`/api/dashboard/owner-applications/${detail.owner_application.id}/documents/id/`} target="_blank" rel="noreferrer">View ID</a>
                         )}
+                        {detail.owner_application.id_document_back_available && (
+                          <a href={`/api/dashboard/owner-applications/${detail.owner_application.id}/documents/id-back/`} target="_blank" rel="noreferrer">View ID back</a>
+                        )}
                         {detail.owner_application.proof_document_available && (
                           <a href={`/api/dashboard/owner-applications/${detail.owner_application.id}/documents/proof/`} target="_blank" rel="noreferrer">View proof</a>
                         )}
@@ -612,6 +615,35 @@ function Users({ users, onChange, onReviewOwnerApplication, currentUser, createO
                 </div>
               </dl>
               <div className="user-status-actions" aria-label="Account status actions">
+                {detail.email_verified && !detail.can_login && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-accent"
+                    disabled={currentUser?.id === detail.id}
+                    title="Allow this verified account to log in"
+                    onClick={async () => {
+                      const saved = await change(
+                        { id: detail.id, account_status: "active" },
+                        "PATCH",
+                      );
+                      if (saved) {
+                        setDetail((current) =>
+                          current
+                            ? {
+                                ...current,
+                                account_status: "active",
+                                active: true,
+                                can_login: true,
+                                status: "active",
+                              }
+                            : current,
+                        );
+                      }
+                    }}
+                  >
+                    Activate login
+                  </button>
+                )}
                 {displayStatus(detail) === "pending" && detail.owner_application && (
                   <>
                     <button

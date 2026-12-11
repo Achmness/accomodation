@@ -30,6 +30,7 @@ from .models import (
     Room,
     StaffAssignment,
 )
+from .emailing import queue_email
 
 RESERVED_BOOKING_STATUSES = Booking.RESERVED_STATUSES
 # Statuses whose move-in payment can still be created/confirmed while the
@@ -51,6 +52,7 @@ def notify(user, event_key, title, message, kind="booking", booking=None, proper
     """
     if not user or not getattr(user, "pk", None):
         return None
+    _created = False
     try:
         notification, _created = Notification.objects.get_or_create(
             user=user,
@@ -68,6 +70,13 @@ def notify(user, event_key, title, message, kind="booking", booking=None, proper
         notification = Notification.objects.filter(
             user=user, event_key=event_key[:160]
         ).first()
+    if notification and _created:
+        queue_email(
+            user,
+            f"notification:{event_key[:140]}",
+            title,
+            f"Hello {getattr(user, 'name', '')},\n\n{message}\n\nThis is an automated MinglaRent notification.",
+        )
     return notification
 
 

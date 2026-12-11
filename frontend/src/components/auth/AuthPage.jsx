@@ -31,6 +31,11 @@ function AuthPage({ mode, onAuthenticated }) {
   const [emailError, setEmailError] = useState("");
   const [password, setPassword] = useState("");
   const [demoAccounts, setDemoAccounts] = useState(LOCAL_DEMO_ACCOUNTS);
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendMessage, setResendMessage] = useState("");
+  const [canResend, setCanResend] = useState(false);
+  const [verificationOpen, setVerificationOpen] = useState(false);
+  const [verificationCode, setVerificationCode] = useState("");
 
   useEffect(() => {
     if (mode !== "login") return;
@@ -46,11 +51,19 @@ function AuthPage({ mode, onAuthenticated }) {
     setBusy(true);
     setError("");
     setEmailError("");
+    setResendMessage("");
+    setCanResend(false);
+    setVerificationOpen(false);
+    setVerificationCode("");
     try {
       const result = await api(`/api/auth/${mode}/`, {
         method: "POST",
         body: values,
       });
+      if (mode === "register" && result.requires_email_verification) {
+        navigate(`/verify-email/?pending=1&email=${encodeURIComponent(values.email)}`);
+        return;
+      }
       await refreshCsrf();
       onAuthenticated(result.user);
       const next = searchParams.get("next");
@@ -71,7 +84,14 @@ function AuthPage({ mode, onAuthenticated }) {
     } catch (requestError) {
       const requestMessage =
         requestError.message || "Could not complete the request.";
-      if (mode === "register" && /gmail|email domain/i.test(requestMessage)) {
+      const errorCode = requestError.data?.code;
+      if (mode === "login" && errorCode === "EMAIL_NOT_VERIFIED") {
+        setError(requestMessage);
+        setCanResend(true);
+        setVerificationOpen(true);
+      } else if (mode === "login" && errorCode === "ACCOUNT_PENDING_APPROVAL") {
+        setError(requestMessage);
+      } else if (mode === "register" && /gmail|email domain/i.test(requestMessage)) {
         setEmailError(GMAIL_DOMAIN_ERROR);
       } else if (mode === "register" && /valid email/i.test(requestMessage)) {
         setEmailError(EMAIL_FORMAT_ERROR);
@@ -80,6 +100,46 @@ function AuthPage({ mode, onAuthenticated }) {
       }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const resendVerification = async () => {
+    const normalized = normalizeEmail(email);
+    if (!normalized) return;
+    setResendBusy(true);
+    setResendMessage("");
+    try {
+      const result = await api("/api/auth/email-verification/resend/", {
+        method: "POST",
+        body: { email: normalized },
+      });
+      setResendMessage(result.message);
+      setVerificationOpen(true);
+    } catch (requestError) {
+      setResendMessage(requestError.message || "Could not resend the verification code.");
+    } finally {
+      setResendBusy(false);
+    }
+  };
+
+  const verifyFromLogin = async (event) => {
+    event.preventDefault();
+    if (verificationCode.length !== 6) return;
+    setResendBusy(true);
+    setError("");
+    setResendMessage("");
+    try {
+      const result = await api("/api/auth/email-verification/verify-code/", {
+        method: "POST",
+        body: { email: normalizeEmail(email), code: verificationCode },
+      });
+      setResendMessage(result.message);
+      setVerificationOpen(false);
+      await authenticate({ email: normalizeEmail(email), password });
+    } catch (requestError) {
+      setResendMessage(requestError.message || "The verification code could not be confirmed.");
+    } finally {
+      setResendBusy(false);
     }
   };
 
@@ -134,6 +194,7 @@ function AuthPage({ mode, onAuthenticated }) {
       <section className="auth-main">
         <div className="auth-card">
           <Notice error>{error}</Notice>
+          {resendMessage && <p className="sub" role="status">{resendMessage}</p>}
           <h1>{mode === "login" ? "Log in" : "Create your account"}</h1>
           <p className="sub">
             {mode === "login"
@@ -217,6 +278,33 @@ function AuthPage({ mode, onAuthenticated }) {
                   : "Create account"}
             </button>
           </form>
+          {mode === "login" && canResend && (
+            <>
+              {verificationOpen && (
+                <form className="auth-form" onSubmit={verifyFromLogin}>
+                  <div className="field">
+                    <label htmlFor="login-verification-code">Verification code</label>
+                    <input
+                      id="login-verification-code"
+                      inputMode="numeric"
+                      pattern="[0-9]{6}"
+                      maxLength="6"
+                      value={verificationCode}
+                      onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="Enter the 6-digit code"
+                      required
+                    />
+                  </div>
+                  <button className="btn btn-accent" disabled={resendBusy || verificationCode.length !== 6}>
+                    {resendBusy ? "Checking…" : "Verify and log in"}
+                  </button>
+                </form>
+              )}
+              <button type="button" className="btn btn-beige" onClick={resendVerification} disabled={busy || resendBusy || !email}>
+                {resendBusy ? "Sending…" : "Resend verification code"}
+              </button>
+            </>
+          )}
           {mode === "login" && demoAccounts.length > 0 && (
             <section className="demo-accounts" aria-labelledby="demo-accounts-title">
               <div className="demo-accounts-heading">
@@ -248,6 +336,7 @@ function AuthPage({ mode, onAuthenticated }) {
             {mode === "login" ? (
               <>
                 New here? <Link to="/register">Create an account</Link>
+                <br /><Link to="/forgot-password">Forgot your password?</Link>
               </>
             ) : (
               <>

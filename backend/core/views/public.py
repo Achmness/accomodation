@@ -156,6 +156,8 @@ def create_booking(request, aid):
         return error("Log in or create an account to request a booking.", 401)
     if request.user.role != "seeker":
         return error("Only accommodation-seeker accounts can request bookings.", 403)
+    if not request.user.email_verified:
+        return JsonResponse({"error": "Verify your email address before submitting a booking request.", "code": "email_verification_required"}, status=403)
     if request.user.identity_verification_status != "approved":
         return JsonResponse(
             {

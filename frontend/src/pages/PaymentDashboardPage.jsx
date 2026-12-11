@@ -655,7 +655,7 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
           aria-pressed={filter === "upcoming"}
           onClick={() => setFilter("upcoming")}
         >
-          Upcoming ({filterCounts.upcoming})
+          Paid ({filterCounts.upcoming})
         </button>
         <button
           type="button"

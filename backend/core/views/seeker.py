@@ -212,6 +212,8 @@ def seeker_owner_application(request):
         return error(
             "Only a Seeker account can apply to become a Property Owner.", 403
         )
+    if not request.user.email_verified:
+        return error("Verify your email address before applying to become a Property Owner.", 403)
     if request.method == "GET":
         return JsonResponse(
             {"owner_application": owner_application_payload(request.user)}

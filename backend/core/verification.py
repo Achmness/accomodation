@@ -34,6 +34,7 @@ from .models import (
     PropertyRemovalRequest,
     User,
 )
+from .preferences import MINGLANILLA_BARANGAYS
 
 private_storage = FileSystemStorage(location=settings.PRIVATE_DOCUMENT_ROOT)
 ALLOWED_DOCUMENT_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".pdf")
@@ -180,6 +181,8 @@ def owner_application_data(application):
         "contact_number": application.contact_number,
         "property_name": application.property_name,
         "property_address": application.property_address,
+        "barangay": application.barangay,
+        "city": application.city,
         "property_type": application.property_type,
         "proof_type": application.proof_type,
         "proof_type_label": dict(OwnerApplication.PROOF_TYPE_CHOICES).get(
@@ -195,6 +198,9 @@ def owner_application_data(application):
         "id_document_available": bool(
             (application.id_document or application.id_reused_verified_identity)
             and not application.purged_at
+        ),
+        "id_document_back_available": bool(
+            application.id_document_back and not application.purged_at
         ),
         "proof_document_available": bool(
             application.proof_document and not application.purged_at
@@ -303,11 +309,6 @@ def review_identity(admin, verification_id, action, reason=""):
     reason = (reason or "").strip()[:500]
     if action == "reject" and not reason:
         raise WorkflowError("A rejection reason is required.")
-    if action == "approve":
-        if application.purged_at or not application.proof_document:
-            raise WorkflowError("The owner application is missing its proof document.")
-        if not application.id_document and not application.id_reused_verified_identity:
-            raise WorkflowError("The owner application is missing a government-issued ID.")
     user = verification.user
     previous = verification.status
     verification.reviewed_by = admin
@@ -360,6 +361,8 @@ def submit_owner_application(user, post, files):
     contact_number = str(post.get("contact_number", "")).strip()[:32]
     property_name = str(post.get("property_name", "")).strip()[:120]
     property_address = str(post.get("property_address", "")).strip()[:240]
+    barangay = str(post.get("barangay", "")).strip()[:80]
+    city = str(post.get("city", "")).strip()[:80]
     property_type = str(post.get("property_type", "")).strip()[:40]
     proof_type = str(post.get("proof_type", "")).strip()
     note = str(post.get("note", "")).strip()[:1000]
@@ -369,6 +372,10 @@ def submit_owner_application(user, post, files):
         raise WorkflowError("Enter a contact number.")
     if not property_name or not property_address:
         raise WorkflowError("Enter the property name and address.")
+    if barangay not in MINGLANILLA_BARANGAYS:
+        raise WorkflowError("Choose a Minglanilla barangay from the list.")
+    if city.casefold() != "minglanilla":
+        raise WorkflowError("City must be Minglanilla.")
     if property_type and property_type not in Accommodation.TYPES:
         raise WorkflowError("Choose a valid accommodation type.")
     if proof_type not in dict(OwnerApplication.PROOF_TYPE_CHOICES):
@@ -379,13 +386,17 @@ def submit_owner_application(user, post, files):
     if proof_error:
         raise WorkflowError(f"Proof of ownership or authorization: {proof_error}")
 
-    id_upload = files.get("id_document")
+    id_upload = files.get("id_document_front") or files.get("id_document")
+    id_back_upload = files.get("id_document_back")
     id_reused = False
     id_type = str(post.get("id_type", "")).strip()
     if id_upload:
         id_error = validate_document(id_upload)
         if id_error:
             raise WorkflowError(f"Government-issued ID: {id_error}")
+        back_error = validate_document(id_back_upload)
+        if back_error:
+            raise WorkflowError(f"Government-issued ID back: {back_error}")
         if id_type not in dict(IdentityVerification.ID_TYPE_CHOICES):
             raise WorkflowError("Choose a valid government-issued ID type.")
     elif user.identity_verification_status == "approved":
@@ -400,9 +411,10 @@ def submit_owner_application(user, post, files):
     try:
         if not id_reused:
             id_path, id_original = save_document(id_upload, "owner-applications")
-            saved_files.append(id_path)
+            back_path, back_original = save_document(id_back_upload, "owner-applications")
+            saved_files.extend((id_path, back_path))
         else:
-            id_path, id_original = "", ""
+            id_path, id_original, back_path, back_original = "", "", "", ""
         proof_path, proof_original = save_document(proof_upload, "owner-applications")
         saved_files.append(proof_path)
         application = OwnerApplication.objects.create(
@@ -411,10 +423,14 @@ def submit_owner_application(user, post, files):
             contact_number=contact_number,
             property_name=property_name,
             property_address=property_address,
+            barangay=barangay,
+            city=city,
             property_type=property_type,
             id_type=id_type,
             id_document=id_path,
             id_original_filename=id_original,
+            id_document_back=back_path,
+            id_original_filename_back=back_original,
             id_reused_verified_identity=id_reused,
             proof_type=proof_type,
             proof_document=proof_path,
@@ -461,11 +477,17 @@ def review_owner_application(admin, application_id, action, reason=""):
     application.reviewed_by = admin
     application.reviewed_at = timezone.now()
     if action == "approve":
+        if not user.email_verified:
+            raise WorkflowError("The applicant must verify their email before approval.", 409)
         application.status = "approved"
         application.rejection_reason = ""
         user.role = "owner"
         user.owner_application_status = "approved"
         user.owner_rejection_reason = ""
+        user.can_login = True
+        user.status = "active"
+        user.account_status = "active"
+        user.is_active = True
         title = "Owner application approved"
         message = (
             "Your application was approved. Your account is now a Property Owner account "
@@ -479,7 +501,10 @@ def review_owner_application(admin, application_id, action, reason=""):
         title = "Owner application rejected"
         message = f"Your owner application was rejected. Reason: {reason}"
     application.save(update_fields=("status", "rejection_reason", "reviewed_by", "reviewed_at"))
-    user.save(update_fields=("role", "owner_application_status", "owner_rejection_reason"))
+    user.save(update_fields=(
+        "role", "owner_application_status", "owner_rejection_reason",
+        "can_login", "status", "account_status", "is_active",
+    ))
     log_decision(
         admin,
         f"owner_application_{action}",

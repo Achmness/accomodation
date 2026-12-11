@@ -514,7 +514,8 @@ export default function GalleryModal({
   const [tab, setTab] = useState(startTab);
   const [filter, setFilter] = useState("All Photos");
   const [viewer, setViewer] = useState(-1);
-  const [favorite, setFavoriteState] = useState(() => isFavorite(property.id));
+  const favoriteScope = user?.id || "guest";
+  const [favorite, setFavoriteState] = useState(() => isFavorite(property.id, favoriteScope));
   const [shared, setShared] = useState("");
   const [previewOpen, setPreviewOpen] = useState(true);
   const activeTab = photosOnly ? "Photos" : tab;
@@ -614,7 +615,7 @@ export default function GalleryModal({
   const toggleFavorite = () => {
     const value = !favorite;
     setFavoriteState(value);
-    setFavorite(property.id, value);
+    setFavorite(property.id, value, favoriteScope);
   };
   const mapPreview = (
     <article

@@ -21,6 +21,9 @@ import PaymentDashboardPage from "./pages/PaymentDashboardPage.jsx";
 import EmailChangeConfirmationPage from "./pages/EmailChangeConfirmationPage.jsx";
 import ComparisonPage from "./pages/ComparisonPage.jsx";
 import ComparisonTray from "./components/comparison/ComparisonTray.jsx";
+import PasswordResetPage from "./pages/PasswordResetPage.jsx";
+import VerifyEmailPage from "./pages/VerifyEmailPage.jsx";
+import { clearFavoriteScope } from "./utils/stays.js";
 
 function LegacySeekerRoute() {
   const location = useLocation();
@@ -48,6 +51,7 @@ export default function App() {
     try {
       await api("/api/auth/logout/", { method: "POST", body: {} });
       await refreshCsrf();
+      clearFavoriteScope("guest");
       setUser(null);
       navigate("/");
     } catch (error) {
@@ -58,6 +62,9 @@ export default function App() {
     pathname === "/login" ||
     pathname === "/register" ||
     pathname.startsWith("/email-change/confirm") ||
+    pathname.startsWith("/verify-email") ||
+    pathname.startsWith("/forgot-password") ||
+    pathname.startsWith("/reset-password") ||
     pathname === "/my-minglarent" ||
     pathname === "/my-staybnb" ||
     pathname.startsWith("/dashboard");
@@ -70,6 +77,9 @@ export default function App() {
           path="/email-change/confirm/"
           element={<EmailChangeConfirmationPage onUserUpdate={setUser} />}
         />
+        <Route path="/verify-email/" element={<VerifyEmailPage />} />
+        <Route path="/forgot-password" element={<PasswordResetPage />} />
+        <Route path="/reset-password/" element={<PasswordResetPage />} />
         <Route path="/properties" element={<PropertiesPage user={user} />} />
         <Route path="/compare" element={<ComparisonPage />} />
         <Route path="/payments" element={authLoaded ? <PaymentDashboardPage user={user} /> : <main className="page-loading">Loading…</main>} />

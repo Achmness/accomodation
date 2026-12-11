@@ -11,7 +11,17 @@ from ..lifecycle import (
     payment_state,
     process_rental_lifecycle,
 )
-from ..models import BookingExtension
+from ..models import BookingExtension, ProviderOperation
+
+
+def record_provider_failure(provider, operation, reference="", exc=None, attempts=1):
+    response = getattr(exc, "response", None)
+    status_code = getattr(response, "status_code", None)
+    ProviderOperation.objects.create(
+        provider=provider, operation=operation, reference=str(reference)[:120],
+        status_code=status_code if isinstance(status_code, int) else None,
+        attempts=attempts, error_message=str(exc or "External provider request failed")[:500],
+    )
 
 def _payment_access(user, payment):
     if user.role == "admin" or payment.tenant_id == user.id:
@@ -93,6 +103,7 @@ def _refresh_maya_payment(payment):
                 locked.save(update_fields=("status", "updated_at"))
     except (requests.RequestException, ValueError, TypeError, KeyError, IntegrityError) as exc:
         status_code = getattr(getattr(exc, "response", None), "status_code", None)
+        record_provider_failure("maya", "GET /payments", getattr(payment, "maya_payment_id", ""), exc)
         logger.warning("Maya payment reconciliation failed for payment %s: status=%s", payment.pk, status_code)
 
 
@@ -101,13 +112,29 @@ def _xendit_request(method, path):
     headers = {"Accept": "application/json"}
     if path.startswith("/v3/payments/"):
         headers["api-version"] = "2024-11-11"
-    response = requests.request(method, f"{api_base}{path}", auth=(secret_key, ""),
-                                headers=headers, timeout=8)
-    response.raise_for_status()
-    payload = response.json()
-    if not isinstance(payload, dict):
-        raise ValueError("Xendit returned a malformed response.")
-    return payload
+    last_exc = None
+    for attempt in range(1, 3):
+        try:
+            response = requests.request(method, f"{api_base}{path}", auth=(secret_key, ""),
+                                        headers=headers, timeout=8)
+            code = getattr(response, "status_code", 200)
+            if code in (429, 500, 502, 503, 504) and attempt < 2:
+                time.sleep(0.25 * (2 ** (attempt - 1)))
+                continue
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict):
+                raise ValueError("Xendit returned a malformed response.")
+            return payload
+        except (requests.RequestException, ValueError, TypeError) as exc:
+            last_exc = exc
+            code = getattr(getattr(exc, "response", None), "status_code", 0)
+            if attempt < 2 and code in (429, 500, 502, 503, 504):
+                time.sleep(0.25 * (2 ** (attempt - 1)))
+                continue
+            break
+    record_provider_failure("xendit", f"{method.upper()} {path.split('?')[0]}", path, last_exc, attempt)
+    raise last_exc
 
 
 def _xendit_session_matches(payment, session):
@@ -398,8 +425,11 @@ def create_payment(request, booking_id, method):
         session_payload["success_return_url"] = return_url
         session_payload["cancel_return_url"] = return_url
     try:
-        response = requests.post(f"{api_base}/sessions", auth=(secret_key, ""), timeout=20,
-                                 json=session_payload)
+        response = requests.post(
+            f"{api_base}/sessions", auth=(secret_key, ""), timeout=20,
+            headers={"Idempotency-key": payment.reference_number},
+            json=session_payload,
+        )
         response.raise_for_status()
         result = response.json()
         session_id = result["payment_session_id"]
@@ -417,6 +447,7 @@ def create_payment(request, booking_id, method):
             "Xendit checkout failed for payment %s (booking %s): mode=%s status=%s error_code=%s validation_paths=%s",
             payment.pk, booking.pk, mode, status_code, error_code, validation_paths,
         )
+        record_provider_failure("xendit", "POST /sessions", payment.reference_number, exc)
         payment.status = "failed"
         payment.save(update_fields=("status", "updated_at"))
         return Response({"error": _xendit_error_message(status_code)}, status=502)

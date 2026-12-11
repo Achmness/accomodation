@@ -13,6 +13,11 @@ class UserManager(BaseUserManager):
         # OwnerApplication, which sets the status when it is submitted.
         if role == "owner":
             extra_fields.setdefault("owner_application_status", "approved")
+        # Directly provisioned accounts (demo/admin fixtures and existing
+        # internal callers) remain usable; public registration passes the
+        # pending values explicitly.
+        extra_fields.setdefault("can_login", True)
+        extra_fields.setdefault("status", "active")
         user = self.model(email=self.normalize_email(email).lower(), name=name, role=role, **extra_fields)
         if password:
             user.set_password(password)
@@ -51,6 +56,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     password = models.CharField(max_length=256, verbose_name="password")
     name = models.CharField(max_length=80)
     email = models.EmailField(unique=True)
+    # Existing accounts remain compatible (the default is verified); newly
+    # registered accounts explicitly opt into email verification.
+    email_verified = models.BooleanField(default=True)
+    can_login = models.BooleanField(default=False)
     phone = models.CharField(max_length=32, blank=True, default="")
     # Stored as a media path/URL (same approach as PropertyImage.image) so the
     # project does not need Pillow just to show a profile photo.
@@ -60,6 +69,15 @@ class User(AbstractBaseUser, PermissionsMixin):
     is_active = models.BooleanField(default=True)
     account_status = models.CharField(
         max_length=12, choices=ACCOUNT_STATUS_CHOICES, default="active"
+    )
+    REGISTRATION_STATUS_CHOICES = [
+        ("pending_verification", "Pending verification"),
+        ("pending_approval", "Pending approval"),
+        ("active", "Active"),
+        ("rejected", "Rejected"),
+    ]
+    status = models.CharField(
+        max_length=24, choices=REGISTRATION_STATUS_CHOICES, default="pending_verification"
     )
     status_reason = models.CharField(max_length=500, blank=True, default="")
     owner_application_status = models.CharField(
@@ -90,6 +108,10 @@ class User(AbstractBaseUser, PermissionsMixin):
                 name="user_account_status_valid",
             ),
             models.CheckConstraint(
+                condition=Q(status__in=("pending_verification", "pending_approval", "active", "rejected")),
+                name="user_registration_status_valid",
+            ),
+            models.CheckConstraint(
                 condition=Q(owner_application_status__in=("not_applied", "approved", "pending", "rejected")),
                 name="user_owner_application_status_valid",
             ),
@@ -104,6 +126,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         indexes = [
             models.Index(fields=["role", "is_active"], name="user_role_active_idx"),
             models.Index(fields=["account_status"], name="user_account_status_idx"),
+            models.Index(fields=["status", "can_login"], name="user_login_status_idx"),
             models.Index(fields=["role", "owner_application_status"], name="user_owner_application_idx"),
             models.Index(fields=["identity_verification_status"], name="user_identity_status_idx"),
         ]
@@ -129,6 +152,84 @@ class EmailChangeRequest(models.Model):
             models.Index(fields=["user", "confirmed_at"], name="email_change_user_idx"),
             models.Index(fields=["expires_at"], name="email_change_expiry_idx"),
         ]
+
+
+class EmailVerificationToken(models.Model):
+    """Single-use, expiring token for confirming a newly registered email."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="email_verification_tokens")
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "used_at"], name="email_verify_user_idx"),
+                   models.Index(fields=["expires_at"], name="email_verify_expiry_idx")]
+
+
+class EmailVerificationCode(models.Model):
+    """Hashed, single-use six-digit Gmail verification code."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="email_verification_codes")
+    code_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "consumed_at", "expires_at"], name="email_code_active_idx"),
+            models.Index(fields=["expires_at"], name="email_code_expiry_idx"),
+        ]
+
+
+class PasswordResetToken(models.Model):
+    """Hashed, single-use password reset token."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="password_reset_tokens")
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    request_ip = models.GenericIPAddressField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "used_at"], name="password_reset_user_idx"),
+                   models.Index(fields=["created_at"], name="password_reset_created_idx"),
+                   models.Index(fields=["expires_at"], name="password_reset_expiry_idx")]
+
+
+class EmailDelivery(models.Model):
+    """Durable email delivery attempt linked to an in-app event."""
+    STATUS_CHOICES = [(value, value.title()) for value in ("pending", "sent", "failed")]
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="email_deliveries")
+    event_key = models.CharField(max_length=160)
+    subject = models.CharField(max_length=200)
+    body = models.TextField()
+    status = models.CharField(max_length=8, choices=STATUS_CHOICES, default="pending")
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_attempt_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=500, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "event_key"], name="unique_email_delivery_event")]
+        indexes = [models.Index(fields=["status", "created_at"], name="email_delivery_status_idx")]
+
+
+class ProviderOperation(models.Model):
+    """Safe diagnostics for external-provider failures; never stores secrets."""
+    provider = models.CharField(max_length=32)
+    operation = models.CharField(max_length=80)
+    reference = models.CharField(max_length=120, blank=True, default="")
+    status_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=1)
+    error_message = models.CharField(max_length=500, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_attempt_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["provider", "operation", "created_at"], name="provider_op_recent_idx")]
 
 
 class Accommodation(models.Model):
@@ -766,10 +867,14 @@ class OwnerApplication(models.Model):
     contact_number = models.CharField(max_length=32)
     property_name = models.CharField(max_length=120)
     property_address = models.CharField(max_length=240)
+    barangay = models.CharField(max_length=80)
+    city = models.CharField(max_length=80, default="Minglanilla")
     property_type = models.CharField(max_length=40, blank=True, default="")
     id_type = models.CharField(max_length=32, choices=IdentityVerification.ID_TYPE_CHOICES, blank=True, default="")
     id_document = models.CharField(max_length=255, blank=True, default="")
     id_original_filename = models.CharField(max_length=255, blank=True, default="")
+    id_document_back = models.CharField(max_length=255, blank=True, default="")
+    id_original_filename_back = models.CharField(max_length=255, blank=True, default="")
     id_reused_verified_identity = models.BooleanField(default=False)
     proof_type = models.CharField(max_length=16, choices=PROOF_TYPE_CHOICES)
     proof_document = models.CharField(max_length=255)

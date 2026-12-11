@@ -1065,6 +1065,8 @@ def manage_users(request):
         return JsonResponse({"users": [
             {"id": item.id, "name": item.name, "email": item.email, "role": item.role,
              "active": item.is_active, "account_status": account_status_for_user(item),
+             "email_verified": item.email_verified, "can_login": item.can_login,
+             "status": item.status,
              "status_reason": item.status_reason,
              "owner_application_status": latest_applications[item.id].status
              if item.id in latest_applications else item.owner_application_status,
@@ -1156,15 +1158,44 @@ def manage_users(request):
             # An explicit Admin role assignment is an approved Owner account.
             user.owner_application_status = "approved"
             user.owner_rejection_reason = ""
+            if user.email_verified and user.account_status == "active":
+                user.can_login = True
+                user.status = "active"
         elif next_role != "owner":
             user.owner_application_status = "not_applied"
             user.owner_rejection_reason = ""
         user.role = next_role
+    if "account_status" in body or "active" in body:
+        if user.account_status == "active" and user.email_verified:
+            user.can_login = True
+            user.status = "active"
+        elif user.account_status != "active":
+            user.can_login = False
+        elif not user.email_verified:
+            user.can_login = False
+            user.status = "pending_verification"
     user.save(update_fields=[
         "is_active", "account_status", "status_reason", "role",
-        "owner_application_status", "owner_rejection_reason",
+        "owner_application_status", "owner_rejection_reason", "can_login", "status",
     ])
     return JsonResponse({"ok": True})
+
+
+@require_http_methods(["POST"])
+def activate_user_login(request, user_id):
+    if not request.user.is_authenticated or request.user.role != "admin":
+        return error("Administrator access is required.", 403)
+    user = User.objects.filter(pk=user_id).first()
+    if not user:
+        return error("User not found.", 404)
+    if not user.email_verified:
+        return error("The user must verify their email before activation.", 409)
+    user.can_login = True
+    user.status = "active"
+    user.account_status = "active"
+    user.is_active = True
+    user.save(update_fields=("can_login", "status", "account_status", "is_active"))
+    return JsonResponse({"ok": True, "user": user_data(user)})
 
 
 @require_http_methods(["GET"])
@@ -1288,7 +1319,7 @@ def owner_application_document(request, application_id, kind):
     row = OwnerApplication.objects.select_related("user").filter(pk=application_id).first()
     if not row:
         return error("Application not found.", 404)
-    if kind == "id" and request.user.role != "admin":
+    if kind in ("id", "id-back") and request.user.role != "admin":
         return error("Only administrators can view government-issued ID documents.", 403)
     if request.user.role != "admin" and request.user.id != row.user_id:
         return error("You do not have permission to view this document.", 403)
@@ -1305,6 +1336,8 @@ def owner_application_document(request, application_id, kind):
             filename = verification.original_filename if verification else ""
         else:
             path, filename = row.id_document, row.id_original_filename
+    elif kind == "id-back":
+        path, filename = row.id_document_back, row.id_original_filename_back
     else:
         return error("Choose id or proof.", 400)
     if not path or row.purged_at:

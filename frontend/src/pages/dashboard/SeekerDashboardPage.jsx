@@ -351,6 +351,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [readIds, setReadIds] = useState([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [verificationBusy, setVerificationBusy] = useState(false);
   const [profileNotice, setProfileNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [profile, setProfile] = useState({ name: "", email: "", phone: "" });
@@ -394,6 +395,8 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
     contact_number: "",
     property_name: "",
     property_address: "",
+    barangay: "",
+    city: "Minglanilla",
     property_type: "Boarding house",
     proof_type: "ownership",
     note: "",
@@ -401,9 +404,12 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   const [ownerProofFile, setOwnerProofFile] = useState(null);
   const [ownerIdType, setOwnerIdType] = useState("national_id");
   const [ownerIdFile, setOwnerIdFile] = useState(null);
+  const [ownerIdBackFile, setOwnerIdBackFile] = useState(null);
   const [ownerBusy, setOwnerBusy] = useState(false);
   const [ownerError, setOwnerError] = useState("");
   const fileInputRef = useRef(null);
+  const ownerFormRef = useRef(null);
+  const identityFormRef = useRef(null);
 
   const load = useCallback(async () => {
     const [dashboard, listing] = await Promise.all([
@@ -448,9 +454,9 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   }, [profileNotice, tab]);
 
   const syncLocalState = useCallback(() => {
-    setFavorites(favoriteIds());
+    setFavorites(favoriteIds(user?.id || "guest"));
     setReadIds(readNotificationIds());
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     syncLocalState();
@@ -528,8 +534,8 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   };
 
   const removeFavorite = (id) => {
-    setFavorite(id, false);
-    setFavorites(favoriteIds());
+    setFavorite(id, false, user?.id || "guest");
+    setFavorites(favoriteIds(user?.id || "guest"));
   };
 
   const submitIdentity = async (event) => {
@@ -560,7 +566,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
       });
       setIdentityFiles({ front: null, back: null });
       setIdentityConsent(false);
-      event.currentTarget.reset();
+      identityFormRef.current?.reset();
       await load();
       setNotice("Identity verification submitted. An Admin will review it.");
     } catch (requestError) {
@@ -582,13 +588,16 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
       return;
     }
     const identityApproved = data?.identity_verification?.status === "approved";
-    if (!identityApproved && !ownerIdFile) {
+    if (!identityApproved && (!ownerIdFile || !ownerIdBackFile)) {
       setOwnerError(
-        "Upload a government-issued ID, or complete Identity Verification first.",
+        "Upload both the front and back of a government-issued ID, or complete Identity Verification first.",
       );
       return;
     }
-    if (!identityApproved && !isImageWithinSizeLimit(ownerIdFile)) {
+    if (
+      !identityApproved &&
+      (!isImageWithinSizeLimit(ownerIdFile) || !isImageWithinSizeLimit(ownerIdBackFile))
+    ) {
       setOwnerError(DOCUMENT_SIZE_ERROR);
       return;
     }
@@ -601,7 +610,8 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
       form.append("proof_document", ownerProofFile);
       if (!identityApproved && ownerIdFile) {
         form.append("id_type", ownerIdType);
-        form.append("id_document", ownerIdFile);
+        form.append("id_document_front", ownerIdFile);
+        form.append("id_document_back", ownerIdBackFile);
       }
       await api("/api/seeker/owner-application/", {
         method: "POST",
@@ -609,11 +619,27 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
       });
       setOwnerProofFile(null);
       setOwnerIdFile(null);
-      event.currentTarget.reset();
+      setOwnerIdBackFile(null);
+      ownerFormRef.current?.reset();
+      setOwnerForm({
+        full_name: "",
+        contact_number: "",
+        property_name: "",
+        property_address: "",
+        barangay: "",
+        city: "Minglanilla",
+        property_type: "Boarding house",
+        proof_type: "ownership",
+        note: "",
+      });
       await load();
       setNotice("Owner application submitted. An Admin will review it.");
     } catch (requestError) {
       setOwnerError(requestError.message);
+      if (requestError.status === 409) {
+        await load().catch(() => {});
+        setNotice("Your owner application is already pending review.");
+      }
     } finally {
       setOwnerBusy(false);
     }
@@ -790,6 +816,18 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
     }
   };
 
+  const resendVerification = async () => {
+    setVerificationBusy(true);
+    try {
+      const result = await api("/api/auth/email-verification/resend/", { method: "POST", body: {} });
+      setNotice(result.message);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setVerificationBusy(false);
+    }
+  };
+
   const requestEmailChange = async () => {
     setEmailChangeBusy(true);
     setEmailChangeError("");
@@ -913,6 +951,14 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
 
       <main className="seeker-main">
         <Notice error={Boolean(error)}>{error || notice}</Notice>
+        {!currentUser.email_verified && (
+          <Notice>
+            Verify your email address to submit bookings or owner applications. {" "}
+            <button type="button" className="text-link" onClick={resendVerification} disabled={verificationBusy}>
+              {verificationBusy ? "Sending…" : "Resend verification email"}
+            </button>
+          </Notice>
+        )}
 
         {tab === "overview" && (
           <section className="seeker-view">
@@ -1137,7 +1183,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                   </div>
 
                   {canSubmit && (
-                    <form className="seeker-form seeker-panel" onSubmit={submitIdentity}>
+                <form ref={identityFormRef} className="seeker-form seeker-panel" onSubmit={submitIdentity}>
                       <div className="seeker-form-section-heading">
                         <span className="eyebrow">Step 1</span>
                         <h2>{status === "rejected" ? "Resubmit your ID" : "Submit your ID"}</h2>
@@ -1287,7 +1333,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                   </div>
 
                   {canSubmit && (
-                    <form className="seeker-form seeker-panel" onSubmit={submitOwnerApplication}>
+                    <form ref={ownerFormRef} className="seeker-form seeker-panel" onSubmit={submitOwnerApplication}>
                       <div className="seeker-form-section-heading">
                         <span className="eyebrow">Application details</span>
                         <h2>{status === "rejected" ? "Reapply as an owner" : "Owner application"}</h2>
@@ -1355,6 +1401,30 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                           required
                         />
                       </label>
+                      <div className="seeker-form-grid owner-location-grid">
+                        <label className="field">
+                          <span>Barangay</span>
+                          <select
+                            value={ownerForm.barangay}
+                            onChange={(event) =>
+                              setOwnerForm({ ...ownerForm, barangay: event.target.value })
+                            }
+                            required
+                          >
+                            <option value="" disabled>Select barangay...</option>
+                            {preferenceOptions.barangays.map((barangay) => (
+                              <option key={barangay} value={barangay}>{barangay}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="field">
+                          <span>City</span>
+                          <input value="Minglanilla" readOnly aria-describedby="owner-city-help" />
+                          <small id="owner-city-help" className="owner-city-help">
+                            MinglaRent currently serves Minglanilla, Cebu only.
+                          </small>
+                        </label>
+                      </div>
                       <h3 className="seeker-form-section-title">3. Proof of ownership or authorization</h3>
                       <label className="field">
                         <span>Proof type</span>
@@ -1407,10 +1477,10 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                             </select>
                           </label>
                           <label className="field">
-                            <span>Government-issued ID document</span>
+                            <span>Government-issued ID front</span>
                             <FileUpload
                               id="owner-id-upload"
-                              label="Upload ID"
+                              label="Upload front"
                               accept="image/png,image/jpeg,image/webp,application/pdf"
                               onChange={(event) => {
                                 const file = event.target.files?.[0] || null;
@@ -1424,6 +1494,28 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                                 setOwnerError("");
                               }}
                               statusText={ownerIdFile ? `${ownerIdFile.name} (${formatUploadSize(ownerIdFile)})` : "No file chosen"}
+                              helper={`JPG, PNG, WEBP, or PDF · up to ${MAX_IMAGE_SIZE_MB} MB.`}
+                              required
+                            />
+                          </label>
+                          <label className="field">
+                            <span>Government-issued ID back</span>
+                            <FileUpload
+                              id="owner-id-back-upload"
+                              label="Upload back"
+                              accept="image/png,image/jpeg,image/webp,application/pdf"
+                              onChange={(event) => {
+                                const file = event.target.files?.[0] || null;
+                                if (file && !isImageWithinSizeLimit(file)) {
+                                  setOwnerIdBackFile(null);
+                                  event.target.value = "";
+                                  setOwnerError(DOCUMENT_SIZE_ERROR);
+                                  return;
+                                }
+                                setOwnerIdBackFile(file);
+                                setOwnerError("");
+                              }}
+                              statusText={ownerIdBackFile ? `${ownerIdBackFile.name} (${formatUploadSize(ownerIdBackFile)})` : "No file chosen"}
                               helper={`JPG, PNG, WEBP, or PDF · up to ${MAX_IMAGE_SIZE_MB} MB.`}
                               required
                             />
