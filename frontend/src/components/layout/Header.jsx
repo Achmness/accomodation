@@ -160,6 +160,13 @@ function Header({ user, onLogout }) {
     sortParam === "best_match" && !canBestMatch
       ? "newest"
       : sortParam || defaultSort;
+  const preferencesOpen = params.get("preferences") === "1";
+  const togglePreferences = () => {
+    const next = new URLSearchParams(params);
+    if (preferencesOpen) next.delete("preferences");
+    else next.set("preferences", "1");
+    setParams(next);
+  };
   const dashboardTabIcons = {
     Overview: "dashboard",
     "Users & Accounts": "user",
@@ -440,7 +447,7 @@ function Header({ user, onLogout }) {
       {isBrowse && (
         <div className="browse-tools">
           <form
-            className="filters browse-filters"
+            className={`filters browse-filters${isSeeker ? " has-preferences" : ""}`}
             onSubmit={(event) => event.preventDefault()}
           >
             <label>
@@ -480,13 +487,49 @@ function Header({ user, onLogout }) {
                 <option value="name">Name</option>
               </select>
             </label>
-            {(params.get("q") ||
-              params.get("type") ||
-              params.get("max_price")) && (
-              <Link className="btn btn-line" to="/properties">
-                Clear
-              </Link>
+            {isSeeker && (
+              <div className="browse-preferences-field">
+                <span className="browse-preferences-label">
+                  Preferences
+                  {(params.get("q") ||
+                    params.get("type") ||
+                    params.get("max_price")) && (
+                    <Link className="browse-clear-link" to="/properties">
+                      Clear
+                    </Link>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className={`browse-preferences-trigger${preferencesOpen ? " is-open" : ""}`}
+                  aria-expanded={preferencesOpen}
+                  aria-controls="browse-preferences-panel"
+                  onClick={togglePreferences}
+                >
+                  <span className="browse-preferences-trigger-label">
+                    My Preferences
+                  </span>
+                  <span
+                    className={`browse-preferences-count${hasSavedPreferences ? " is-saved" : ""}`}
+                  >
+                    {hasSavedPreferences ? "Saved" : "+"}
+                  </span>
+                  <span className="browse-preferences-chevron" aria-hidden="true">
+                    {preferencesOpen ? "▴" : "▾"}
+                  </span>
+                </button>
+              </div>
             )}
+            {!isSeeker &&
+              (params.get("q") ||
+                params.get("type") ||
+                params.get("max_price")) && (
+                <div className="browse-clear-field">
+                  <Link className="browse-clear-link" to="/properties">
+                    Clear filters
+                  </Link>
+                </div>
+              )}
           </form>
         </div>
       )}

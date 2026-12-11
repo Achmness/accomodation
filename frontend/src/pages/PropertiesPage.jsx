@@ -27,10 +27,12 @@ function BrowsePage({ user }) {
   const [comparisonNotice, setComparisonNotice] = useState("");
   const [comparedProperties, setComparedProperties] = useState([]);
   const [comparisonModalOpen, setComparisonModalOpen] = useState(false);
-  const [preferencesOpen, setPreferencesOpen] = useState(() => params.get("preferences") === "1");
   const [preferenceVersion, setPreferenceVersion] = useState(0);
   const openingRequest = useRef(0);
-  const query = params.toString();
+  const preferencesOpen = params.get("preferences") === "1";
+  const filterParams = new URLSearchParams(params);
+  filterParams.delete("preferences");
+  const query = filterParams.toString();
   const { data, error, loading } = useLoad(
     () => api(`/api/properties/${query ? `?${query}` : ""}`),
     [query, preferenceVersion],
@@ -117,23 +119,17 @@ function BrowsePage({ user }) {
           ) : (
             <>
               {user?.role === "seeker" && (
-                <section className={`browse-preferences${preferencesOpen ? " is-open" : ""}`}>
-                  <button
-                    type="button"
-                    className="browse-preferences-toggle"
-                    aria-expanded={preferencesOpen}
-                    onClick={() => setPreferencesOpen((open) => !open)}
-                  >
-                    <span>
-                      <span className="eyebrow">Personal matching</span>
-                      <strong>My Preferences</strong>
-                    </span>
-                    <span aria-hidden="true">{preferencesOpen ? "−" : "+"}</span>
-                  </button>
-                  {preferencesOpen && (
-                    <PreferencePanel onChanged={() => setPreferenceVersion((version) => version + 1)} />
-                  )}
-                </section>
+                <div
+                  id="browse-preferences-panel"
+                  className={`browse-preferences${preferencesOpen ? " is-open" : ""}`}
+                  aria-hidden={!preferencesOpen}
+                >
+                  <div className="browse-preferences-inner">
+                    <PreferencePanel
+                      onChanged={() => setPreferenceVersion((version) => version + 1)}
+                    />
+                  </div>
+                </div>
               )}
               <div className="browse-results">
               {comparisonNotice && (
