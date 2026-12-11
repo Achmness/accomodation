@@ -22,6 +22,16 @@ import EmailChangeConfirmationPage from "./pages/EmailChangeConfirmationPage.jsx
 import ComparisonPage from "./pages/ComparisonPage.jsx";
 import ComparisonTray from "./components/comparison/ComparisonTray.jsx";
 
+function LegacySeekerRoute() {
+  const location = useLocation();
+  return (
+    <Navigate
+      to={`/my-minglarent${location.search}${location.hash}`}
+      replace
+    />
+  );
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [authLoaded, setAuthLoaded] = useState(false);
@@ -48,6 +58,7 @@ export default function App() {
     pathname === "/login" ||
     pathname === "/register" ||
     pathname.startsWith("/email-change/confirm") ||
+    pathname === "/my-minglarent" ||
     pathname === "/my-staybnb" ||
     pathname.startsWith("/dashboard");
   return (
@@ -87,7 +98,7 @@ export default function App() {
           }
         />
         <Route
-          path="/my-staybnb"
+          path="/my-minglarent"
           element={
             authLoaded ? (
               user?.role === "seeker" ? (
@@ -104,6 +115,7 @@ export default function App() {
             )
           }
         />
+        <Route path="/my-staybnb" element={<LegacySeekerRoute />} />
         <Route
           path="/dashboard"
           element={

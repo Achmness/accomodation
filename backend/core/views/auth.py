@@ -272,14 +272,14 @@ def request_email_change(request):
         f"{settings.APP_BASE_URL.rstrip('/')}/email-change/confirm/#token={token}"
     )
     message = (
-        f"Confirm your Staybnb email change to {new_email} by opening this link:\n\n"
+        f"Confirm your MinglaRent email change to {new_email} by opening this link:\n\n"
         f"{confirmation_url}\n\n"
         "This link expires in 30 minutes. Your current login email will remain unchanged "
         "unless you confirm this request. If you did not request this change, ignore this message."
     )
     try:
         sent_count = send_mail(
-            "Confirm your Staybnb email change",
+            "Confirm your MinglaRent email change",
             message,
             settings.DEFAULT_FROM_EMAIL,
             [new_email],

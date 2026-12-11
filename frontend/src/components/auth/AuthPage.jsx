@@ -66,7 +66,7 @@ function AuthPage({ mode, onAuthenticated }) {
           : returnPath ||
               (mode === "login" && result.user.role === "seeker"
                 ? "/"
-                : "/my-staybnb"),
+              : "/my-minglarent"),
       );
     } catch (requestError) {
       const requestMessage =
@@ -110,7 +110,7 @@ function AuthPage({ mode, onAuthenticated }) {
       <aside className="auth-side">
         <Link to="/" className="logo">
           <LogoMark />
-          <span>Staybnb</span>
+          <span>MinglaRent</span>
         </Link>
         <div>
           <h2>

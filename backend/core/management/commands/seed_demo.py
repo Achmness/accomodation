@@ -8,7 +8,7 @@ from core.models import Accommodation, Booking, Inquiry, Room, StaffAssignment, 
 
 
 class Command(BaseCommand):
-    help = "Create the Staybnb sample accounts and listings."
+    help = "Create the MinglaRent sample accounts and listings."
 
     @transaction.atomic
     def handle(self, *args, **options):

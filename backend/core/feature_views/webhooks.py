@@ -162,7 +162,7 @@ def xendit_webhook(request):
             # actual Staybnb session. Acknowledge them without touching records.
             event_row.processing_status = "processed"
             event_row.processed_at = timezone.now()
-            event_row.error_message = "No matching Staybnb Xendit payment."
+            event_row.error_message = "No matching MinglaRent Xendit payment."
             event_row.save(update_fields=("processing_status", "processed_at", "error_message"))
             return JsonResponse({"ok": True, "ignored": True})
         try:

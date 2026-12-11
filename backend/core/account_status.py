@@ -7,9 +7,9 @@ def account_status_for_user(user):
 def account_status_message(user):
     status = account_status_for_user(user)
     if status == "suspended":
-        message = "Your account is suspended and cannot sign in or use Staybnb."
+        message = "Your account is suspended and cannot sign in or use MinglaRent."
     else:
-        message = "Your account is deactivated and cannot sign in or use Staybnb."
+        message = "Your account is deactivated and cannot sign in or use MinglaRent."
     if user.status_reason:
         message += f" Reason: {user.status_reason}"
     return message

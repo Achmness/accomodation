@@ -292,7 +292,7 @@ export default function PreferencePanel({ open, onClose, onChanged }) {
                 </li>
               ))}
             </ul>
-            <p className="pref-summary-note">{saved ? "Your saved preferences are active on property cards and listing pages." : "Save your preferences to activate match badges across Staybnb."}</p>
+            <p className="pref-summary-note">{saved ? "Your saved preferences are active on property cards and listing pages." : "Save your preferences to activate match badges across MinglaRent."}</p>
           </aside>
         </div>
 

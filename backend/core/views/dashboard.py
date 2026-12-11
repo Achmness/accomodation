@@ -667,10 +667,10 @@ def manage_staff(request, aid):
     if request.method == "POST":
         email = str(body.get("email", "")).strip().lower()
         if not email:
-            return error("Enter a Staybnb staff account email address.")
+            return error("Enter a MinglaRent staff account email address.")
         staff = User.objects.filter(email=email, role="staff", is_active=True).first()
         if not staff:
-            return error("No active Staybnb staff account found with that email.")
+            return error("No active MinglaRent staff account found with that email.")
         if StaffAssignment.objects.filter(staff=staff, accommodation=accommodation).exists():
             return error("That staff account is already assigned to this property.", 409)
         codes = _staff_permission_codes(body)
@@ -910,7 +910,7 @@ def manage_requests(request):
                             f"checkout-confirmed:{booking.pk}",
                             "Checkout confirmed",
                             f"Your stay at {booking.accommodation.name} is now complete. "
-                            "Thank you for using Staybnb.",
+                            "Thank you for using MinglaRent.",
                             kind="checkout",
                         )
                     else:
@@ -1035,7 +1035,7 @@ def confirm_checkout(request, booking_id):
             f"checkout-confirmed:{booking.pk}",
             "Checkout confirmed",
             f"Your stay at {booking.accommodation.name} is complete. "
-            "Thank you for using Staybnb.",
+            "Thank you for using MinglaRent.",
             kind="checkout",
         )
         notify_team(

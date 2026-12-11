@@ -927,7 +927,7 @@ function DetailPage({ user }) {
                   {user.identity_verification_status !== "approved" && (
                     <Notice error>
                       Complete{" "}
-                      <Link to="/my-staybnb?tab=verification">Identity Verification</Link>{" "}
+                      <Link to="/my-minglarent?tab=verification">Identity Verification</Link>{" "}
                       before sending a booking request. Only Admins review your ID.
                     </Notice>
                   )}

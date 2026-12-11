@@ -24,7 +24,7 @@ export const MINGLANILLA_POLYGON = [
 ];
 
 export const MINGLANILLA_CLAMP_MESSAGE =
-  "Pin snapped inside Minglanilla, Cebu — Staybnb serves Minglanilla only.";
+  "Pin snapped inside Minglanilla, Cebu — MinglaRent serves Minglanilla only.";
 
 const pointOnSegment = (lat, lng, a, b) => {
   const dx = b[1] - a[1];

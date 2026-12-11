@@ -196,7 +196,7 @@ function Header({ user, onLogout }) {
   const seekerItems = SEEKER_TABS.map((item) => ({
     label: item.label,
     icon: item.icon === "overview" ? "dashboard" : item.icon,
-    to: `/my-staybnb?tab=${item.id}`,
+    to: `/my-minglarent?tab=${item.id}`,
   }));
   const seekerMenuItems = seekerItems.filter((item) => item.id !== "notifications");
   const menuGroups = isSeeker
@@ -372,7 +372,7 @@ function Header({ user, onLogout }) {
                           ))}
                         </ul>
                       ) : <p className="notification-empty">You&apos;re all caught up.</p>}
-                      <Link to="/my-staybnb?tab=notifications" onClick={() => setNotificationsOpen(false)}>View all notifications</Link>
+                      <Link to="/my-minglarent?tab=notifications" onClick={() => setNotificationsOpen(false)}>View all notifications</Link>
                     </div>
                   )}
                 </div>

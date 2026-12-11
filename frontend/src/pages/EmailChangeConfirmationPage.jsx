@@ -38,12 +38,12 @@ export default function EmailChangeConfirmationPage({ onUserUpdate }) {
         {message ? (
           <>
             <p className="email-confirm-success" role="status">{message}</p>
-            <p>You can continue using Staybnb. Sign in with the new email address next time.</p>
-            <Link className="btn btn-accent" to="/">Continue to Staybnb</Link>
+            <p>You can continue using MinglaRent. Sign in with the new email address next time.</p>
+            <Link className="btn btn-accent" to="/">Continue to MinglaRent</Link>
           </>
         ) : (
           <>
-            <p>Confirm that you want to use the new email address as your Staybnb login.</p>
+            <p>Confirm that you want to use the new email address as your MinglaRent login.</p>
             <button className="btn btn-accent" type="button" onClick={confirmChange} disabled={!token || busy}>
               {busy ? "Confirming…" : "Confirm email address"}
             </button>

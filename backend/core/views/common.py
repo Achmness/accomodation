@@ -676,7 +676,7 @@ def property_fields(body, perms, creating=False, current=None):
                         value.casefold() != SERVICE_AREA_CITY.casefold()
                         and not unchanged_existing_city
                     ):
-                        return None, "Staybnb currently accepts properties in Minglanilla, Cebu only."
+                        return None, "MinglaRent currently accepts properties in Minglanilla, Cebu only."
                     if value.casefold() == SERVICE_AREA_CITY.casefold():
                         value = SERVICE_AREA_CITY
                 fields[key] = value
@@ -731,7 +731,7 @@ def validate_service_area(fields, current=None, creating=False):
         for key in ("lat", "lng")
     )
     if city.casefold() != SERVICE_AREA_CITY.casefold() and (city_changed or location_changed):
-        return "Staybnb currently accepts properties in Minglanilla, Cebu only."
+        return "MinglaRent currently accepts properties in Minglanilla, Cebu only."
 
     if creating or location_changed:
         lat = fields.get("lat", current.lat if current else None)

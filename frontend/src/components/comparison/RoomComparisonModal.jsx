@@ -213,7 +213,7 @@ export default function RoomComparisonModal({
         <header className="room-compare-header">
           <div>
             <span className="room-compare-eyebrow">
-              {isRoomComparison ? "Room information" : "Staybnb comparison"}
+              {isRoomComparison ? "Room information" : "MinglaRent comparison"}
             </span>
             <h2 id="room-compare-title">
               {isRoomComparison ? `Compare rooms at ${property.name}` : "Compare properties"}

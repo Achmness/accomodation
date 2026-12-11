@@ -112,7 +112,7 @@ export default function DashboardLayout({
       <aside className="side">
         <Link to="/" className="logo">
           <LogoMark />
-          <span>Staybnb</span>
+          <span>MinglaRent</span>
         </Link>
         <span className="role-badge">{roleLabel}</span>
         <nav aria-label="Dashboard sections">

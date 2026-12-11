@@ -125,7 +125,7 @@ function PropertyEditor({
     const city = String(values.city || "").trim();
     if (city && city.toLowerCase() !== MINGLANILLA_CITY.toLowerCase()) {
       setLocationError(
-        "Staybnb only serves Minglanilla, Cebu. Change the city to Minglanilla before saving.",
+        "MinglaRent only serves Minglanilla, Cebu. Change the city to Minglanilla before saving.",
       );
       return;
     }
@@ -287,7 +287,7 @@ function PropertyEditor({
                 value={values.city || ""}
                 readOnly
               />
-              <small>Staybnb currently serves Minglanilla, Cebu only.</small>
+              <small>MinglaRent currently serves Minglanilla, Cebu only.</small>
             </label>
             <label className="wide-field">
               Description
@@ -463,7 +463,7 @@ function PropertyEditor({
               notice={locationNotice}
             />
             <small>
-              Staybnb serves Minglanilla, Cebu only. The outlined area shows
+              MinglaRent serves Minglanilla, Cebu only. The outlined area shows
               the service boundary; pins outside it must be corrected before saving.
             </small>
           </div>

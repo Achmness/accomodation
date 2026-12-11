@@ -81,7 +81,7 @@ function StaffAccess({ property, staffEmail, setStaffEmail }) {
     event.preventDefault();
     const email = String(staffEmail[property.id] || "").trim();
     if (!email) {
-      setFormStatus({ error: true, message: "Enter a Staybnb staff account email address." });
+      setFormStatus({ error: true, message: "Enter a MinglaRent staff account email address." });
       return;
     }
     setAdding(true);
@@ -159,7 +159,7 @@ function StaffAccess({ property, staffEmail, setStaffEmail }) {
       <div className="staff-access-head">
         <h3>Staff access</h3>
         <p className="staff-subtitle">
-          Assign existing Staybnb staff accounts to help manage this property and choose
+          Assign existing MinglaRent staff accounts to help manage this property and choose
           which sections they can access.
         </p>
       </div>
@@ -176,7 +176,7 @@ function StaffAccess({ property, staffEmail, setStaffEmail }) {
       <form className="staff-add-card" onSubmit={addStaff}>
         <div className="staff-add-head">
           <strong>Add staff</strong>
-          <small>The email must belong to an existing active Staybnb staff account.</small>
+          <small>The email must belong to an existing active MinglaRent staff account.</small>
         </div>
 
         <div className="staff-add-row">

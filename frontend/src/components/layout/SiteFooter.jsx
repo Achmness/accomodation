@@ -8,7 +8,7 @@ function SiteFooter({ id }) {
         <div>
           <h2>Property, considered differently.</h2>
           <p>
-            Staybnb helps you discover, compare and pin the places worth living
+            MinglaRent helps you discover, compare and pin the places worth living
             in.
           </p>
         </div>
@@ -34,7 +34,7 @@ function SiteFooter({ id }) {
       </div>
     
       <div className="container footer-bottom">
-        <span>© 2026 Staybnb</span>
+        <span>© 2026 MinglaRent</span>
         <span>Privacy Policy · Terms &amp; Conditions</span>
       </div>
     </footer>

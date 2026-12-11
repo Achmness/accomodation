@@ -676,7 +676,7 @@ def payment_receipt(request, payment_id):
         return Response({"error": "Receipt not found."}, status=404)
     if payment.status != "paid" or not hasattr(payment, "receipt"):
         return Response({"error": "A receipt is available only after successful payment."}, status=404)
-    receipt = {"brand": "Staybnb", "receipt_number": payment.receipt.receipt_number,
+    receipt = {"brand": "MinglaRent", "receipt_number": payment.receipt.receipt_number,
         "tenant": payment.tenant.name, "accommodation": payment.booking.accommodation.name,
         "booking_reference": f"STB-BOOKING-{payment.booking_id}", "payment_reference": payment.reference_number,
         "due_date": payment.schedule.due_date, "amount": str(payment.amount), "currency": "PHP",
@@ -684,7 +684,7 @@ def payment_receipt(request, payment_id):
         "status": payment.status}
     if request.query_params.get("download") == "1":
         rows = "".join(f"<tr><th>{escape(str(label))}</th><td>{escape(str(value or '—'))}</td></tr>" for label, value in receipt.items())
-        html = f"<!doctype html><meta charset='utf-8'><title>Staybnb receipt</title><style>body{{font:16px Arial,sans-serif;max-width:720px;margin:40px auto;color:#24352a}}h1{{color:#24583a}}table{{width:100%;border-collapse:collapse}}th,td{{text-align:left;padding:12px;border-bottom:1px solid #ddd}}th{{width:42%}}@media print{{button{{display:none}}}}</style><h1>Staybnb</h1><h2>Payment receipt</h2><table>{rows}</table><button onclick='window.print()'>Print receipt</button>"
+        html = f"<!doctype html><meta charset='utf-8'><title>MinglaRent receipt</title><style>body{{font:16px Arial,sans-serif;max-width:720px;margin:40px auto;color:#24352a}}h1{{color:#24583a}}table{{width:100%;border-collapse:collapse}}th,td{{text-align:left;padding:12px;border-bottom:1px solid #ddd}}th{{width:42%}}@media print{{button{{display:none}}}}</style><h1>MinglaRent</h1><h2>Payment receipt</h2><table>{rows}</table><button onclick='window.print()'>Print receipt</button>"
         response = HttpResponse(html, content_type="text/html; charset=utf-8")
         response["Content-Disposition"] = f"attachment; filename={payment.receipt.receipt_number}.html"
         return response

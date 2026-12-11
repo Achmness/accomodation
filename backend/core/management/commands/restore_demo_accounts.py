@@ -5,7 +5,7 @@ from core.models import User
 
 
 class Command(BaseCommand):
-    help = "Create or repair the Staybnb demo login accounts without changing other users."
+    help = "Create or repair the MinglaRent demo login accounts without changing other users."
 
     def handle(self, *args, **options):
         for account in DEMO_ACCOUNTS:

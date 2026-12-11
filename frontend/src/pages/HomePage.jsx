@@ -13,7 +13,7 @@ import { TYPES } from "../utils/app.js";
 function HomePage() {
   const [mapPreviewId, setMapPreviewId] = useState(null);
   const { data, error, loading } = useLoad(() => api("/api/home/"), []);
-  if (loading) return <main className="page-loading">Loading Staybnb…</main>;
+  if (loading) return <main className="page-loading">Loading MinglaRent…</main>;
   if (error)
     return (
       <main className="container">
@@ -42,7 +42,7 @@ function HomePage() {
         <div className="container hero-copy">
           <h1>Discover a place to stay with more clarity</h1>
           <p>
-            Staybnb helps you understand what truly makes a place worth your
+            MinglaRent helps you understand what truly makes a place worth your
             attention, from its exact location on the map to its rooms, rent and
             neighbourhood.
           </p>
@@ -156,10 +156,10 @@ function HomePage() {
           <div className="values-head">
             <div>
               <span className="eyebrow">Our values</span>
-              <h2>Why renters choose Staybnb</h2>
+              <h2>Why renters choose MinglaRent</h2>
             </div>
             <p className="values-intro">
-              Staybnb takes a different approach. We simplify the search by
+              MinglaRent takes a different approach. We simplify the search by
               focusing on what is relevant, so you can decide with confidence.
             </p>
           </div>

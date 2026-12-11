@@ -854,7 +854,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
   }
   if (!data) {
     return (
-      <main className="page-loading">{error || "Loading your Staybnb dashboard…"}</main>
+      <main className="page-loading">{error || "Loading your MinglaRent dashboard…"}</main>
     );
   }
 
@@ -864,7 +864,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
     avatar: removeAvatar ? null : avatarPreview || currentUser.avatar,
   };
   const avatarAction = (
-    <Link className="btn btn-line btn-sm" to="/my-staybnb?tab=profile">
+    <Link className="btn btn-line btn-sm" to="/my-minglarent?tab=profile">
       Edit my info
     </Link>
   );
@@ -875,7 +875,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
         <div className="seeker-brand">
           <Link to="/" className="logo">
             <LogoMark />
-            <span>Staybnb</span>
+          <span>MinglaRent</span>
           </Link>
         </div>
 
@@ -883,7 +883,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
           {SEEKER_TABS.map((item) => (
             <Link
               key={item.id}
-              to={`/my-staybnb?tab=${item.id}`}
+              to={`/my-minglarent?tab=${item.id}`}
               className={`${tab === item.id ? "on " : ""}${item.id === "owner" ? "seeker-nav-owner" : ""}`.trim()}
               aria-current={tab === item.id ? "page" : undefined}
             >
@@ -920,7 +920,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
               <div className="seeker-hero-id">
                 <Avatar user={currentUser} large />
                 <div>
-                  <span className="eyebrow">My Staybnb</span>
+                  <span className="eyebrow">My MinglaRent</span>
                   <h1>Hi there, {firstName(currentUser.name)}!</h1>
                   <p>Let’s help you find a stay you’ll love.</p>
                 </div>
@@ -938,7 +938,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                   </p>
                 </div>
                 {favoriteProperties.length > 0 && (
-                  <Link className="text-link" to="/my-staybnb?tab=favorites">
+                  <Link className="text-link" to="/my-minglarent?tab=favorites">
                     See all favorites
                   </Link>
                 )}
@@ -964,7 +964,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
             <ViewHead
               eyebrow="Account"
               title="Personal info"
-              subtitle="Update the details linked to your Staybnb account."
+              subtitle="Update the details linked to your MinglaRent account."
             />
             <Notice>{profileNotice}</Notice>
             <form className="seeker-form" onSubmit={saveProfile}>
@@ -1081,7 +1081,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
             <ViewHead
               eyebrow="Trust & safety"
               title="Identity verification"
-              subtitle="Verify your identity once to unlock booking requests. Only Staybnb Admins can review your document."
+                      subtitle="Verify your identity once to unlock booking requests. Only MinglaRent Admins can review your document."
             />
             {(() => {
               const identity = data.identity_verification || {};
@@ -1128,7 +1128,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                   <div className="seeker-panel">
                     <h2>Privacy notice and consent</h2>
                     <p className="muted">
-                      Your ID is stored privately, accessible only to authorized Admins, and retained according to Staybnb’s privacy policy.
+                      Your ID is stored privately, accessible only to authorized Admins, and retained according to MinglaRent’s privacy policy.
                     </p>
                     <details className="seeker-privacy-details">
                       <summary>View storage and retention details</summary>
@@ -1190,7 +1190,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                           onChange={(event) => setIdentityConsent(event.target.checked)}
                         />
                         <span>
-                          I consent to Staybnb collecting and reviewing my government-issued ID
+                          I consent to MinglaRent collecting and reviewing my government-issued ID
                           for identity verification.
                         </span>
                       </label>
@@ -1237,7 +1237,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
         {tab === "owner" && (
           <section className="seeker-view">
             <ViewHead
-              eyebrow="Grow with Staybnb"
+              eyebrow="Grow with MinglaRent"
               title="Become a Property Owner"
               subtitle="Apply to list your property. Once approved, this same account becomes your Owner Dashboard — your email, password, profile, bookings, and payments stay intact."
             />
@@ -1483,7 +1483,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
             <ViewHead
               eyebrow="Account"
               title="Account security"
-              subtitle="Keep your Staybnb account protected."
+              subtitle="Keep your MinglaRent account protected."
             />
             <div className="seeker-security-grid">
               <form className="seeker-form" onSubmit={changePassword}>
@@ -1548,7 +1548,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                     {currentUser.avatar ? "Profile photo added" : "Add a profile photo"}
                   </li>
                 </ul>
-                <p>Staybnb will never ask for your password by email or chat.</p>
+                <p>MinglaRent will never ask for your password by email or chat.</p>
               </aside>
             </div>
           </section>
@@ -1804,7 +1804,7 @@ function SeekerDashboardPage({ user, onLogout, onUserUpdate }) {
                 <p>
                   {savedPreferences
                     ? "Your saved preferences are active on property cards and listing pages."
-                    : "Save your preferences to activate match badges across Staybnb."}
+                    : "Save your preferences to activate match badges across MinglaRent."}
                 </p>
               </aside>
             </div>
