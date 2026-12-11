@@ -1189,6 +1189,79 @@
   }
 }
 
+@media (max-width: 430px) {
+  .property-modal-header {
+    padding-inline: 0.75rem;
+  }
+
+  .property-modal-summary {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .property-modal-tabs {
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .property-modal-tabs button {
+    flex: 0 0 auto;
+    padding-inline: 0.65rem;
+  }
+
+  .property-modal-body {
+    padding: 0.55rem;
+  }
+
+  .property-modal-panel[data-property-panel="map"] .detail-map {
+    min-height: 240px;
+  }
+}
+
+@media (max-width: 640px) {
+  .property-modal-dialog,
+  .property-modal-body,
+  .property-modal-panel {
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .property-modal-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .property-modal-tabs button {
+    min-height: 42px;
+    white-space: nowrap;
+  }
+
+  .room-offer {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    min-width: 0;
+  }
+
+  .room-offer-info {
+    min-width: 0;
+  }
+
+  .room-offer-actions {
+    grid-column: 1 / -1;
+    width: 100%;
+    align-items: stretch;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .room-offer-actions .btn {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
 .detail-gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));

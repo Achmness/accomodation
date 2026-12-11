@@ -19,6 +19,13 @@
   flex-direction:column;
   overflow:hidden;
   box-shadow:0 24px 80px rgba(43,26,15,.28);
+  box-sizing:border-box;
+  max-width:100%;
+  overflow-x:hidden;
+}
+
+.gallery-modal * {
+  box-sizing:border-box;
 }
 
 .gallery-modal--prices {
@@ -41,6 +48,7 @@
   gap:.65rem;
   padding:.65rem 1.25rem;
   border-bottom:1px solid var(--line);
+  min-width:0;
 }
 
 .gallery-header > div:first-child {
@@ -65,6 +73,7 @@
   justify-content:flex-end;
   flex-wrap:wrap;
   gap:.5rem;
+  min-width:0;
 }
 
 .gallery-header-rate {
@@ -168,6 +177,13 @@
   font-size:1.6rem!important;
   line-height:1;
   min-width:42px;
+  min-height:42px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  padding:.45rem .65rem;
+  background:var(--color-card);
+  color:var(--ink);
+  cursor:pointer;
 }
 
 .viewer-close {
@@ -178,11 +194,18 @@
 
 .gallery-tabs {
   display:flex;
+  flex-wrap:nowrap;
   gap:.45rem;
   overflow-x:auto;
   padding:.45rem 1.25rem;
   border-bottom:1px solid var(--line);
   scrollbar-width:thin;
+}
+
+.gallery-tabs button {
+  flex:0 0 auto;
+  white-space:nowrap;
+  min-height:42px;
 }
 
 .gallery-categories {
@@ -214,6 +237,7 @@
 
 .gallery-body {
   overflow:auto;
+  overflow-x:hidden;
   padding:1.2rem 1.5rem 2rem;
   flex:1;
 }
@@ -961,19 +985,29 @@
     width:100vw;
     height:100dvh;
     border-radius:0;
+    max-width:100vw;
+    overflow-x:hidden;
   }
   .gallery-modal--prices {
     height:auto;
     max-height:100dvh;
   }
   .gallery-header {
-    padding:.55rem .7rem;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:start;
+    padding:.65rem .75rem;
   }
   .gallery-header h2 {
     font-size:1.1rem;
   }
   .gallery-header-actions {
+    grid-column:1 / -1;
+    grid-row:2;
+    justify-content:flex-start;
     gap:.3rem;
+    width:100%;
+    padding-top:.15rem;
   }
   .gallery-header-rate {
     display:none;
@@ -985,6 +1019,7 @@
   .gallery-tabs {
     gap:.35rem;
     padding:.35rem .7rem;
+    flex-wrap:nowrap;
   }
   .gallery-tabs button {
     padding:.4rem .65rem;
@@ -992,6 +1027,8 @@
   }
   .gallery-body {
     padding:.8rem;
+    max-width:100%;
+    overflow-x:hidden;
   }
   .gallery-body--map {
     padding:0;
@@ -1004,6 +1041,7 @@
     padding:.65rem .8rem .85rem;
   }
   .monthly-rate-card {
+    align-items:flex-start;
     gap:.75rem;
     padding:.75rem;
   }
@@ -1015,6 +1053,21 @@
   .monthly-rate-icon svg {
     width:25px;
     height:25px;
+  }
+  .monthly-rate-copy > strong {
+    font-size:1.35rem;
+    line-height:1.2;
+  }
+  .monthly-rate-copy > strong small {
+    display:inline-block;
+    margin-left:.15rem;
+    font-size:.78rem;
+    white-space:nowrap;
+  }
+  .monthly-rate-copy p {
+    margin-top:.45rem;
+    font-size:.78rem;
+    line-height:1.45;
   }
   .available-rooms-heading {
     align-items:flex-start;
@@ -1063,5 +1116,66 @@
   }
   .viewer-next {
     right:.45rem;
+  }
+}
+
+@media(max-width:640px) {
+  .price-room-card {
+    grid-template-columns:auto minmax(0,1fr);
+    align-items:start;
+  }
+
+  .price-room-action {
+    grid-column:1 / -1;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    width:100%;
+    min-width:0;
+    gap:.45rem;
+  }
+
+  .price-room-rate {
+    min-width:0;
+    overflow-wrap:anywhere;
+    white-space:normal;
+  }
+
+  .price-room-card .btn {
+    grid-column:1 / -1;
+    width:100%;
+    min-width:0;
+  }
+
+  .price-room-action .compare-toggle,
+  .price-room-card .compare-toggle {
+    grid-column:2;
+    width:auto;
+    min-width:0;
+  }
+}
+
+@media(max-width:420px) {
+  .gallery-header {
+    align-items:flex-start;
+    flex-wrap:wrap;
+    gap:.35rem;
+  }
+
+  .gallery-header-actions {
+    width:100%;
+    justify-content:flex-end;
+  }
+
+  .gallery-body {
+    padding:.6rem;
+  }
+
+  .gallery-tabs {
+    overflow-x:auto;
+  }
+
+  .gallery-grid {
+    grid-auto-rows:130px;
   }
 }

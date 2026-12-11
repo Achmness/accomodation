@@ -27,6 +27,7 @@ function BrowsePage({ user }) {
   const [comparisonNotice, setComparisonNotice] = useState("");
   const [comparedProperties, setComparedProperties] = useState([]);
   const [comparisonModalOpen, setComparisonModalOpen] = useState(false);
+  const [mobileMapOpen, setMobileMapOpen] = useState(false);
   const [preferenceVersion, setPreferenceVersion] = useState(0);
   const openingRequest = useRef(0);
   const preferencesOpen = params.get("preferences") === "1";
@@ -123,7 +124,7 @@ function BrowsePage({ user }) {
             <p className="empty browse-empty">Finding properties…</p>
           ) : (
             <>
-              <div className="browse-results">
+              <div className={`browse-results${mobileMapOpen ? " is-mobile-map" : ""}`}>
               {comparisonNotice && (
                 <p className="compare-limit-notice" role="status">
                   {comparisonNotice}
@@ -356,6 +357,15 @@ function BrowsePage({ user }) {
                   onMarkerClick={(property) => setMapPreviewId(property.id)}
                 />
               </aside>
+              <div className="browse-mobile-view-toggle" role="group" aria-label="Browse view">
+                <button
+                  type="button"
+                  className="btn btn-dark btn-sm"
+                  onClick={() => setMobileMapOpen((open) => !open)}
+                >
+                  {mobileMapOpen ? "Show list" : "Show map"}
+                </button>
+              </div>
               </div>
             </>
           )}

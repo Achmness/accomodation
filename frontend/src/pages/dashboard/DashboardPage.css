@@ -663,3 +663,31 @@ form.inline select {
     flex: 1 1 calc(50% - 0.5rem);
   }
 }
+
+@media (max-width: 767px) {
+  .dash-modal {
+    padding: 0;
+  }
+
+  .dash-modal-card,
+  .dash-modal-card--wide {
+    width: 100%;
+    min-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .dash-modal-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    margin-inline: -1rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--line);
+    background: color-mix(in srgb, var(--paper) 94%, transparent);
+  }
+
+  .dash-modal-actions .btn {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}

@@ -691,6 +691,13 @@ export default function GalleryModal({
               {property.city ? `, ${property.city}` : ""}
             </small>
           </div>
+          <button
+            className="gallery-close"
+            onClick={onClose}
+            aria-label="Close gallery"
+          >
+            ×
+          </button>
           <div className="gallery-header-actions">
             {!photosOnly && (
               <span className="gallery-header-rate">
@@ -736,13 +743,6 @@ export default function GalleryModal({
               aria-label="Favorite property"
             >
               {favorite ? "♥" : "♡"} Favorite
-            </button>
-            <button
-              className="gallery-close"
-              onClick={onClose}
-              aria-label="Close gallery"
-            >
-              ×
             </button>
           </div>
         </header>

@@ -148,6 +148,7 @@ function Header({ user, onLogout }) {
   const [notifications, setNotifications] = useState([]);
   const [readIds, setReadIds] = useState(() => readNotificationIds());
   const [hasSavedPreferences, setHasSavedPreferences] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const menuRef = useRef(null);
   const notificationsRef = useRef(null);
   const isBrowse = pathname === "/properties";
@@ -161,6 +162,12 @@ function Header({ user, onLogout }) {
       ? "newest"
       : sortParam || defaultSort;
   const preferencesOpen = params.get("preferences") === "1";
+  const mobileFilterCount = [
+    params.get("type"),
+    params.get("max_price"),
+    sortParam && sortParam !== defaultSort ? sortParam : "",
+    preferencesOpen ? "preferences" : "",
+  ].filter(Boolean).length;
   const togglePreferences = () => {
     const next = new URLSearchParams(params);
     if (preferencesOpen) next.delete("preferences");
@@ -446,8 +453,20 @@ function Header({ user, onLogout }) {
       </div>
       {isBrowse && (
         <div className="browse-tools">
+          <button
+            type="button"
+            className="browse-mobile-filter-toggle"
+            aria-expanded={mobileFiltersOpen}
+            aria-controls="browse-filter-panel"
+            onClick={() => setMobileFiltersOpen((open) => !open)}
+          >
+            <span>Filters</span>
+            {mobileFilterCount > 0 && <strong>{mobileFilterCount}</strong>}
+            <span aria-hidden="true">{mobileFiltersOpen ? "−" : "+"}</span>
+          </button>
           <form
-            className={`filters browse-filters${isSeeker ? " has-preferences" : ""}`}
+            id="browse-filter-panel"
+            className={`filters browse-filters${isSeeker ? " has-preferences" : ""}${mobileFiltersOpen ? " is-mobile-open" : ""}`}
             onSubmit={(event) => event.preventDefault()}
           >
             <label>

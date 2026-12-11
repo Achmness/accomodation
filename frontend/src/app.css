@@ -120,6 +120,13 @@ body {
   background: var(--color-bg);
   color: var(--ink);
   font: 400 1rem/1.6 var(--sans);
+  overflow-x: clip;
+}
+
+#root {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 h1 {
@@ -602,6 +609,41 @@ a {
   .request-row {
     align-items: flex-start;
     flex-wrap: wrap;
+  }
+}
+
+/* Shared mobile guardrails. Page-specific styles still own their layouts;
+   these rules keep controls usable at the narrowest supported widths. */
+@media (max-width: 767px) {
+  section {
+    padding: 3.5rem 0;
+  }
+
+  .container {
+    width: min(100% - 1.25rem, var(--max));
+  }
+
+  .panel {
+    margin-bottom: 1rem;
+    padding: 1rem;
+    border-radius: 14px;
+  }
+
+  .btn:not(.btn-sm) {
+    min-height: 42px;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    max-width: 100%;
+  }
+
+  input,
+  select,
+  textarea {
+    min-width: 0;
   }
 }
 

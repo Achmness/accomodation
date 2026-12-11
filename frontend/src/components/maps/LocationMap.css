@@ -81,6 +81,12 @@
 .property-price-icon {
   border: 0;
   background: transparent;
+  width: max-content !important;
+  z-index: 1;
+}
+
+.property-price-icon.is-highlighted {
+  z-index: 20 !important;
 }
 
 .property-price-marker {
@@ -90,6 +96,8 @@
   flex-direction: column;
   align-items: center;
   pointer-events: none;
+  width: max-content;
+  z-index: 1;
 }
 
 .property-price-pill {

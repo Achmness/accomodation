@@ -149,7 +149,7 @@ function PriceMarker({ point, onSelect, highlighted = false }) {
   const icon = useMemo(
     () =>
       divIcon({
-        className: "property-price-icon",
+        className: `property-price-icon${highlighted ? " is-highlighted" : ""}`,
         html: `<span class="property-price-marker"><span class="property-price-pill${
           highlighted ? " is-highlighted" : ""
         }">${escapeHtml(
@@ -165,6 +165,7 @@ function PriceMarker({ point, onSelect, highlighted = false }) {
     <Marker
       position={[point.lat, point.lng]}
       icon={icon}
+      zIndexOffset={highlighted ? 1000 : 0}
       eventHandlers={onSelect ? { click: () => onSelect(point) } : undefined}
     />
   );
