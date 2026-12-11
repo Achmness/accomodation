@@ -935,15 +935,15 @@ function PropertyManager({
       {panelTab === "amenities" && (
         <div className="acc-panel-body acc-amenities">
           <div>
-            <h3>Facilities & amenities</h3>
+            <h3>Amenities</h3>
             <AmenityList
               value={property.facilities}
-              emptyLabel="No facilities saved for this property yet."
+              emptyLabel="No amenities saved for this property yet."
             />
           </div>
           <div>
-            <h3>House rules</h3>
-            <AmenityList value={property.rules} emptyLabel="No house rules saved yet." />
+            <h3>Rules &amp; policy</h3>
+            <AmenityList value={property.rules} emptyLabel="No rules saved yet." />
           </div>
           {canDetails && (
             <button type="button" className="btn btn-line btn-sm" onClick={onEditDetails}>

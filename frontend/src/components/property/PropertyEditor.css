@@ -325,3 +325,80 @@
   font-size: 0.74rem;
   font-weight: 600;
 }
+
+/* Standardized amenity and house-rule pill toggles. */
+.editor-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.1rem;
+}
+
+.editor-form .editor-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--color-beige);
+  color: var(--color-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.editor-form .editor-pill::before {
+  content: "";
+  width: 0.55rem;
+  height: 0.55rem;
+  flex-shrink: 0;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.4;
+  transition: opacity 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+.editor-form .editor-pill:hover {
+  border-color: var(--color-accent-soft);
+  background: var(--color-bg-soft);
+  transform: translateY(-1px);
+}
+
+.editor-form .editor-pill:focus-within {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.editor-form .editor-pill.is-on {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-bg);
+  box-shadow: 0 3px 12px rgba(59, 36, 21, 0.2);
+}
+
+.editor-form .editor-pill.is-on::before {
+  border-color: var(--color-bg);
+  background: var(--color-bg);
+  opacity: 1;
+}
+
+.editor-form .editor-pill input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}

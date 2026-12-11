@@ -155,6 +155,7 @@ class Accommodation(models.Model):
     # e.g. "Female only", "Sub-meter", "Near highway". Used by suitability matching.
     custom_tags = models.JSONField(default=list, blank=True)
     address = models.CharField(max_length=200, blank=True, default="")
+    barangay = models.CharField(max_length=80, blank=True, default="")
     city = models.CharField(max_length=80, blank=True, default="")
     price = models.PositiveIntegerField(default=0)
     # House-level occupancy and layout; for room-based properties, room-level fields apply.

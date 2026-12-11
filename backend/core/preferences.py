@@ -184,7 +184,10 @@ def tag_matches(tag, corpus):
 
 
 def property_barangay(accommodation):
-    """Best-effort barangay derived from the stored address text."""
+    """Return the stored barangay, falling back to text derived from the address."""
+    stored = str(getattr(accommodation, "barangay", "") or "").strip()
+    if stored:
+        return stored
     address = _normalize(accommodation.address)
     if not address:
         return ""

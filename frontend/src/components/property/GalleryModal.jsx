@@ -437,7 +437,7 @@ function InfoTab({ property }) {
       {(amenities.length || facilities.length) > 0 && (
         <section className="info-section">
           <span className="info-kicker">What&apos;s included</span>
-          <h3>Amenities and facilities</h3>
+          <h3>Amenities</h3>
           {amenities.length > 0 && (
             <div className="info-amenities">
               {amenities.map((key) => {
@@ -463,7 +463,7 @@ function InfoTab({ property }) {
       {rules.length > 0 && (
         <section className="info-section">
           <span className="info-kicker">Good to know</span>
-          <h3>House rules</h3>
+          <h3>Rules &amp; policy</h3>
           <ul className="info-rules">
             {rules.map((rule, index) => (
               <li key={`${rule}-${index}`}>

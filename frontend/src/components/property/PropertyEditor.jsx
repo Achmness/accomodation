@@ -14,6 +14,13 @@ import {
   MAX_IMAGE_SIZE_MB,
   oversizedImages,
 } from "../../utils/images.js";
+import {
+  AMENITY_OPTIONS,
+  MINGLANILLA_BARANGAYS,
+  RULE_OPTIONS,
+  labelsFromText,
+  toggleOptionText,
+} from "../../utils/propertyOptions.js";
 
 const emptyProperty = {
   name: "",
@@ -23,6 +30,7 @@ const emptyProperty = {
   rules: "",
   custom_tags: "",
   address: "",
+  barangay: "",
   city: "Minglanilla",
   price: "",
   max_occupants: 1,
@@ -57,6 +65,12 @@ function PropertyEditor({
   const canEditLocation = !property || property.permissions?.location;
   const canManage = !property || property.permissions?.manage;
   const set = (key, value) => setValues((old) => ({ ...old, [key]: value }));
+  const selectedAmenities = labelsFromText(values.facilities, AMENITY_OPTIONS);
+  const selectedRules = labelsFromText(values.rules, RULE_OPTIONS);
+  const toggleAmenity = (option) =>
+    set("facilities", toggleOptionText(values.facilities, AMENITY_OPTIONS, option));
+  const toggleRule = (option) =>
+    set("rules", toggleOptionText(values.rules, RULE_OPTIONS, option));
   const selectPhotos = (fileList) => {
     const files = Array.from(fileList || []).slice(0, 1);
     const tooLarge = oversizedImages(files);
@@ -91,6 +105,10 @@ function PropertyEditor({
     setLocationNotice("");
     if (canEditDetails && !String(values.name || "").trim()) {
       setSubmitError("A property name is required.");
+      return;
+    }
+    if (canEditDetails && !MINGLANILLA_BARANGAYS.includes(values.barangay)) {
+      setSubmitError("Select the barangay for this property.");
       return;
     }
     if (isAdmin && !property && !values.owner_id) {
@@ -244,11 +262,24 @@ function PropertyEditor({
               <label>Bathrooms<input type="number" min="0" value={values.bathrooms ?? 0} onChange={(event) => set("bathrooms", event.target.value)} /></label>
             </>}
             <label>
-              Address
+              Street/Address
               <input
                 value={values.address || ""}
                 onChange={(event) => set("address", event.target.value)}
               />
+            </label>
+            <label>
+              Barangay
+              <select
+                required
+                value={values.barangay || ""}
+                onChange={(event) => set("barangay", event.target.value)}
+              >
+                <option value="">Select barangay</option>
+                {MINGLANILLA_BARANGAYS.map((barangay) => (
+                  <option key={barangay}>{barangay}</option>
+                ))}
+              </select>
             </label>
             <label>
               City
@@ -266,22 +297,42 @@ function PropertyEditor({
                 onChange={(event) => set("description", event.target.value)}
               />
             </label>
-            <label>
-              Facilities (one per line)
-              <textarea
-                rows="3"
-                value={values.facilities || ""}
-                onChange={(event) => set("facilities", event.target.value)}
-              />
-            </label>
-            <label>
-              House rules (one per line)
-              <textarea
-                rows="3"
-                value={values.rules || ""}
-                onChange={(event) => set("rules", event.target.value)}
-              />
-            </label>
+            <div className="wide-field">
+              <span className="field-label">Amenities</span>
+              <div className="editor-pills" role="group" aria-label="Amenities">
+                {AMENITY_OPTIONS.map((option) => {
+                  const active = selectedAmenities.includes(option.label);
+                  return (
+                    <label key={option.key} className={`editor-pill${active ? " is-on" : ""}`}>
+                      <input
+                        type="checkbox"
+                        checked={active}
+                        onChange={() => toggleAmenity(option)}
+                      />
+                      <span>{option.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="wide-field">
+              <span className="field-label">Rules &amp; policy</span>
+              <div className="editor-pills" role="group" aria-label="Rules and policy">
+                {RULE_OPTIONS.map((option) => {
+                  const active = selectedRules.includes(option.label);
+                  return (
+                    <label key={option.key} className={`editor-pill${active ? " is-on" : ""}`}>
+                      <input
+                        type="checkbox"
+                        checked={active}
+                        onChange={() => toggleRule(option)}
+                      />
+                      <span>{option.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
             <label className="wide-field">
               Custom tags / additional features
               <input

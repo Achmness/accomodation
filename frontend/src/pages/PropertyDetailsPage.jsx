@@ -426,8 +426,8 @@ function DetailPage({ user }) {
             {[
               ["rooms", property.type === "House" ? "Property information" : "Room information"],
               ["photos", "Photos"],
-              ["facilities", "Facilities"],
-              ["rules", "Rules"],
+              ["facilities", "Amenities"],
+              ["rules", "Rules & policy"],
               ["about", "About"],
               ["location", "Location"],
             ].map(([id, label]) => (
@@ -708,7 +708,7 @@ function DetailPage({ user }) {
                 <div className="detail-section-heading">
                   <div>
                     <span className="eyebrow">Available at this property</span>
-                    <h2>Facilities</h2>
+                    <h2>Amenities</h2>
                   </div>
                 </div>
                 {facilities.length ? (
@@ -719,7 +719,7 @@ function DetailPage({ user }) {
                   </ul>
                 ) : (
                   <p className="muted detail-empty">
-                    Facilities have not been provided yet.
+                    Amenities have not been provided yet.
                   </p>
                 )}
               </section>
@@ -727,7 +727,7 @@ function DetailPage({ user }) {
                 <div className="detail-section-heading">
                   <div>
                     <span className="eyebrow">Before requesting a booking</span>
-                    <h2>House rules</h2>
+                    <h2>Rules &amp; policy</h2>
                   </div>
                 </div>
                 {rules.length ? (
@@ -738,7 +738,7 @@ function DetailPage({ user }) {
                   </ul>
                 ) : (
                   <p className="muted detail-empty">
-                    House rules have not been provided yet. Please ask the owner
+                    Rules &amp; policy have not been provided yet. Please ask the owner
                     if you have questions.
                   </p>
                 )}

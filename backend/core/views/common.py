@@ -627,6 +627,11 @@ def property_fields(body, perms, creating=False, current=None):
                     if value.casefold() == SERVICE_AREA_CITY.casefold():
                         value = SERVICE_AREA_CITY
                 fields[key] = value
+        if "barangay" in body:
+            barangay = str(body["barangay"]).strip()[:80]
+            if barangay and barangay not in MINGLANILLA_BARANGAYS:
+                return None, "Choose a barangay from the Minglanilla list."
+            fields["barangay"] = barangay
         if "custom_tags" in body:
             fields["custom_tags"] = parse_custom_tags(body["custom_tags"])
         if "price" in body:

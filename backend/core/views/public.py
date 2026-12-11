@@ -52,7 +52,12 @@ def properties(request):
     property_type = request.GET.get("type", "")
     requested_sort = request.GET.get("sort", "")
     if query:
-        qs = qs.filter(Q(name__icontains=query) | Q(city__icontains=query) | Q(address__icontains=query))
+        qs = qs.filter(
+            Q(name__icontains=query)
+            | Q(city__icontains=query)
+            | Q(address__icontains=query)
+            | Q(barangay__icontains=query)
+        )
     if property_type in Accommodation.TYPES:
         qs = qs.filter(type=property_type)
     try:
