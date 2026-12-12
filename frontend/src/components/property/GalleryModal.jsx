@@ -8,7 +8,7 @@ import {
   setFavorite,
 } from "../../utils/stays.js";
 import { floorLabel, crTypeLabel, genderPolicyLabel, electricityBillingLabel, waterBillingLabel } from "../../utils/rooms.js";
-import CompareToggle from "../comparison/CompareToggle.jsx";
+import CompareToggle from "./CompareToggle.jsx";
 
 const categoryLabels = {
   room: "Rooms",

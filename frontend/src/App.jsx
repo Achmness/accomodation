@@ -16,7 +16,7 @@ import PropertyDetailsPage from "./pages/PropertyDetailsPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import DashboardPage from "./pages/dashboard/DashboardPage.jsx";
-import SeekerDashboardPage from "./pages/dashboard/SeekerDashboardPage.jsx";
+import SeekerDashboardPage from "./pages/seeker/SeekerDashboardPage.jsx";
 import PaymentDashboardPage from "./pages/PaymentDashboardPage.jsx";
 import EmailChangeConfirmationPage from "./pages/EmailChangeConfirmationPage.jsx";
 import ComparisonPage from "./pages/ComparisonPage.jsx";
@@ -32,6 +32,22 @@ function LegacySeekerRoute() {
       to={`/my-minglarent${location.search}${location.hash}`}
       replace
     />
+  );
+}
+
+function RoleDashboardRoute({ user, authLoaded, onLogout, onUserUpdate, role }) {
+  if (!authLoaded) return <main className="page-loading">Loading…</main>;
+  if (role === "seeker") {
+    return user?.role === "seeker" ? (
+      <SeekerDashboardPage user={user} onLogout={onLogout} onUserUpdate={onUserUpdate} />
+    ) : (
+      <Navigate to={user ? "/dashboard" : "/login"} replace />
+    );
+  }
+  return user && user.role === role ? (
+    <DashboardPage user={user} onLogout={onLogout} onUserUpdate={onUserUpdate} />
+  ) : (
+    <Navigate to={user ? (staffRole(user) ? "/dashboard" : "/my-minglarent") : "/login"} replace />
   );
 }
 
@@ -67,7 +83,11 @@ export default function App() {
     pathname.startsWith("/reset-password") ||
     pathname === "/my-minglarent" ||
     pathname === "/my-staybnb" ||
-    pathname.startsWith("/dashboard");
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/admin/dashboard") ||
+    pathname.startsWith("/owner/dashboard") ||
+    pathname.startsWith("/staff/dashboard") ||
+    pathname.startsWith("/seeker/dashboard");
   return (
     <>
       {!standalone && <Header user={user} onLogout={logout} />}
@@ -126,12 +146,16 @@ export default function App() {
           }
         />
         <Route path="/my-staybnb" element={<LegacySeekerRoute />} />
+        <Route path="/admin/dashboard" element={<RoleDashboardRoute user={user} authLoaded={authLoaded} onLogout={logout} onUserUpdate={setUser} role="admin" />} />
+        <Route path="/owner/dashboard" element={<RoleDashboardRoute user={user} authLoaded={authLoaded} onLogout={logout} onUserUpdate={setUser} role="owner" />} />
+        <Route path="/staff/dashboard" element={<RoleDashboardRoute user={user} authLoaded={authLoaded} onLogout={logout} onUserUpdate={setUser} role="staff" />} />
+        <Route path="/seeker/dashboard" element={<RoleDashboardRoute user={user} authLoaded={authLoaded} onLogout={logout} onUserUpdate={setUser} role="seeker" />} />
         <Route
           path="/dashboard"
           element={
             authLoaded ? (
               staffRole(user) ? (
-                <DashboardPage user={user} onLogout={logout} />
+                <DashboardPage user={user} onLogout={logout} onUserUpdate={setUser} />
               ) : (
                 <Navigate to="/login" replace />
               )

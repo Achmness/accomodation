@@ -1,18 +1,18 @@
 import "./PaymentManagement.css";
 import { useEffect, useMemo, useState } from "react";
-import CashConfirmationModal from "../payments/CashConfirmationModal.jsx";
-import PaymentDetailsModal from "../payments/PaymentDetailsModal.jsx";
-import PaymentFilters from "../payments/PaymentFilters.jsx";
-import { OverdueBalances, UpcomingMoveIns } from "../payments/PaymentScheduleTables.jsx";
-import PaymentStatusTabs from "../payments/PaymentStatusTabs.jsx";
-import PaymentSummaryCards from "../payments/PaymentSummaryCards.jsx";
-import PaymentTable from "../payments/PaymentTable.jsx";
+import CashConfirmationModal from "./CashConfirmationModal.jsx";
+import PaymentDetailsModal from "./PaymentDetailsModal.jsx";
+import PaymentFilters from "./PaymentFilters.jsx";
+import { OverdueBalances, UpcomingMoveIns } from "./PaymentScheduleTables.jsx";
+import PaymentStatusTabs from "./PaymentStatusTabs.jsx";
+import PaymentSummaryCards from "./PaymentSummaryCards.jsx";
+import PaymentTable from "./PaymentTable.jsx";
 import {
   PAYMENT_TABS,
   manilaDate,
   money,
   transactionDate,
-} from "../payments/paymentUtils.js";
+} from "./paymentUtils.js";
 
 // Shared payments workspace used by both owner and staff dashboards.
 // The server scopes all rows, totals and property options to the user.

@@ -1,7 +1,7 @@
-import Overview from "../../components/dashboard/Overview.jsx";
-import Accommodations from "../../components/dashboard/Accommodations.jsx";
-import Requests from "../../components/dashboard/Requests.jsx";
-import PaymentManagement from "../../components/dashboard/PaymentManagement.jsx";
+import Overview from "./Overview.jsx";
+import Accommodations from "./Accommodations.jsx";
+import Requests from "./Requests.jsx";
+import PaymentManagement from "./PaymentManagement.jsx";
 
 export default function DashboardContent({
   tab,

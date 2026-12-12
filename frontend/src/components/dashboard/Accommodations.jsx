@@ -1,7 +1,7 @@
 import "./Accommodations.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import PropertyEditor from "../property/PropertyEditor.jsx";
+import PropertyEditor from "./PropertyEditor.jsx";
 import FileUpload from "../common/FileUpload.jsx";
 import StaffAccess from "./StaffAccess.jsx";
 import StatusBadge from "./StatusBadge.jsx";

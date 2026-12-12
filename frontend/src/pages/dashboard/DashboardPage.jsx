@@ -1,123 +1,84 @@
 import "./DashboardPage.css";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { api } from "../../services/api.js";
 import Notice from "../../components/common/Notice.jsx";
-import AdminDashboardPage from "./AdminDashboardPage.jsx";
-import OwnerDashboardPage from "./OwnerDashboardPage.jsx";
-import StaffDashboardPage from "./StaffDashboardPage.jsx";
+import AdminDashboardPage from "../admin/AdminDashboardPage.jsx";
+import OwnerDashboardPage from "../owner/OwnerDashboardPage.jsx";
+import StaffDashboardPage from "../staff/StaffDashboardPage.jsx";
 import { staffRole } from "../../utils/app.js";
 import {
   dashboardTabsForUser,
   defaultDashboardTab,
 } from "../../utils/dashboardNavigation.js";
+import useDashboardData from "../../hooks/useDashboardData.js";
+import useDashboardActions from "../../hooks/useDashboardActions.js";
 
-function DashboardPage({ user, onLogout }) {
+function DashboardPage({ user, onLogout, onUserUpdate }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const availableTabs = dashboardTabsForUser(user);
   const fallbackTab = defaultDashboardTab(user);
-  const requestedTab = searchParams.get("tab") || fallbackTab;
+  const rawRequestedTab = searchParams.get("tab");
+  const requestedTab = rawRequestedTab || fallbackTab;
+  const normalizedRequestedTab = String(requestedTab).trim().toLowerCase();
   const dashboardFilter = searchParams.get("filter") || "";
-  const tab = availableTabs.includes(requestedTab) ? requestedTab : fallbackTab;
-  const canViewPayments =
-    user.role !== "staff" || Boolean(user.staff_permissions?.payments);
-  const [dashboard, setDashboard] = useState(null);
-  const [payments, setPayments] = useState(null);
-  const [users, setUsers] = useState([]);
-  const [verifications, setVerifications] = useState([]);
-  const [ownerApplications, setOwnerApplications] = useState([]);
-  const [propertyRequests, setPropertyRequests] = useState({
-    removals: [],
-    reactivations: [],
-  });
-  const [system, setSystem] = useState(null);
-  const [notice, setNotice] = useState("");
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [staffEmail, setStaffEmail] = useState({});
-  const [addSignal, setAddSignal] = useState(0);
+  const tab =
+    availableTabs.find(
+      (item) => item.toLowerCase() === normalizedRequestedTab,
+    ) || fallbackTab;
 
-  const load = useCallback(async () => {
-    if (user.role === "admin") {
-      const [
-        dashboardData,
-        usersData,
-        verificationData,
-        applicationData,
-        requestData,
-      ] = await Promise.all([
-        api("/api/dashboard/"),
-        api("/api/dashboard/users/"),
-        api("/api/dashboard/verifications/"),
-        api("/api/dashboard/owner-applications/"),
-        api("/api/dashboard/property-requests/"),
-      ]);
-      setDashboard(dashboardData);
-      setUsers(usersData.users || []);
-      setVerifications(verificationData.verifications || []);
-      setOwnerApplications(applicationData.applications || []);
-      setPropertyRequests({
-        removals: requestData.removals || [],
-        reactivations: requestData.reactivations || [],
-      });
-      setPayments(null);
-      return;
-    }
-    const dashboardData = await api("/api/dashboard/");
-    setDashboard(dashboardData);
-    // Staff without the cash-payments permission must not call the payments
-    // endpoint; doing so would (correctly) return 403 and break the dashboard.
-    if (canViewPayments) {
-      setPayments(await api("/api/dashboard/payments/"));
-    } else {
-      setPayments(null);
-    }
-    setPropertyRequests({
-      removals: dashboardData.property_removal_requests || [],
-      reactivations: dashboardData.property_reactivation_requests || [],
-    });
-  }, [user.role, canViewPayments]);
+  const dashboardData = useDashboardData({ user, onUserUpdate });
+  const {
+    dashboard,
+    payments,
+    users,
+    verifications,
+    ownerApplications,
+    propertyRequests,
+    system,
+    notice,
+    failed,
+    busy,
+    staffEmail,
+    addSignal,
+    setStaffEmail,
+    setNotice,
+    setFailed,
+    refreshData,
+    run,
+  } = dashboardData;
 
   useEffect(() => {
-    load().catch((error) => {
-      setFailed(true);
-      setNotice(error.message);
-    });
-  }, [load]);
-
-  const refresh = useCallback(async () => {
-    await load();
-    if (user.role === "admin" && system) {
-      setSystem(await api("/api/dashboard/system/"));
+    if (rawRequestedTab && normalizedRequestedTab === tab.toLowerCase()) return;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set("tab", tab);
+    if (
+      rawRequestedTab &&
+      !availableTabs.some(
+        (item) => item.toLowerCase() === String(rawRequestedTab).trim().toLowerCase(),
+      )
+    ) {
+      nextParams.delete("filter");
     }
-  }, [load, system, user.role]);
-
-  const run = async (action, message = "Changes saved.", onError) => {
-    setBusy(true);
-    setFailed(false);
-    try {
-      await action();
-      await refresh();
-      setNotice(message);
-      return true;
-    } catch (error) {
-      setFailed(true);
-      setNotice(error.message);
-      if (onError) onError(error.message, error.data);
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+    setSearchParams(nextParams, { replace: true });
+  }, [availableTabs, normalizedRequestedTab, rawRequestedTab, searchParams, setSearchParams, tab]);
 
   const changeTab = (nextTab, filter = "") => {
-    if (!availableTabs.includes(nextTab)) return;
-    const nextParams = { tab: nextTab };
+    const canonicalTab = availableTabs.find(
+      (item) => item.toLowerCase() === String(nextTab).trim().toLowerCase(),
+    );
+    if (!canonicalTab) return;
+    const nextParams = { tab: canonicalTab };
     if (filter) nextParams.filter = filter;
     setSearchParams(nextParams);
     setNotice("");
     setFailed(false);
   };
+
+  const actions = useDashboardActions({
+    user,
+    dashboardData,
+    changeTab,
+  });
 
   if (!staffRole(user)) return <Navigate to="/login" replace />;
   if (!dashboard && !notice) {
@@ -152,252 +113,6 @@ function DashboardPage({ user, onLogout }) {
     (reviewCounts.pending_removal_requests || 0) +
     (reviewCounts.pending_reactivation_requests || 0);
 
-  const saveProperty = (form, id, onError) =>
-    run(
-      () =>
-        api(
-          id
-            ? `/api/dashboard/accommodations/${id}/`
-            : "/api/dashboard/accommodations/",
-          { method: id ? "PATCH" : "POST", body: form },
-        ),
-      id ? "Property updated." : "Property created.",
-      onError,
-    );
-
-  const deleteProperty = (id, onError) =>
-    run(
-      () => api(`/api/dashboard/accommodations/${id}/`, { method: "DELETE" }),
-      "Property deleted.",
-      onError,
-    );
-
-  const reviewIdentity = (id, action, rejectionReason = "") =>
-    run(
-      () =>
-        api("/api/dashboard/verifications/", {
-          method: "POST",
-          body: { id, action, rejection_reason: rejectionReason },
-        }),
-      action === "approve"
-        ? "Identity verified. The seeker can now request bookings."
-        : "Identity verification rejected. The seeker was notified.",
-    );
-
-  const reviewOwnerApplication = (id, action, rejectionReason = "") =>
-    run(
-      () =>
-        api("/api/dashboard/owner-applications/", {
-          method: "POST",
-          body: { id, action, rejection_reason: rejectionReason },
-        }),
-      action === "approve"
-        ? "Owner application approved. The account is now an Owner."
-        : "Owner application rejected. The applicant was notified.",
-    );
-
-  const reviewPropertyRequest = (kind, id, action, rejectionReason = "") =>
-    run(
-      () =>
-        api("/api/dashboard/property-requests/", {
-          method: "POST",
-          body: { kind, id, action, rejection_reason: rejectionReason },
-        }),
-      action === "approve"
-        ? kind === "removal"
-          ? "Removal approved. The property is now temporarily unlisted."
-          : "Reactivation approved. The property is listed again."
-        : "Request rejected. The owner was notified.",
-    );
-
-  const submitPropertyRequest = async (kind, accommodationId, payload) => {
-    setBusy(true);
-    setFailed(false);
-    try {
-      await api("/api/dashboard/property-requests/", {
-        method: "POST",
-        body: { kind, accommodation_id: accommodationId, ...payload },
-      });
-      await refresh();
-      setNotice(
-        kind === "removal"
-          ? "Removal request submitted for Admin review."
-          : "Reactivation request submitted for Admin review.",
-      );
-      return { ok: true, error: "" };
-    } catch (error) {
-      setFailed(true);
-      setNotice(error.message);
-      return { ok: false, error: error.message };
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const toggleFeatured = (propertyId, featured) =>
-    run(
-      () => api(`/api/dashboard/accommodations/${propertyId}/featured/`, {
-        method: "POST",
-        body: { featured },
-      }),
-      featured ? "Property featured." : "Property removed from featured.",
-    );
-
-  const moderateProperty = (propertyId, approvalStatus, rejectionReason = "") => {
-    const isUnpublish = approvalStatus === "unpublish";
-    return run(
-      () =>
-        api(`/api/dashboard/accommodations/${propertyId}/moderation/`, {
-          method: "PATCH",
-          body: isUnpublish
-            ? { action: "unpublish" }
-            : {
-                approval_status: approvalStatus,
-                rejection_reason: rejectionReason,
-              },
-        }),
-      isUnpublish
-        ? "Listing unpublished."
-        : approvalStatus === "approved"
-          ? "Listing approved."
-          : "Listing rejected.",
-    );
-  };
-
-  const changePropertyImage = (propertyId, payload, method) =>
-    run(
-      () =>
-        api(`/api/dashboard/accommodations/${propertyId}/photos/`, {
-          method,
-          body: payload,
-        }),
-      method === "DELETE" ? "Photo removed." : "Photo updated.",
-    );
-
-  const uploadPropertyPhotos = (propertyId, form) =>
-    run(
-      () =>
-        api(`/api/properties/${propertyId}/images/`, {
-          method: "POST",
-          body: form,
-        }),
-      "Photos uploaded.",
-    );
-
-  const changeRequest = (kind, id, status) =>
-    run(
-      () =>
-        api("/api/dashboard/requests/", {
-          method: "POST",
-          body: { kind, id, status },
-        }),
-      kind === "inquiry"
-        ? "Inquiry marked answered."
-        : status === "awaiting_payment" || status === "approved"
-          ? "Booking approved. The seeker is notified and can now pay; capacity is reserved."
-          : status === "declined"
-            ? "Request declined. The seeker was notified."
-            : status === "completed"
-              ? "Checkout confirmed and the space was released."
-              : status === "terminated"
-                ? "Booking terminated and the space was released."
-                : "Booking cancelled.",
-    );
-
-  const reviewExtension = (extensionId, status) =>
-    run(
-      () =>
-        api("/api/dashboard/extensions/", {
-          method: "POST",
-          body: { id: extensionId, status },
-        }),
-      status === "approved"
-        ? "Extension approved. The rental end was updated and a payment was created."
-        : "Extension declined. The rental end is unchanged.",
-    );
-
-  const confirmCheckout = (bookingId) =>
-    run(
-      () =>
-        api(`/api/dashboard/bookings/${bookingId}/checkout/`, {
-          method: "POST",
-          body: {},
-        }),
-      "Checkout confirmed and the space was released.",
-    );
-
-  const updateRoom = (aid, roomId, updates, onError) =>
-    run(
-      () =>
-        api(`/api/dashboard/accommodations/${aid}/rooms/`, {
-          method: "PATCH",
-          body: { room_id: roomId, ...updates },
-        }),
-      "Room updated.",
-      onError,
-    );
-
-  const addRoom = (aid, values, onError) =>
-    run(
-      () =>
-        api(`/api/dashboard/accommodations/${aid}/rooms/`, {
-          method: "POST",
-          body: values,
-        }),
-      "Room added.",
-      onError,
-    );
-
-  const deleteRoom = (aid, roomId) =>
-    run(
-      () =>
-        api(`/api/dashboard/accommodations/${aid}/rooms/`, {
-          method: "DELETE",
-          body: { room_id: roomId },
-        }),
-      "Room deleted.",
-    );
-
-  const confirmCash = async (paymentId, settlement) => {
-    setBusy(true);
-    setFailed(false);
-    try {
-      await api(`/api/payments/${paymentId}/cash-confirm/`, {
-        method: "POST",
-        body: settlement,
-      });
-      await refresh();
-      setNotice("Cash payment confirmed.");
-      return { ok: true, error: "" };
-    } catch (error) {
-      setFailed(true);
-      setNotice(error.message);
-      return { ok: false, error: error.message };
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const refreshData = () =>
-    refresh().catch((error) => {
-      setFailed(true);
-      setNotice(error.message);
-    });
-
-  const changeUser = async (payload, method) => {
-    const result = await api("/api/dashboard/users/", { method, body: payload });
-    await refresh();
-    return result;
-  };
-
-  const loadSystem = () => api("/api/dashboard/system/").then(setSystem);
-
-  const addProperty = () => {
-    if (user.role !== "owner") return;
-    changeTab("Accommodations");
-    setAddSignal(Date.now());
-  };
-
   const layoutProps = {
     user,
     onLogout,
@@ -428,26 +143,26 @@ function DashboardPage({ user, onLogout }) {
     setStaffEmail,
     run,
     onTabChange: changeTab,
-    onAddProperty: addProperty,
-    onSaveProperty: saveProperty,
-    onDeleteProperty: deleteProperty,
-    onSubmitPropertyRequest: submitPropertyRequest,
+    onAddProperty: actions.addProperty,
+    onSaveProperty: actions.saveProperty,
+    onDeleteProperty: actions.deleteProperty,
+    onSubmitPropertyRequest: actions.submitPropertyRequest,
     propertyRequests,
-    onToggleFeatured: toggleFeatured,
-    onModerateProperty: moderateProperty,
-    onPhotoUpdate: changePropertyImage,
-    onUploadPhotos: uploadPropertyPhotos,
-    onUpdateRoom: updateRoom,
-    onAddRoom: addRoom,
-    onDeleteRoom: deleteRoom,
-    onChangeRequest: changeRequest,
-    onReviewExtension: reviewExtension,
-    onConfirmCheckout: confirmCheckout,
-    onReviewIdentity: reviewIdentity,
-    onReviewOwnerApplication: reviewOwnerApplication,
-    onReviewPropertyRequest: reviewPropertyRequest,
+    onToggleFeatured: actions.toggleFeatured,
+    onModerateProperty: actions.moderateProperty,
+    onPhotoUpdate: actions.changePropertyImage,
+    onUploadPhotos: actions.uploadPropertyPhotos,
+    onUpdateRoom: actions.updateRoom,
+    onAddRoom: actions.addRoom,
+    onDeleteRoom: actions.deleteRoom,
+    onChangeRequest: actions.changeRequest,
+    onReviewExtension: actions.reviewExtension,
+    onConfirmCheckout: actions.confirmCheckout,
+    onReviewIdentity: actions.reviewIdentity,
+    onReviewOwnerApplication: actions.reviewOwnerApplication,
+    onReviewPropertyRequest: actions.reviewPropertyRequest,
     onRefresh: refreshData,
-    onConfirmCash: confirmCash,
+    onConfirmCash: actions.confirmCash,
   };
 
   if (user.role === "admin") {
@@ -462,8 +177,8 @@ function DashboardPage({ user, onLogout }) {
         system={system}
         layoutProps={layoutProps}
         contentProps={contentProps}
-        onChangeUser={changeUser}
-        onLoadSystem={loadSystem}
+        onChangeUser={actions.changeUser}
+        onLoadSystem={actions.loadSystem}
       />
     );
   }

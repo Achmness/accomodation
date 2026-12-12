@@ -2,12 +2,12 @@ import "./AdminDashboardPage.css";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import LocationMap from "../../components/maps/LocationMap.jsx";
-import Users from "../../components/dashboard/Users.jsx";
-import System from "../../components/dashboard/System.jsx";
-import AdminReviewPanel from "../../components/dashboard/AdminReviewPanel.jsx";
-import Verifications from "../../components/dashboard/Verifications.jsx";
-import DashboardContent from "./DashboardContent.jsx";
-import DashboardLayout from "./DashboardLayout.jsx";
+import Users from "./UsersPanel.jsx";
+import System from "./SystemPanel.jsx";
+import AdminReviewPanel from "./AdminReviewPanel.jsx";
+import Verifications from "./VerificationsPanel.jsx";
+import DashboardContent from "../../components/dashboard/DashboardContent.jsx";
+import DashboardLayout from "../../components/dashboard/DashboardLayout.jsx";
 import { DASHBOARD_TABS } from "../../utils/dashboardNavigation.js";
 import {
   isInsideMinglanilla,

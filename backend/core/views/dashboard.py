@@ -723,7 +723,7 @@ def manage_staff(request, aid):
 def manage_requests(request):
     if not request.user.is_authenticated:
         return error("Sign in with a property-team account to continue.", 401)
-    if request.user.role not in ("owner", "staff"):
+    if not can_manage_dashboard(request.user) or request.user.role not in ("owner", "staff"):
         return error("Booking requests are managed by property owners and staff.", 403)
     ids = list(request_scoped_accommodations(request.user).values_list("id", flat=True))
     if request.user.role == "staff" and not ids:
@@ -957,7 +957,7 @@ def manage_requests(request):
 def manage_booking_extensions(request):
     if not request.user.is_authenticated:
         return error("Sign in with a property-team account to continue.", 401)
-    if request.user.role not in ("owner", "staff"):
+    if not can_manage_dashboard(request.user) or request.user.role not in ("owner", "staff"):
         return error("Extensions are reviewed by property owners and staff.", 403)
     ids = list(request_scoped_accommodations(request.user).values_list("id", flat=True))
     if request.user.role == "staff" and not ids:
@@ -1038,7 +1038,7 @@ def manage_booking_extensions(request):
 def confirm_checkout(request, booking_id):
     if not request.user.is_authenticated:
         return error("Sign in with a property-team account to continue.", 401)
-    if request.user.role not in ("owner", "staff"):
+    if not can_manage_dashboard(request.user) or request.user.role not in ("owner", "staff"):
         return error("Checkout is confirmed by property owners and staff.", 403)
     ids = list(request_scoped_accommodations(request.user).values_list("id", flat=True))
     if request.user.role == "staff" and not ids:

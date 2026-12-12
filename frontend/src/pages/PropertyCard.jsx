@@ -1,7 +1,7 @@
 import "./PropertyCard.css";
 import { Link } from "react-router-dom";
-import { formatPrice } from "../../utils/app.js";
-import SuitabilityBadge from "./SuitabilityBadge.jsx";
+import { formatPrice } from "../utils/app.js";
+import SuitabilityBadge from "../components/property/SuitabilityBadge.jsx";
 
 function PropertyCard({ property }) {
   const location = [property.address, property.city].filter(Boolean).join(", ");

@@ -1,7 +1,7 @@
-import "./Users.css";
+import "./UsersPanel.css";
 import { useEffect, useMemo, useState } from "react";
-import Notice from "../common/Notice.jsx";
-import StatusBadge from "./StatusBadge.jsx";
+import Notice from "../../components/common/Notice.jsx";
+import StatusBadge from "../../components/dashboard/StatusBadge.jsx";
 import {
   EMAIL_FORMAT_ERROR,
   emailValidationError,

@@ -11,7 +11,7 @@ import GalleryModal from "../components/property/GalleryModal.jsx";
 import RoomComparisonModal from "../components/comparison/RoomComparisonModal.jsx";
 import { formatPrice } from "../utils/app.js";
 import SuitabilityBadge from "../components/property/SuitabilityBadge.jsx";
-import PreferencePanel from "../components/property/PreferencePanel.jsx";
+import PreferencePanel from "./PreferencePanel.jsx";
 import useComparison from "../hooks/useComparison.js";
 
 function BrowsePage({ user }) {

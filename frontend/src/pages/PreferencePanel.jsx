@@ -1,7 +1,7 @@
 import "./PreferencePanel.css";
 import { useEffect, useRef, useState } from "react";
-import { api } from "../../services/api.js";
-import Notice from "../common/Notice.jsx";
+import { api } from "../services/api.js";
+import Notice from "../components/common/Notice.jsx";
 
 const EMPTY_FORM = {
   min_budget: "",

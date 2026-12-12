@@ -760,7 +760,11 @@ def _team_payments(user):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def team_payment_dashboard(request):
-    if request.user.role not in ("owner", "staff"):
+    if (
+        not request.user.is_active
+        or getattr(request.user, "account_status", "active") != "active"
+        or request.user.role not in ("owner", "staff")
+    ):
         return Response({"error": "Property team account required."}, status=403)
     property_scope = payment_scoped_accommodations(request.user)
     if request.user.role == "staff" and not property_scope.exists():

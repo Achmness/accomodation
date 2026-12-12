@@ -1,7 +1,7 @@
 import "./DashboardLayout.css";
 import { Link } from "react-router-dom";
-import Notice from "../../components/common/Notice.jsx";
-import LogoMark from "../../components/layout/LogoMark.jsx";
+import Notice from "../common/Notice.jsx";
+import LogoMark from "../layout/LogoMark.jsx";
 import { initials } from "../../utils/app.js";
 
 const NAV_ICONS = {

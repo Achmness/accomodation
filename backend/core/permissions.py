@@ -2,7 +2,12 @@ from .models import StaffAssignment
 
 
 def permissions_for(user, accommodation):
-    if not user or not user.is_authenticated:
+    if (
+        not user
+        or not user.is_authenticated
+        or not user.is_active
+        or getattr(user, "account_status", "active") != "active"
+    ):
         return None
     if user.role == "admin" or (
         user.role == "owner"

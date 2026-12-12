@@ -1,10 +1,10 @@
 import "./Requests.css";
 import { useMemo, useState } from "react";
-import ExtensionRequestCard from "../requests/ExtensionRequestCard.jsx";
-import InquiryCard from "../requests/InquiryCard.jsx";
-import RequestCard from "../requests/RequestCard.jsx";
-import RequestDetailsModal from "../requests/RequestDetailsModal.jsx";
-import RequestStatusTabs from "../requests/RequestStatusTabs.jsx";
+import ExtensionRequestCard from "./ExtensionRequestCard.jsx";
+import InquiryCard from "./InquiryCard.jsx";
+import RequestCard from "./RequestCard.jsx";
+import RequestDetailsModal from "./RequestDetailsModal.jsx";
+import RequestStatusTabs from "./RequestStatusTabs.jsx";
 import {
   BOOKING_TABS,
   EXTENSION_TABS,
@@ -13,7 +13,7 @@ import {
   extensionTabCount,
   manilaToday,
   matchesTab,
-} from "../requests/requestUtils.js";
+} from "./requestUtils.js";
 
 // Shared booking-request workspace used by both owner and staff dashboards.
 // Which records arrive here is decided server-side by the authenticated user.

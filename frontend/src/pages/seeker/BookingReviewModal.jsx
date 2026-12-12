@@ -1,7 +1,7 @@
 import "./BookingReviewModal.css";
 import { useEffect, useState } from "react";
 import { api } from "../../services/api.js";
-import Notice from "../common/Notice.jsx";
+import Notice from "../../components/common/Notice.jsx";
 
 const TAGS = [
   "Reliable Wi-Fi",

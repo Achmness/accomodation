@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "../services/api.js";
 import useLoad from "../hooks/useLoad.js";
 import Notice from "../components/common/Notice.jsx";
-import PropertyCard from "../components/property/PropertyCard.jsx";
+import PropertyCard from "./PropertyCard.jsx";
 import LocationMap from "../components/maps/LocationMap.jsx";
 import PropertyPreviewCard from "../components/maps/PropertyPreviewCard.jsx";
 import SiteFooter from "../components/layout/SiteFooter.jsx";

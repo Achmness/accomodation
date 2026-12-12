@@ -1,6 +1,6 @@
 import "./PropertyEditor.css";
 import { useEffect, useState } from "react";
-import LocationPicker from "../maps/LocationPicker.jsx";
+import LocationPicker from "./LocationPicker.jsx";
 import FileUpload from "../common/FileUpload.jsx";
 import { TYPES } from "../../utils/app.js";
 import {

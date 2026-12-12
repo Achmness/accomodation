@@ -1,6 +1,6 @@
 import "./StaffDashboardPage.css";
-import DashboardContent from "./DashboardContent.jsx";
-import DashboardLayout from "./DashboardLayout.jsx";
+import DashboardContent from "../../components/dashboard/DashboardContent.jsx";
+import DashboardLayout from "../../components/dashboard/DashboardLayout.jsx";
 import { dashboardTabsForUser } from "../../utils/dashboardNavigation.js";
 
 export default function StaffDashboardPage({ tab, layoutProps, contentProps }) {

@@ -1,6 +1,6 @@
-import "./Verifications.css";
+import "./VerificationsPanel.css";
 import { useMemo, useState } from "react";
-import StatusBadge from "./StatusBadge.jsx";
+import StatusBadge from "../../components/dashboard/StatusBadge.jsx";
 
 const dateOnly = (value) => (value ? new Date(value).toLocaleDateString() : "—");
 

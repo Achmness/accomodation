@@ -1,6 +1,6 @@
-import "./System.css";
+import "./SystemPanel.css";
 import { useEffect, useState } from "react";
-import Notice from "../common/Notice.jsx";
+import Notice from "../../components/common/Notice.jsx";
 
 function System({ system, onLoad }) {
   const [error, setError] = useState("");

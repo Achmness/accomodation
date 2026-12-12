@@ -1,6 +1,6 @@
 import "./OwnerDashboardPage.css";
-import DashboardContent from "./DashboardContent.jsx";
-import DashboardLayout from "./DashboardLayout.jsx";
+import DashboardContent from "../../components/dashboard/DashboardContent.jsx";
+import DashboardLayout from "../../components/dashboard/DashboardLayout.jsx";
 import { DASHBOARD_TABS } from "../../utils/dashboardNavigation.js";
 
 export default function OwnerDashboardPage({ user, tab, layoutProps, contentProps }) {

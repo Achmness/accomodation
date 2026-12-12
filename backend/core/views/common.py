@@ -651,7 +651,7 @@ def accommodation_queryset():
 
 
 def can_manage_dashboard(user):
-    return user.is_authenticated and (
+    return user.is_authenticated and user.is_active and account_status_for_user(user) == "active" and (
         user.role in ("admin", "staff")
         or (user.role == "owner" and user.owner_application_status == "approved")
     )
