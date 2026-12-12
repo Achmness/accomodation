@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../services/api.js";
-import "../components/auth/AuthPage.css";
+import "./AuthLayout.css";
+import "./VerifyEmailPage.css";
 
 export default function VerifyEmailPage() {
   const [params] = useSearchParams();
@@ -61,7 +62,7 @@ export default function VerifyEmailPage() {
   };
 
   return (
-    <main className="auth-page">
+    <main className="auth-page verify-email-page">
       <section className="auth-main" style={{ gridColumn: "1 / -1" }}>
         <div className="auth-card">
           <h1>{verified ? "Email verified" : "Verify your email"}</h1>

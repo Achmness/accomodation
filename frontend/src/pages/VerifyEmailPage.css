@@ -1,0 +1,11 @@
+.verify-email-page .auth-card { 
+  max-width: 520px; 
+}
+
+.verify-email-page .auth-main {
+  min-height: 100vh; 
+}
+
+.verify-email-page .btn + .btn {
+  margin-top: 0.75rem; 
+}
