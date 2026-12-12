@@ -33,9 +33,10 @@ const accountStatus = (item) =>
   item.account_status || (item.active ? "active" : "deactivated");
 
 const displayStatus = (item) =>
-  ["pending", "rejected"].includes(item.owner_application?.status || item.owner_application_status)
-    ? (item.owner_application?.status || item.owner_application_status)
-    : accountStatus(item);
+  accountStatus(item);
+
+const applicationStatus = (item) =>
+  item.owner_application?.status || item.owner_application_status || "not_applied";
 
 const memberSince = (value) => {
   if (!value) return "—";
@@ -104,7 +105,11 @@ function Users({ users, onChange, onReviewOwnerApplication, currentUser, createO
     const needle = query.trim().toLowerCase();
     const rows = users.filter((item) => {
       if (roleFilter && item.role !== roleFilter) return false;
-      if (statusFilter && displayStatus(item) !== statusFilter) return false;
+      if (statusFilter) {
+        const matchesAccount = displayStatus(item) === statusFilter;
+        const matchesApplication = applicationStatus(item) === statusFilter;
+        if (!matchesAccount && !matchesApplication) return false;
+      }
       if (!needle) return true;
       return `${item.name || ""} ${item.email || ""}`.toLowerCase().includes(needle);
     });
@@ -326,6 +331,7 @@ function Users({ users, onChange, onReviewOwnerApplication, currentUser, createO
                 <span>Role</span>
                 <span>Member since</span>
                 <span>Status</span>
+                <span>Application</span>
                 <span>Action</span>
               </div>
               {filteredUsers.map((item) => {
@@ -359,7 +365,11 @@ function Users({ users, onChange, onReviewOwnerApplication, currentUser, createO
                         }
                       >
                         {ROLE_OPTIONS.map(([value, label]) => (
-                          <option key={value} value={value}>
+                          <option
+                            key={value}
+                            value={value}
+                            disabled={value === "owner" && ["pending", "rejected"].includes(applicationStatus(item))}
+                          >
                             {label}
                           </option>
                         ))}
@@ -367,6 +377,10 @@ function Users({ users, onChange, onReviewOwnerApplication, currentUser, createO
                     </span>
                     <span className="user-since">{memberSince(item.created_at)}</span>
                     <StatusBadge status={displayStatus(item)} />
+                    <StatusBadge
+                      status={applicationStatus(item)}
+                      label={applicationStatus(item) === "not_applied" ? "—" : undefined}
+                    />
                     <span className="user-control-wrap" title={selfTitle}>
                       <button
                         type="button"

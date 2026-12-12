@@ -5,6 +5,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from .emailing import queue_email
 from .models import Booking, Payment, PaymentReceipt, PaymentSchedule
 
 # Legacy constant kept for import compatibility. The payment deadline is now
@@ -106,6 +107,28 @@ def _notify_after_payment(payment, booking):
     )
 
 
+def _queue_payment_receipt_email(payment, booking, receipt):
+    """Queue one receipt email after a payment is durably confirmed."""
+    paid_at = timezone.localtime(payment.paid_at) if payment.paid_at else timezone.localtime()
+    method = payment.method.replace("_", " ").title()
+    paid_label = (
+        f"{paid_at.strftime('%B')} {paid_at.day}, {paid_at.year} "
+        f"at {paid_at.strftime('%I:%M %p')} (Asia/Manila)"
+    )
+    queue_email(
+        payment.tenant,
+        f"payment-receipt:{payment.pk}",
+        "Payment receipt",
+        "Your MinglaRent payment has been confirmed.\n\n"
+        f"Receipt: {receipt.receipt_number}\n"
+        f"Property: {booking.accommodation.name}\n"
+        f"Amount paid: {booking.currency} {payment.amount:,.2f}\n"
+        f"Payment method: {method}\n"
+        f"Paid on: {paid_label}\n\n"
+        "You can view or download the receipt from Rental payments in MinglaRent.",
+    )
+
+
 @transaction.atomic
 def mark_payment_paid(
     payment,
@@ -174,6 +197,11 @@ def mark_payment_paid(
                     "updated_at",
                 )
             )
+            receipt, _ = PaymentReceipt.objects.get_or_create(
+                payment=payment,
+                defaults={"receipt_number": f"STB-{payment.reference_number}"},
+            )
+            _queue_payment_receipt_email(payment, booking, receipt)
             from .lifecycle import notify_seeker, notify_team
 
             notify_seeker(
@@ -252,9 +280,10 @@ def mark_payment_paid(
                 update_fields.append("status")
         booking.save(update_fields=update_fields)
 
-    PaymentReceipt.objects.get_or_create(
+    receipt, _ = PaymentReceipt.objects.get_or_create(
         payment=payment, defaults={"receipt_number": f"STB-{payment.reference_number}"}
     )
+    _queue_payment_receipt_email(payment, booking, receipt)
     _notify_after_payment(payment, booking)
     return payment
 

@@ -1,6 +1,6 @@
 import "./AuthPage.css";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, refreshCsrf } from "../../services/api.js";
 import Notice from "../common/Notice.jsx";
 import LogoMark from "../layout/LogoMark.jsx";
@@ -13,15 +13,6 @@ import {
   normalizeEmail,
 } from "../../utils/validation.js";
 
-const LOCAL_DEMO_ACCOUNTS = import.meta.env.DEV
-  ? [
-      { role: "Admin", email: "admin@staybnb.test", password: "Admin#2026" },
-      { role: "Owner", email: "maria@staybnb.test", password: "Owner#2026" },
-      { role: "Staff", email: "pedro@staybnb.test", password: "Staff#2026" },
-      { role: "Seeker", email: "ana@staybnb.test", password: "Seeker#2026" },
-    ]
-  : [];
-
 function AuthPage({ mode, onAuthenticated }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -30,22 +21,11 @@ function AuthPage({ mode, onAuthenticated }) {
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
   const [password, setPassword] = useState("");
-  const [demoAccounts, setDemoAccounts] = useState(LOCAL_DEMO_ACCOUNTS);
   const [resendBusy, setResendBusy] = useState(false);
   const [resendMessage, setResendMessage] = useState("");
   const [canResend, setCanResend] = useState(false);
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
-
-  useEffect(() => {
-    if (mode !== "login") return;
-    api("/api/auth/demo-accounts/")
-      .then((data) => {
-        const accounts = data.accounts || [];
-        setDemoAccounts(accounts.length ? accounts : LOCAL_DEMO_ACCOUNTS);
-      })
-      .catch(() => setDemoAccounts(LOCAL_DEMO_ACCOUNTS));
-  }, [mode]);
 
   const authenticate = async (values) => {
     setBusy(true);
@@ -157,14 +137,6 @@ function AuthPage({ mode, onAuthenticated }) {
     await authenticate(values);
   };
 
-  const useDemoAccount = async (account) => {
-    setEmail(account.email);
-    setPassword(account.password);
-    await authenticate({
-      email: account.email,
-      password: account.password,
-    });
-  };
   return (
     <main className="auth-page">
       <aside className="auth-side">
@@ -304,33 +276,6 @@ function AuthPage({ mode, onAuthenticated }) {
                 {resendBusy ? "Sending…" : "Resend verification code"}
               </button>
             </>
-          )}
-          {mode === "login" && demoAccounts.length > 0 && (
-            <section className="demo-accounts" aria-labelledby="demo-accounts-title">
-              <div className="demo-accounts-heading">
-                <h2 id="demo-accounts-title">Demo Accounts</h2>
-                <p>Log in immediately.</p>
-              </div>
-              <div className="demo-account-list">
-                {demoAccounts.map((account) => (
-                  <article className="demo-account" key={account.email}>
-                    <div className="demo-account-details">
-                      <strong>{account.role}</strong>
-                      <span>{account.email}</span>
-                      <code>{account.password}</code>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-beige demo-account-button"
-                      onClick={() => useDemoAccount(account)}
-                      disabled={busy}
-                    >
-                      {busy ? "Logging in…" : "Use demo account"}
-                    </button>
-                  </article>
-                ))}
-              </div>
-            </section>
           )}
           <p className="switch">
             {mode === "login" ? (

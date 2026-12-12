@@ -146,9 +146,10 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
     target?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [filter]);
 
-  const load = useCallback(() => {
+  const load = useCallback((refreshOnline = false) => {
     const returnedFromOnlinePayment = new URLSearchParams(window.location.search).get("payment") === "return";
-    return api(`/api/payments/${returnedFromOnlinePayment ? "?refresh_online=1" : ""}`)
+    const shouldRefreshOnline = refreshOnline || returnedFromOnlinePayment;
+    return api(`/api/payments/${shouldRefreshOnline ? "?refresh_online=1" : ""}`)
       .then((payload) => {
         setData({
           bookings: Array.isArray(payload?.bookings) ? payload.bookings : [],
@@ -163,7 +164,9 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
 
   useEffect(() => {
     if (user?.role !== "seeker") return undefined;
-    load();
+    // Reconcile pending Xendit sessions once on entry as a fallback for
+    // successful checkouts whose webhook could not reach the local server.
+    load(true);
     const refresh = () => {
       if (document.visibilityState === "visible") load();
     };
@@ -424,9 +427,11 @@ export default function PaymentDashboardPage({ user, embedded = false }) {
     const payableMain = booking.can_pay && !pendingPayment;
     const payableExtension = booking.can_pay_extension && !pendingPayment;
     const displayAmount =
-      payableExtension && !payableMain
-        ? booking.extension?.amount_due
-        : booking.amount_due;
+      isPaid
+        ? (paidPayment?.amount || booking.rental_total)
+        : payableExtension && !payableMain
+          ? booking.extension?.amount_due
+          : booking.amount_due;
     const deadline = booking.payment_deadline || booking.due_date;
     const statusClass = String(
       isExpired ? "expired_unpaid" : booking.payment_status || "unpaid",

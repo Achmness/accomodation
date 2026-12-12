@@ -67,12 +67,12 @@
 }
 
 .users-table {
-  min-width: 820px;
+  min-width: 960px;
 }
 
 .user-grid {
   display: grid;
-  grid-template-columns: minmax(200px, 2fr) 140px 130px 110px 130px;
+  grid-template-columns: minmax(200px, 2fr) 140px 130px 110px 130px 130px;
   align-items: center;
   gap: 1rem;
 }

@@ -1106,6 +1106,9 @@ def manage_users(request):
         return error("User not found.", 404)
     if user.id == request.user.id:
         return error("You cannot change your own account here.")
+    latest_application = (
+        OwnerApplication.objects.filter(user=user).order_by("-id").first()
+    )
     application_action = body.get("owner_application_action")
     if application_action is not None:
         if application_action not in ("approve", "reject"):
@@ -1154,6 +1157,14 @@ def manage_users(request):
         if body["role"] not in ("admin", "owner", "staff", "seeker"):
             return error("Choose a valid account role.")
         next_role = body["role"]
+        if next_role == "owner":
+            application_status = (
+                latest_application.status
+                if latest_application is not None
+                else user.owner_application_status
+            )
+            if application_status != "approved":
+                return error("Only an approved owner application can be assigned the Owner role.", 409)
         if next_role == "owner" and user.role != "owner":
             # An explicit Admin role assignment is an approved Owner account.
             user.owner_application_status = "approved"
