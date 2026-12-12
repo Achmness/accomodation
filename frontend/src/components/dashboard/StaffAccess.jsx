@@ -4,25 +4,19 @@ import { api } from "../../services/api.js";
 
 const PERMISSION_ITEMS = [
   {
-    key: "can_edit_details",
-    label: "Details",
-    description: "Rooms, photos, amenities & rules",
-  },
-  {
-    key: "can_edit_location",
-    label: "Location",
-    description: "Map pin & address details",
+    key: "can_manage_requests",
+    label: "Booking requests",
+    description: "View, approve, or decline booking requests",
   },
   {
     key: "can_confirm_cash_payments",
     label: "Cash payments",
-    description: "Record & verify offline rent payments",
+    description: "View payments and confirm cash received",
   },
 ];
 
 const DEFAULT_NEW_PERMISSIONS = {
-  can_edit_details: true,
-  can_edit_location: false,
+  can_manage_requests: false,
   can_confirm_cash_payments: false,
 };
 
@@ -108,8 +102,7 @@ function StaffAccess({ property, staffEmail, setStaffEmail }) {
   const updatePermission = async (item, key, checked) => {
     const payload = {
       staff_id: item.id,
-      can_edit_details: item.can_edit_details,
-      can_edit_location: item.can_edit_location,
+      can_manage_requests: item.can_manage_requests,
       can_confirm_cash_payments: item.can_confirm_cash_payments,
       [key]: checked,
     };
@@ -159,12 +152,17 @@ function StaffAccess({ property, staffEmail, setStaffEmail }) {
       <div className="staff-access-head">
         <h3>Staff access</h3>
         <p className="staff-subtitle">
-          Assign existing MinglaRent staff accounts to help manage this property and choose
-          which sections they can access.
+          Assign existing MinglaRent staff accounts to help manage this property. Assigned
+          staff can always view this property; only booking requests and cash payments are
+          configurable.
         </p>
       </div>
 
-      <dl className="staff-perm-guide" aria-label="Staff permission descriptions">
+      <dl className="staff-perm-guide" aria-label="Staff access summary">
+        <div className="staff-perm-item">
+          <dt>Assigned accommodations</dt>
+          <dd>View only · Automatic</dd>
+        </div>
         {PERMISSION_ITEMS.map((perm) => (
           <div className="staff-perm-item" key={perm.key}>
             <dt>{perm.label}</dt>
@@ -242,6 +240,7 @@ function StaffAccess({ property, staffEmail, setStaffEmail }) {
               <div className="staff-card-info">
                 <strong>{item.name || "Staff member"}</strong>
                 <small>{item.email}</small>
+                <small className="staff-card-auto">Assigned accommodations · View only</small>
               </div>
               <div className="staff-card-controls">
                 <div className="staff-check-group" role="group" aria-label={`Permissions for ${item.name || item.email}`}>

@@ -23,10 +23,32 @@ def record_provider_failure(provider, operation, reference="", exc=None, attempt
         attempts=attempts, error_message=str(exc or "External provider request failed")[:500],
     )
 
+def payment_scoped_accommodations(user):
+    """Accommodations whose payment records this user may view.
+
+    Staff must hold the per-property ``confirm_cash_payments`` permission;
+    owners keep their full property scope.
+    """
+    qs = scoped_accommodations(user)
+    if user.role != "staff":
+        return qs
+    allowed_ids = [
+        item.id
+        for item in qs
+        if (permissions_for(user, item) or {}).get("payments")
+    ]
+    return qs.filter(id__in=allowed_ids)
+
+
 def _payment_access(user, payment):
     if user.role == "admin" or payment.tenant_id == user.id:
         return True
-    return bool(permissions_for(user, payment.booking.accommodation))
+    perms = permissions_for(user, payment.booking.accommodation)
+    if not perms:
+        return False
+    if user.role == "staff":
+        return bool(perms.get("payments"))
+    return True
 
 
 def _payment_data(payment):
@@ -726,11 +748,12 @@ def _team_payments(user):
     qs = Payment.objects.select_related("booking__accommodation", "booking__room", "tenant", "schedule", "verified_by").prefetch_related("receipt")
     if user.role == "admin":
         return qs
-    if user.role == "owner":
-        return qs.filter(booking__accommodation__owner=user)
-    if user.role == "staff":
-        assigned = StaffAssignment.objects.filter(staff=user).values_list("accommodation_id", flat=True)
-        return qs.filter(booking__accommodation_id__in=assigned)
+    if user.role in ("owner", "staff"):
+        # Owners are limited to approved ownership; staff to assigned
+        # properties where they also hold the cash-payments permission.
+        return qs.filter(
+            booking__accommodation_id__in=payment_scoped_accommodations(user).values("id")
+        )
     return qs.none()
 
 
@@ -739,10 +762,14 @@ def _team_payments(user):
 def team_payment_dashboard(request):
     if request.user.role not in ("owner", "staff"):
         return Response({"error": "Property team account required."}, status=403)
+    property_scope = payment_scoped_accommodations(request.user)
+    if request.user.role == "staff" and not property_scope.exists():
+        return Response(
+            {"error": "You do not have permission to view payments."}, status=403
+        )
     process_rental_lifecycle()
     qs = _team_payments(request.user)
     payments = list(qs.order_by("-created_at")[:200])
-    property_scope = scoped_accommodations(request.user)
     schedules = PaymentSchedule.objects.filter(booking__accommodation__in=property_scope)
     refresh_overdue_schedules(schedules)
     today = timezone.localdate()

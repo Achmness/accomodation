@@ -7,14 +7,20 @@ import AdminDashboardPage from "./AdminDashboardPage.jsx";
 import OwnerDashboardPage from "./OwnerDashboardPage.jsx";
 import StaffDashboardPage from "./StaffDashboardPage.jsx";
 import { staffRole } from "../../utils/app.js";
-import { DASHBOARD_TABS } from "../../utils/dashboardNavigation.js";
+import {
+  dashboardTabsForUser,
+  defaultDashboardTab,
+} from "../../utils/dashboardNavigation.js";
 
 function DashboardPage({ user, onLogout }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const availableTabs = DASHBOARD_TABS[user.role] || [];
-  const requestedTab = searchParams.get("tab") || "Overview";
+  const availableTabs = dashboardTabsForUser(user);
+  const fallbackTab = defaultDashboardTab(user);
+  const requestedTab = searchParams.get("tab") || fallbackTab;
   const dashboardFilter = searchParams.get("filter") || "";
-  const tab = availableTabs.includes(requestedTab) ? requestedTab : "Overview";
+  const tab = availableTabs.includes(requestedTab) ? requestedTab : fallbackTab;
+  const canViewPayments =
+    user.role !== "staff" || Boolean(user.staff_permissions?.payments);
   const [dashboard, setDashboard] = useState(null);
   const [payments, setPayments] = useState(null);
   const [users, setUsers] = useState([]);
@@ -57,17 +63,20 @@ function DashboardPage({ user, onLogout }) {
       setPayments(null);
       return;
     }
-    const [dashboardData, roleData] = await Promise.all([
-      api("/api/dashboard/"),
-      api("/api/dashboard/payments/"),
-    ]);
+    const dashboardData = await api("/api/dashboard/");
     setDashboard(dashboardData);
-    setPayments(roleData);
+    // Staff without the cash-payments permission must not call the payments
+    // endpoint; doing so would (correctly) return 403 and break the dashboard.
+    if (canViewPayments) {
+      setPayments(await api("/api/dashboard/payments/"));
+    } else {
+      setPayments(null);
+    }
     setPropertyRequests({
       removals: dashboardData.property_removal_requests || [],
       reactivations: dashboardData.property_reactivation_requests || [],
     });
-  }, [user.role]);
+  }, [user.role, canViewPayments]);
 
   useEffect(() => {
     load().catch((error) => {

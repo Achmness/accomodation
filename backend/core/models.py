@@ -454,8 +454,7 @@ class StaffAssignment(models.Model):
 
 class StaffPermission(models.Model):
     PERMISSION_CHOICES = (
-        ("edit_details", "Edit property details"),
-        ("edit_location", "Edit property location"),
+        ("manage_requests", "Manage booking requests"),
         ("confirm_cash_payments", "Confirm cash payments"),
     )
 
@@ -466,7 +465,7 @@ class StaffPermission(models.Model):
         constraints = [
             models.UniqueConstraint(fields=("assignment", "code"), name="unique_assignment_permission"),
             models.CheckConstraint(
-                condition=Q(code__in=("edit_details", "edit_location", "confirm_cash_payments")),
+                condition=Q(code__in=("manage_requests", "confirm_cash_payments")),
                 name="staff_permission_code_valid",
             ),
         ]

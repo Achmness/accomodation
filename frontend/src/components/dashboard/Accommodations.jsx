@@ -1826,7 +1826,7 @@ function Accommodations({
                           className="btn btn-dark btn-sm"
                           onClick={() => openPanel(property, "rooms")}
                         >
-                          {property.type === "House" ? "Manage listing" : property.type === "Apartment" ? (canRooms ? "Manage units" : "View units") : (canRooms ? "Manage rooms" : "View rooms")}
+                          {property.type === "House" ? (canRooms ? "Manage listing" : "View listing") : property.type === "Apartment" ? (canRooms ? "Manage units" : "View units") : (canRooms ? "Manage rooms" : "View rooms")}
                         </button>
                         <Link className="btn btn-line btn-sm" to={`/properties/${property.id}?from=${user.role}`}>
                           Preview

@@ -214,6 +214,11 @@
   white-space: nowrap;
 }
 
+.staff-card-info .staff-card-auto {
+  color: var(--accent, #7a5b3a);
+  font-weight: 600;
+}
+
 .staff-card-controls {
   display: flex;
   flex-wrap: wrap;

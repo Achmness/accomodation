@@ -56,7 +56,7 @@ class Command(BaseCommand):
             for number in range(1, 10)
         ]
         assignment = StaffAssignment.objects.create(staff=pedro, accommodation=abc)
-        StaffPermission.objects.create(assignment=assignment, code="edit_location")
+        StaffPermission.objects.create(assignment=assignment, code="manage_requests")
         for seeker in (ana, luis, ana):
             Booking.objects.create(
                 accommodation=abc, room=rooms[0], seeker=seeker,

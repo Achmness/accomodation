@@ -43,6 +43,24 @@ from ..verification import (
 def workflow_error_response(exc):
     return JsonResponse({"error": exc.message, **exc.details}, status=exc.status)
 
+
+def request_scoped_accommodations(user):
+    """Accommodations whose booking requests this user may review.
+
+    Owners and admins keep their full property scope. Staff are limited to
+    properties where they hold the per-property ``manage_requests`` permission.
+    """
+    qs = scoped_accommodations(user)
+    if user.role != "staff":
+        return qs
+    allowed_ids = [
+        item.id
+        for item in qs
+        if (permissions_for(user, item) or {}).get("requests")
+    ]
+    return qs.filter(id__in=allowed_ids)
+
+
 def dashboard_home(request):
     if not can_manage_dashboard(request.user):
         return error("Sign in with a property-team account to continue.", 401)
@@ -90,10 +108,13 @@ def dashboard_home(request):
         ]
     else:
         ids = list(accommodations.values_list("id", flat=True))
-        bookings = Booking.objects.filter(accommodation_id__in=ids)
-        inquiries = Inquiry.objects.filter(accommodation_id__in=ids)
+        request_ids = list(
+            request_scoped_accommodations(request.user).values_list("id", flat=True)
+        )
+        bookings = Booking.objects.filter(accommodation_id__in=request_ids)
+        inquiries = Inquiry.objects.filter(accommodation_id__in=request_ids)
         extensions = BookingExtension.objects.filter(
-            booking__accommodation_id__in=ids
+            booking__accommodation_id__in=request_ids
         ).select_related("booking__seeker", "booking__accommodation", "booking__room")
         removal_rows = (
             PropertyRemovalRequest.objects.filter(accommodation_id__in=ids)
@@ -212,6 +233,8 @@ def manage_accommodation(request, aid):
         )
     if request.user.role == "admin":
         return error("Administrators can only review and moderate accommodations.", 403)
+    if request.user.role == "staff":
+        return error("Staff have view-only access to assigned accommodations.", 403)
     body = request_data(request)
     if body is None:
         return error("Invalid JSON request.")
@@ -412,6 +435,8 @@ def manage_rooms(request, aid):
         return error("Administrators can only review and moderate accommodations.", 403)
     if request.method in ("POST", "PATCH") and not perms["details"]:
         return error("You do not have permission to manage rooms.", 403)
+    if request.method == "DELETE" and not perms["manage"]:
+        return error("You do not have permission to remove rooms.", 403)
     body = request_data(request)
     if body is None:
         return error("Invalid JSON request.")
@@ -636,10 +661,8 @@ def manage_rooms(request, aid):
 
 def _staff_permission_codes(body):
     codes = []
-    if body.get("can_edit_details"):
-        codes.append("edit_details")
-    if body.get("can_edit_location"):
-        codes.append("edit_location")
+    if body.get("can_manage_requests"):
+        codes.append("manage_requests")
     if body.get("can_confirm_cash_payments"):
         codes.append("confirm_cash_payments")
     return codes
@@ -654,8 +677,7 @@ def manage_staff(request, aid):
         assignments = StaffAssignment.objects.filter(accommodation=accommodation).select_related("staff").prefetch_related("permissions")
         return JsonResponse({"staff": [
             {"id": item.staff_id, "name": item.staff.name, "email": item.staff.email,
-             "can_edit_details": any(p.code == "edit_details" for p in item.permissions.all()),
-             "can_edit_location": any(p.code == "edit_location" for p in item.permissions.all()),
+             "can_manage_requests": any(p.code == "manage_requests" for p in item.permissions.all()),
              "can_confirm_cash_payments": any(p.code == "confirm_cash_payments" for p in item.permissions.all())}
             for item in assignments
         ]})
@@ -703,7 +725,9 @@ def manage_requests(request):
         return error("Sign in with a property-team account to continue.", 401)
     if request.user.role not in ("owner", "staff"):
         return error("Booking requests are managed by property owners and staff.", 403)
-    ids = scoped_accommodations(request.user).values_list("id", flat=True)
+    ids = list(request_scoped_accommodations(request.user).values_list("id", flat=True))
+    if request.user.role == "staff" and not ids:
+        return error("You do not have permission to manage booking requests.", 403)
     if request.method == "GET":
         process_rental_lifecycle()
         bookings = Booking.objects.filter(accommodation_id__in=ids).select_related(
@@ -935,7 +959,9 @@ def manage_booking_extensions(request):
         return error("Sign in with a property-team account to continue.", 401)
     if request.user.role not in ("owner", "staff"):
         return error("Extensions are reviewed by property owners and staff.", 403)
-    ids = scoped_accommodations(request.user).values_list("id", flat=True)
+    ids = list(request_scoped_accommodations(request.user).values_list("id", flat=True))
+    if request.user.role == "staff" and not ids:
+        return error("You do not have permission to manage booking requests.", 403)
     if request.method == "GET":
         rows = BookingExtension.objects.filter(
             booking__accommodation_id__in=ids
@@ -1014,7 +1040,9 @@ def confirm_checkout(request, booking_id):
         return error("Sign in with a property-team account to continue.", 401)
     if request.user.role not in ("owner", "staff"):
         return error("Checkout is confirmed by property owners and staff.", 403)
-    ids = scoped_accommodations(request.user).values_list("id", flat=True)
+    ids = list(request_scoped_accommodations(request.user).values_list("id", flat=True))
+    if request.user.role == "staff" and not ids:
+        return error("You do not have permission to manage booking requests.", 403)
     with transaction.atomic():
         booking = Booking.objects.select_for_update(of=("self",)).filter(
             pk=booking_id, accommodation_id__in=ids

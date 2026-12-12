@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { initials, TYPES } from "../../utils/app.js";
 import { api } from "../../services/api.js";
-import { DASHBOARD_TABS, dashboardTabUrl, SEEKER_TABS } from "../../utils/dashboardNavigation.js";
+import { dashboardTabsForUser, dashboardTabUrl, SEEKER_TABS } from "../../utils/dashboardNavigation.js";
 import LogoMark from "./LogoMark.jsx";
 import {
   markAllNotificationsRead,
@@ -188,7 +188,7 @@ function Header({ user, onLogout }) {
     owner: "Owner dashboard",
     staff: "Property management",
   };
-  const dashboardItems = (DASHBOARD_TABS[user?.role] || []).map((label) => ({
+  const dashboardItems = dashboardTabsForUser(user).map((label) => ({
     label,
     icon: dashboardTabIcons[label],
     to: dashboardTabUrl(label),

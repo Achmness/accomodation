@@ -32,7 +32,7 @@ class StaybnbApiTests(TestCase):
         assignment = StaffAssignment.objects.create(
             staff=self.staff, accommodation=self.accommodation
         )
-        StaffPermission.objects.create(assignment=assignment, code="edit_location")
+        StaffPermission.objects.create(assignment=assignment, code="manage_requests")
 
     def test_long_legacy_password_hash_round_trips(self):
         user = User.objects.create_user(
@@ -60,16 +60,55 @@ class StaybnbApiTests(TestCase):
         self.assertEqual(results.status_code, 200)
         self.assertEqual([item["name"] for item in results.json()["results"]], ["Sample House"])
 
-    def test_staff_can_move_pin_but_cannot_edit_listing_details(self):
+    def test_staff_have_read_only_access_to_assigned_accommodations(self):
         self.client.force_login(self.staff)
         response = self.post_json(
             f"/api/dashboard/accommodations/{self.accommodation.id}/",
             {"name": "Changed Name", "lat": 10.25, "lng": 123.78},
         )
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 403)
         self.accommodation.refresh_from_db()
         self.assertEqual(self.accommodation.name, "Sample House")
-        self.assertEqual(self.accommodation.lat, 10.25)
+        self.assertEqual(self.accommodation.lat, 10.26)
+
+        # Staff can still read the property and its rooms.
+        detail = self.client.get(
+            f"/api/dashboard/accommodations/{self.accommodation.id}/"
+        )
+        self.assertEqual(detail.status_code, 200)
+        self.assertFalse(detail.json()["property"]["permissions"]["details"])
+        self.assertFalse(detail.json()["property"]["permissions"]["location"])
+        self.assertFalse(detail.json()["property"]["permissions"]["manage"])
+        self.assertEqual(
+            self.client.get(
+                f"/api/dashboard/accommodations/{self.accommodation.id}/rooms/"
+            ).status_code,
+            200,
+        )
+
+        # Room mutations and photo changes are blocked.
+        self.assertEqual(
+            self.post_json(
+                f"/api/dashboard/accommodations/{self.accommodation.id}/rooms/",
+                {"label": "Sneaky room", "price": 1000, "room_type": "single"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.delete(
+                f"/api/dashboard/accommodations/{self.accommodation.id}/rooms/",
+                data=json.dumps({"room_id": self.room.id}),
+                content_type="application/json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.post_json(
+                f"/api/dashboard/accommodations/{self.accommodation.id}/photos/",
+                {"image_id": 1},
+            ).status_code,
+            403,
+        )
 
         denied = self.client.delete(
             f"/api/dashboard/accommodations/{self.accommodation.id}/"
@@ -656,7 +695,7 @@ class StaybnbApiTests(TestCase):
         self.client.force_login(self.owner)
         missing = self.post_json(
             f"/api/dashboard/accommodations/{self.accommodation.id}/staff/",
-            {"email": "missing@example.test", "can_edit_details": True},
+            {"email": "missing@example.test", "can_manage_requests": True},
         )
         self.assertEqual(missing.status_code, 400)
         self.assertIn("staff account", missing.json()["error"].lower())
@@ -665,8 +704,7 @@ class StaybnbApiTests(TestCase):
             f"/api/dashboard/accommodations/{self.accommodation.id}/staff/",
             {
                 "email": new_staff.email,
-                "can_edit_details": True,
-                "can_edit_location": False,
+                "can_manage_requests": True,
                 "can_confirm_cash_payments": True,
             },
         )
@@ -674,7 +712,7 @@ class StaybnbApiTests(TestCase):
 
         duplicate = self.post_json(
             f"/api/dashboard/accommodations/{self.accommodation.id}/staff/",
-            {"email": new_staff.email, "can_edit_details": True},
+            {"email": new_staff.email, "can_manage_requests": True},
         )
         self.assertEqual(duplicate.status_code, 409)
         self.assertIn("already assigned", duplicate.json()["error"].lower())
@@ -682,8 +720,24 @@ class StaybnbApiTests(TestCase):
         listed = self.client.get(f"/api/dashboard/accommodations/{self.accommodation.id}/staff/")
         self.assertEqual(listed.status_code, 200)
         assigned = next(item for item in listed.json()["staff"] if item["email"] == new_staff.email)
-        self.assertTrue(assigned["can_edit_details"])
-        self.assertFalse(assigned["can_edit_location"])
+        self.assertTrue(assigned["can_manage_requests"])
+        self.assertTrue(assigned["can_confirm_cash_payments"])
+
+        toggled = self.client.patch(
+            f"/api/dashboard/accommodations/{self.accommodation.id}/staff/",
+            data=json.dumps(
+                {
+                    "staff_id": assigned["id"],
+                    "can_manage_requests": False,
+                    "can_confirm_cash_payments": True,
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(toggled.status_code, 200, toggled.content)
+        listed = self.client.get(f"/api/dashboard/accommodations/{self.accommodation.id}/staff/")
+        assigned = next(item for item in listed.json()["staff"] if item["email"] == new_staff.email)
+        self.assertFalse(assigned["can_manage_requests"])
         self.assertTrue(assigned["can_confirm_cash_payments"])
 
     def test_booking_can_only_be_cancelled_while_pending(self):
@@ -1433,7 +1487,226 @@ class StaybnbApiTests(TestCase):
 
 
 
-class CsrfTests(TestCase):
+    def test_staff_and_owner_records_are_scoped_to_assigned_properties(self):
+        other_owner = User.objects.create_user(
+            "other-owner@example.test", "Other Owner", "password-123", role="owner"
+        )
+        other_property = Accommodation.objects.create(
+            owner=other_owner,
+            name="Other Property",
+            type="Boarding house",
+            city="Minglanilla",
+            price=4000,
+            lat=10.27,
+            lng=123.80,
+            approval_status="approved",
+        )
+        own_booking = Booking.objects.create(
+            accommodation=self.accommodation,
+            room=self.room,
+            seeker=self.seeker,
+            move_in=date.today(),
+            rental_total_amount=Decimal("500"),
+            status="pending",
+        )
+        other_booking = Booking.objects.create(
+            accommodation=other_property,
+            seeker=self.seeker,
+            move_in=date.today(),
+            rental_total_amount=Decimal("700"),
+            status="pending",
+        )
+        own_schedule = PaymentSchedule.objects.create(
+            booking=own_booking, amount_due=Decimal("500"), due_date=date.today()
+        )
+        other_schedule = PaymentSchedule.objects.create(
+            booking=other_booking, amount_due=Decimal("700"), due_date=date.today()
+        )
+        own_payment = Payment.objects.create(
+            booking=own_booking, schedule=own_schedule, tenant=self.seeker,
+            amount=Decimal("500"), method="cash", reference_number="SCOPED-OWN",
+            idempotency_key="scoped-own",
+        )
+        other_payment = Payment.objects.create(
+            booking=other_booking, schedule=other_schedule, tenant=self.seeker,
+            amount=Decimal("700"), method="cash", reference_number="SCOPED-OTHER",
+            idempotency_key="scoped-other",
+        )
+
+        assignment = StaffAssignment.objects.get(
+            staff=self.staff, accommodation=self.accommodation
+        )
+        StaffPermission.objects.get_or_create(
+            assignment=assignment, code="confirm_cash_payments"
+        )
+        self.client.force_login(self.staff)
+        requests_data = self.client.get("/api/dashboard/requests/").json()
+        self.assertEqual([item["id"] for item in requests_data["bookings"]], [own_booking.id])
+        payments_data = self.client.get("/api/dashboard/payments/").json()
+        self.assertEqual(
+            [item["reference_number"] for item in payments_data["payments"]], ["SCOPED-OWN"]
+        )
+        self.assertEqual(
+            [item["id"] for item in payments_data["properties"]], [self.accommodation.id]
+        )
+        self.assertEqual(payments_data["counts"]["all"], 1)
+        self.assertEqual(self.client.get(f"/api/payments/{other_payment.id}/").status_code, 403)
+
+        self.client.force_login(self.owner)
+        self.assertEqual(
+            [item["id"] for item in self.client.get("/api/dashboard/requests/").json()["bookings"]],
+            [own_booking.id],
+        )
+        self.assertEqual(
+            [item["id"] for item in self.client.get("/api/dashboard/payments/").json()["payments"]],
+            [own_payment.id],
+        )
+        self.assertEqual(self.client.get(f"/api/payments/{other_payment.id}/").status_code, 403)
+
+
+
+    def test_staff_permissions_do_not_leak_across_properties(self):
+        other = Accommodation.objects.create(
+            owner=self.owner, name="Second House", type="Boarding house",
+            city="Minglanilla", price=4000, lat=10.27, lng=123.80,
+            approval_status="approved",
+        )
+        other_room = Room.objects.create(accommodation=other, label="Room 2", price=4000)
+        StaffAssignment.objects.create(staff=self.staff, accommodation=other)
+        own_booking = Booking.objects.create(
+            accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today() + timedelta(days=10),
+            rental_total_amount=Decimal("500"),
+        )
+        other_booking = Booking.objects.create(
+            accommodation=other, room=other_room, seeker=self.seeker,
+            move_in=date.today() + timedelta(days=10),
+            rental_total_amount=Decimal("4000"),
+        )
+        schedule = PaymentSchedule.objects.create(
+            booking=other_booking, amount_due=Decimal("4000"), due_date=date.today()
+        )
+        Payment.objects.create(
+            booking=other_booking, schedule=schedule, tenant=self.seeker,
+            amount=Decimal("4000"), method="cash", reference_number="OTHER-PROPERTY-CASH",
+            idempotency_key="other-property-cash",
+        )
+        assignment = StaffAssignment.objects.get(
+            staff=self.staff, accommodation=self.accommodation
+        )
+        StaffPermission.objects.get_or_create(
+            assignment=assignment, code="confirm_cash_payments"
+        )
+
+        self.client.force_login(self.staff)
+        requests_data = self.client.get("/api/dashboard/requests/").json()
+        self.assertEqual(
+            [item["id"] for item in requests_data["bookings"]], [own_booking.id]
+        )
+        denied = self.post_json(
+            "/api/dashboard/requests/",
+            {"kind": "booking", "id": other_booking.id, "status": "approved"},
+        )
+        self.assertEqual(denied.status_code, 404)
+        other_booking.refresh_from_db()
+        self.assertEqual(other_booking.status, "pending")
+
+        # Cash permission exists only for the first property, so the second
+        # property's payment never appears and cannot be confirmed.
+        payments_data = self.client.get("/api/dashboard/payments/").json()
+        self.assertNotIn(
+            "OTHER-PROPERTY-CASH",
+            [item["reference_number"] for item in payments_data["payments"]],
+        )
+        self.assertNotIn(
+            other.id, [item["id"] for item in payments_data["properties"]]
+        )
+        other_payment = Payment.objects.get(reference_number="OTHER-PROPERTY-CASH")
+        self.assertEqual(
+            self.post_json(
+                f"/api/payments/{other_payment.id}/cash-confirm/",
+                {"amount_received": "4000.00", "payment_date": date.today().isoformat()},
+            ).status_code,
+            403,
+        )
+
+    def test_staff_without_optional_permissions_can_still_view_assigned_accommodations(self):
+        StaffPermission.objects.filter(assignment__staff=self.staff).delete()
+        self.client.force_login(self.staff)
+
+        dashboard = self.client.get("/api/dashboard/")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertEqual(
+            [item["id"] for item in dashboard.json()["accommodations"]],
+            [self.accommodation.id],
+        )
+        self.assertEqual(
+            dashboard.json()["user"]["staff_permissions"],
+            {"accommodations": True, "requests": False, "payments": False},
+        )
+        self.assertEqual(
+            self.client.get(
+                f"/api/dashboard/accommodations/{self.accommodation.id}/"
+            ).status_code,
+            200,
+        )
+        self.assertEqual(self.client.get("/api/dashboard/requests/").status_code, 403)
+        self.assertEqual(self.client.get("/api/dashboard/payments/").status_code, 403)
+
+    def test_revoking_a_permission_blocks_subsequent_requests_immediately(self):
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get("/api/dashboard/requests/").status_code, 200)
+        StaffPermission.objects.filter(
+            assignment__staff=self.staff, code="manage_requests"
+        ).delete()
+        self.assertEqual(self.client.get("/api/dashboard/requests/").status_code, 403)
+        StaffPermission.objects.create(
+            assignment=StaffAssignment.objects.get(
+                staff=self.staff, accommodation=self.accommodation
+            ),
+            code="manage_requests",
+        )
+        self.assertEqual(self.client.get("/api/dashboard/requests/").status_code, 200)
+
+    def test_removing_staff_assignment_removes_property_access(self):
+        self.client.force_login(self.staff)
+        detail_url = f"/api/dashboard/accommodations/{self.accommodation.id}/"
+        self.assertEqual(self.client.get(detail_url).status_code, 200)
+        StaffAssignment.objects.filter(staff=self.staff).delete()
+        self.assertEqual(self.client.get(detail_url).status_code, 403)
+        self.assertEqual(
+            self.client.get("/api/dashboard/").json()["accommodations"], []
+        )
+
+    def test_staff_cannot_mark_online_payment_as_paid(self):
+        booking = Booking.objects.create(
+            accommodation=self.accommodation, room=self.room, seeker=self.seeker,
+            move_in=date.today(), rental_end=date.today() + timedelta(days=30),
+            rental_total_amount=Decimal("500"), status="approved",
+        )
+        schedule = PaymentSchedule.objects.create(
+            booking=booking, amount_due=Decimal("500"), due_date=date.today()
+        )
+        payment = Payment.objects.create(
+            booking=booking, schedule=schedule, tenant=self.seeker,
+            amount=Decimal("500"), method="xendit", status="pending",
+            reference_number="XENDIT-PENDING", idempotency_key="xendit-pending",
+        )
+        assignment = StaffAssignment.objects.get(
+            staff=self.staff, accommodation=self.accommodation
+        )
+        StaffPermission.objects.get_or_create(
+            assignment=assignment, code="confirm_cash_payments"
+        )
+        self.client.force_login(self.staff)
+        response = self.post_json(
+            f"/api/payments/{payment.id}/cash-confirm/",
+            {"amount_received": "500.00", "payment_date": date.today().isoformat()},
+        )
+        self.assertIn(response.status_code, (403, 404))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, "pending")
+
     def test_mutation_requires_csrf_token(self):
         client = Client(enforce_csrf_checks=True)
         response = client.post(

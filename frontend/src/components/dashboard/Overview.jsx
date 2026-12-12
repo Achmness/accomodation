@@ -229,6 +229,9 @@ function Overview({ user, dashboard, payments, users, ownerApplications = [], se
   const occupiedRooms = properties.reduce((sum, property) => sum + (property.occupied || 0), 0);
   const maintenanceRooms = properties.reduce((sum, property) => sum + (property.maintenance || 0), 0);
   const monthlyRevenue = payments?.totals?.monthly_revenue;
+  const isStaff = user.role === "staff";
+  const canRequests = !isStaff || Boolean(user.staff_permissions?.requests);
+  const canPayments = !isStaff || Boolean(user.staff_permissions?.payments);
 
   return (
     <div className="dashboard-content ov">
@@ -267,6 +270,7 @@ function Overview({ user, dashboard, payments, users, ownerApplications = [], se
       </div>
 
       <div className="ov-cols">
+        {canRequests && (
         <section className="panel ov-panel">
           <div className="ov-panel-head">
             <div>
@@ -309,7 +313,9 @@ function Overview({ user, dashboard, payments, users, ownerApplications = [], se
             </div>
           )}
         </section>
+        )}
 
+        {canPayments && (
         <section className="panel ov-panel">
           <div className="ov-panel-head">
             <div>
@@ -353,6 +359,7 @@ function Overview({ user, dashboard, payments, users, ownerApplications = [], se
             </div>
           )}
         </section>
+        )}
       </div>
 
       <div className="ov-cols">
@@ -426,29 +433,41 @@ function Overview({ user, dashboard, payments, users, ownerApplications = [], se
             )}
             <button type="button" className="ov-action" onClick={() => setTab("Accommodations")}>
               <span>
-                <strong>{user.role === "admin" ? "Review listings" : "Manage rooms"}</strong>
+                <strong>
+                  {user.role === "admin"
+                    ? "Review listings"
+                    : isStaff
+                      ? "View rooms"
+                      : "Manage rooms"}
+                </strong>
                 <small>
                   {user.role === "admin"
                     ? "Approve, reject and feature accommodations"
-                    : "Prices, availability and photos"}
+                    : isStaff
+                      ? "Browse rooms, prices and availability"
+                      : "Prices, availability and photos"}
                 </small>
               </span>
               <span aria-hidden="true">→</span>
             </button>
-            <button type="button" className="ov-action" onClick={() => setTab("Requests")}>
-              <span>
-                <strong>View requests</strong>
-                <small>Review pending applications</small>
-              </span>
-              <span aria-hidden="true">→</span>
-            </button>
-            <button type="button" className="ov-action" onClick={() => setTab("Payments")}>
-              <span>
-                <strong>View payments</strong>
-                <small>Monitor collections and dues</small>
-              </span>
-              <span aria-hidden="true">→</span>
-            </button>
+            {canRequests && (
+              <button type="button" className="ov-action" onClick={() => setTab("Requests")}>
+                <span>
+                  <strong>View requests</strong>
+                  <small>Review pending applications</small>
+                </span>
+                <span aria-hidden="true">→</span>
+              </button>
+            )}
+            {canPayments && (
+              <button type="button" className="ov-action" onClick={() => setTab("Payments")}>
+                <span>
+                  <strong>View payments</strong>
+                  <small>Monitor collections and dues</small>
+                </span>
+                <span aria-hidden="true">→</span>
+              </button>
+            )}
           </div>
           {properties.length === 0 && (
             <div className="ov-empty">

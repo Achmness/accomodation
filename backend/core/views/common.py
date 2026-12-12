@@ -246,6 +246,27 @@ def error(message, status=400):
     return JsonResponse({"error": message}, status=status)
 
 
+def staff_permissions_for(user):
+    """Effective, cross-property summary of a staff member's permissions.
+
+    Accommodation viewing is always available to assigned staff. Booking
+    requests and cash payments are enabled when the staff member holds the
+    corresponding permission on at least one assigned property.
+    """
+    if not user or not user.is_authenticated or user.role != "staff":
+        return None
+    codes = set(
+        StaffPermission.objects.filter(assignment__staff=user).values_list(
+            "code", flat=True
+        )
+    )
+    return {
+        "accommodations": True,
+        "requests": "manage_requests" in codes,
+        "payments": "confirm_cash_payments" in codes,
+    }
+
+
 def user_data(user):
     if not user or not user.is_authenticated:
         return None
@@ -264,6 +285,7 @@ def user_data(user):
         "owner_rejection_reason": user.owner_rejection_reason,
         "identity_verification_status": user.identity_verification_status,
         "identity_rejection_reason": user.identity_rejection_reason,
+        "staff_permissions": staff_permissions_for(user),
     }
 
 
